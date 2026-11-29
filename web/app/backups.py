@@ -110,12 +110,12 @@ def due(now: float) -> str:
     today = time.strftime("%Y-%m-%d", local)
     if not days >> local.tm_wday & 1 or (local.tm_hour, local.tm_min) < (hour, minute):
         return ""
-    return public if _setting("backup.nightly") != today else ""
+    return public if _setting("backup.regular") != today else ""
 
 
-def mark_nightly(now: float) -> None:
+def mark_regular(now: float) -> None:
     with db.connect() as conn:
-        _set(conn, "backup.nightly", time.strftime("%Y-%m-%d", time.localtime(now)))
+        _set(conn, "backup.regular", time.strftime("%Y-%m-%d", time.localtime(now)))
 
 
 # --- the extra drive -----------------------------------------------------------------------------------------------

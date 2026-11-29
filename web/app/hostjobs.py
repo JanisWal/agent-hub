@@ -70,7 +70,7 @@ def claim_next(now: int | None = None) -> dict | None:
     recipient = backups.due(now)
     if recipient:
         if request("backup", backups.job_payload(recipient), auto=True, now=now) is not None:
-            backups.mark_nightly(now)
+            backups.mark_regular(now)
     with db.connect() as conn:
         row = _open(conn, now)
         if row is None or row["taken_at"] is not None:

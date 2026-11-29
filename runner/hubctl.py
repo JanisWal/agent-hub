@@ -60,7 +60,7 @@ DATA_KEYS = tuple(key for key in SECRET_KEYS if key not in SETTING_KEYS)
 TOP = ("manifest.json", "database/", "files/", "repos/", "logins/", "secrets.env")
 SERVICES = ("web", "runner", "egress", "broker")   # restarted or stopped; the gate (maintenance page) and the tunnel stay
 WEB_UID = 9000                                     # compose.yml: the web service owns the data folder
-KEEP_DAILY, KEEP_WEEKLY = 7, 4                     # as the old nightly backup (backup.sh)
+KEEP_DAILY, KEEP_WEEKLY = 7, 4                     # the newest 7 and 4 more from Sundays (both kinds together)
 KEEP_BEFORE_DAYS = 7                               # the state before a put-back backup, for going back
 _VALUE = re.compile(r"[\x20-\x7e]{0,500}")         # one printable line, nothing that could add a second line to .env
 CHUNK = 1 << 20
@@ -244,7 +244,7 @@ def describe(db_path: Path) -> dict:
 def make_backup(paths: Paths, recipient: str, now: float | None = None, config: bool = True) -> dict:
     """Write one encrypted backup into the backup folder; {"name", "size"}. Nothing half-written stays: the ZIP is built
     in the root-only job folder, the encrypted file gets its name only when complete. `config`: with the settings
-    (the nightly one always), else only the data."""
+    (the regular one always), else only the data."""
     import pyrage
     try:
         public = pyrage.x25519.Recipient.from_str(recipient.strip())
