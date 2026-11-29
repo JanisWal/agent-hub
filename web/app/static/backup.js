@@ -74,10 +74,19 @@
     var menu = days.querySelector(".select-menu");
     var shorts = days.dataset.short.split(",");
     var mask = parseInt(days.dataset.days, 10) || 0;
+    // The same rule as backuppage.days_text: every day, never, three or more in a row as a range ("Mo–Fr").
     function label() {
-      var text = mask === 127 ? days.dataset.all : !mask ? days.dataset.none
-        : shorts.filter(function (_, n) { return mask >> n & 1; }).join(", ");
-      days.querySelector("[data-days-text]").textContent = text;
+      var parts = [];
+      for (var n = 0; n < 7; n++) {
+        if (!(mask >> n & 1)) continue;
+        var end = n;
+        while (end + 1 < 7 && mask >> (end + 1) & 1) end++;
+        if (end - n >= 2) parts.push(shorts[n] + "–" + shorts[end]);
+        else for (var k = n; k <= end; k++) parts.push(shorts[k]);
+        n = end;
+      }
+      days.querySelector("[data-days-text]").textContent =
+        mask === 127 ? days.dataset.all : !mask ? days.dataset.none : parts.join(", ");
     }
     function save() {
       post(plan.dataset.url, { hour: plan.querySelector('[name="hour"]').value,

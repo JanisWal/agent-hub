@@ -51,12 +51,24 @@ def _select(name: str, label: str, options: list[tuple[str, str]], chosen: str, 
 
 
 def days_text(lang: str, days: int) -> str:
-    """The weekdays as the capsule shows them: "Täglich", "Nie" or "Mo, Mi, Fr"."""
+    """The weekdays as the capsule shows them: "Täglich", "Nie", "Mo–Fr" (three or more in a row) or "Mo, Mi, Fr".
+    backup.js has the same rule."""
     if days == backups.EVERY_DAY:
         return i18n.t(lang, "bk_days_all")
     if not days:
         return i18n.t(lang, "bk_days_none")
-    return ", ".join(i18n.t(lang, f"bk_dshort_{n}") for n in range(7) if days >> n & 1)
+    parts, n = [], 0
+    while n < 7:
+        if days >> n & 1:
+            end = n
+            while end + 1 < 7 and days >> end + 1 & 1:
+                end += 1
+            short = lambda k: i18n.t(lang, f"bk_dshort_{k}")   # noqa: E731
+            parts += [f"{short(n)}–{short(end)}"] if end - n >= 2 else [short(k) for k in range(n, end + 1)]
+            n = end + 1
+        else:
+            n += 1
+    return ", ".join(parts)
 
 
 # --- the regular backup: one capsule of hour, minute and weekdays -------------------------------------------------

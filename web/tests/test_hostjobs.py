@@ -263,6 +263,11 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(hostjobs.claim_next()["payload"], {})
         self.assertEqual(backups.drive(), "")
 
+    def test_the_weekdays_read_short(self):
+        for days, text in ((127, "Täglich"), (0, "Nie"), (31, "Mo–Fr"), (1 | 4 | 16, "Mo, Mi, Fr"), (3, "Mo, Di"),
+                           (64 | 32 | 1, "Mo, Sa, So"), (1 | 2 | 4 | 32 | 64, "Mo–Mi, Sa, So")):
+            self.assertEqual(backuppage.days_text("de", days), text, days)
+
     def test_an_unplugged_drive_is_named_in_the_choices(self):
         backups.set_drive("/media/stick")
         options = backuppage.drive_options("de", [])
