@@ -99,7 +99,7 @@ def build_hubctl_command(job_id: int, places: dict, action: str = "") -> list[st
     """`docker run -d` for job `job_id` of hubctl. `places`: base, app, data, claude, work, backups (host paths; all but
     the backup folder inside base) and name (the compose project). ValueError for anything else. Without a network,
     except for "update": it fetches the new code (the images are built by the Docker daemon). "backup" and "drives" see
-    the server's /mnt and /media (the extra drive, 29.11.2026); which one is used checks hubctl itself.
+    the server's /mnt and /media (the extra drive, 29.11.2026); which one is used checks hubctl itself."""
     job = _number(job_id, "job_id")
     base = _folder(places.get("base", ""), "base")
     inside = {key: _folder(places.get(key, ""), key) for key in ("app", "data", "claude", "work")}
