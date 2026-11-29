@@ -59,8 +59,10 @@ class ServerSettingsTest(unittest.TestCase):
         self.assertIn('<option value="64" selected>', html)
         # one "i" per row that needs it (Janis, 14.11.2026): backup, upload, AI runs, the limits of a small server
         # (21.11.2026), the listed addresses (only the owner), restart, shut down (skins: none)
+        # The windows behind the rows have their own (the backup window: schedule, drive, content; 29.11.2026).
         from app import systempage as page
-        self.assertEqual(html.count('class="info-dot"'), 6 + len(page.LIMIT_ROWS))
+        rows = html.split("<dialog", 1)[0]
+        self.assertEqual(rows.count('class="info-dot"'), 6 + len(page.LIMIT_ROWS))
         self.assertNotIn("sys-hint", html)
         self.assertIn("Gleichzeitig: So viele Stücke", html)               # the upload "i" explains both choices
         self.assertEqual(html.count("data-backup-open>Backup<"), 1)        # the button, no title repeating it
