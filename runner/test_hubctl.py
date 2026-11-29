@@ -351,6 +351,13 @@ class HubctlTest(unittest.TestCase):
         patch = mock.patch.object(hubctl.os, "stat", stat)
         patch.start()
         self.addCleanup(patch.stop)
+        # the mount table: a whole file system at /mnt/stick, or (unplugged) only the bind of /mnt itself
+        table = f"31 25 8:17 /mnt {scan}/mnt rw - ext4 /dev/sda2 rw\n"
+        if own:
+            table += f"32 31 8:33 / {scan}/mnt/stick rw - exfat /dev/sdb1 rw\n"
+        patch = mock.patch.object(hubctl, "_mountinfo", lambda: table)
+        patch.start()
+        self.addCleanup(patch.stop)
         return stick
 
     def test_a_backup_goes_to_the_drive_too_and_is_kept_there_like_here(self):
@@ -363,6 +370,11 @@ class HubctlTest(unittest.TestCase):
 
     def test_an_unplugged_drive_is_never_written_to(self):
         stick = self.drive(own=False)   # only the empty folder on the system disk is left
+        real = os.stat
+        other = mock.patch.object(hubctl.os, "stat", lambda path, *a, **k: os.stat_result(
+            (*tuple(real(path))[:2], real(path).st_dev + (Path(path) == stick), *tuple(real(path))[3:])))
+        other.start()   # even when the hub's data lie on a disk of their own (the folder has another st_dev)
+        self.addCleanup(other.stop)
         made = hubctl.make_backup(self.paths, str(self.secret.to_public()))
         self.assertEqual(hubctl.copy_to_drive(self.paths, made["name"], "/mnt/stick"), "missing")
         self.assertEqual(list(stick.iterdir()), [])
@@ -376,7 +388,7 @@ class HubctlTest(unittest.TestCase):
     def test_the_drives_are_read_from_the_mount_table(self):
         stick = self.drive()
         scan = stick.parent.parent
-        info = (f"31 25 8:17 / {scan}/mnt rw - ext4 /dev/sda2 rw\n"
+        info = (f"31 25 8:17 /mnt {scan}/mnt rw - ext4 /dev/sda2 rw\n"              # the folder /mnt of the system disk
                 f"32 31 8:33 / {scan}/mnt/stick rw,relatime - exfat /dev/sdb1 rw\n"
                 f"33 31 0:40 / {scan}/mnt/ram rw - tmpfs tmpfs rw\n")
         found = hubctl.list_drives(self.paths, info)

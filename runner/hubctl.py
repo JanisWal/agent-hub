@@ -346,8 +346,35 @@ def drive_path(path: str) -> Path | None:
     return SCAN / path.lstrip("/")
 
 
-def _own_drive(paths: Paths, seen: Path) -> bool:
-    """Is `seen` a drive of its own (not the disk the hub's data lies on)?"""
+def _mountinfo() -> str:
+    with open("/proc/self/mountinfo", encoding="utf-8") as handle:
+        return handle.read()
+
+
+NOT_DRIVES = ("tmpfs", "proc", "sysfs", "overlay", "squashfs", "autofs", "devtmpfs")
+
+
+def _mounts(info: str) -> dict[str, str]:
+    """The whole file systems mounted under SCAN: {path on the server: type}. A plain folder of the system disk (the
+    bind of /mnt itself, or an unplugged drive's empty mount point) is no drive: only mounts of a file system's root
+    count (field 4 is "/")."""
+    found = {}
+    for line in info.splitlines():
+        fields = line.split()
+        if " - " not in line or len(fields) < 5 or fields[3] != "/":
+            continue
+        point = fields[4].replace("\\040", " ")
+        kind = line.split(" - ", 1)[1].split()[0]
+        if point.startswith(str(SCAN) + "/") and kind not in NOT_DRIVES:
+            found["/" + point[len(str(SCAN)) + 1:]] = kind
+    return found
+
+
+def _is_drive(paths: Paths, path: str, mounts: dict[str, str]) -> bool:
+    """A drive of its own: a whole file system mounted at `path`, and not the disk the hub's data lies on."""
+    seen = drive_path(path)
+    if seen is None or path not in mounts:
+        return False
     try:
         return seen.is_dir() and os.stat(seen).st_dev not in (os.stat(paths.base).st_dev, os.stat(paths.data).st_dev)
     except OSError:
@@ -356,36 +383,25 @@ def _own_drive(paths: Paths, seen: Path) -> bool:
 
 def list_drives(paths: Paths, mountinfo: str | None = None) -> list[dict]:
     """The drives mounted under /mnt or /media: [{"path", "type", "size", "free"}] (bytes), by path."""
-    if mountinfo is None:
-        with open("/proc/self/mountinfo", encoding="utf-8") as handle:
-            mountinfo = handle.read()
-    found = {}
-    for line in mountinfo.splitlines():
-        fields = line.split()
-        if " - " not in line or len(fields) < 5:
-            continue
-        point = fields[4].replace("\\040", " ")
-        kind = line.split(" - ", 1)[1].split()[0]
-        if not point.startswith(str(SCAN) + "/") or kind in ("tmpfs", "proc", "sysfs", "overlay", "squashfs", "autofs"):
-            continue
-        path = "/" + point[len(str(SCAN)) + 1:]
-        seen = drive_path(path)
-        if seen is None or not _own_drive(paths, seen):
+    mounts = _mounts(_mountinfo() if mountinfo is None else mountinfo)
+    found = []
+    for path in sorted(mounts):
+        if not _is_drive(paths, path, mounts):
             continue
         try:
-            room = os.statvfs(seen)
+            room = os.statvfs(drive_path(path))
         except OSError:
             continue
-        found[path] = {"path": path, "type": kind, "size": room.f_blocks * room.f_frsize, "free": room.f_bavail * room.f_frsize}
-    return [found[key] for key in sorted(found)]
+        found.append({"path": path, "type": mounts[path], "size": room.f_blocks * room.f_frsize,
+                      "free": room.f_bavail * room.f_frsize})
+    return found
 
 
 def test_drive(paths: Paths, path: str) -> str:
     """"ok" when backups can be written to the drive, else "missing" (no drive of its own there) or "not_writable"."""
-    seen = drive_path(path)
-    if seen is None or not _own_drive(paths, seen):
+    if not _is_drive(paths, path, _mounts(_mountinfo())):
         return "missing"
-    probe = seen / DRIVE_FOLDER / ".agent-hub-test"
+    probe = drive_path(path) / DRIVE_FOLDER / ".agent-hub-test"
     try:
         probe.parent.mkdir(exist_ok=True)
         probe.write_bytes(b"ok")
