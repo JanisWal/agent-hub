@@ -375,9 +375,10 @@ class HubctlTest(unittest.TestCase):
 
     def test_the_drives_are_read_from_the_mount_table(self):
         stick = self.drive()
-        info = ("31 25 8:17 / /scan/mnt rw - ext4 /dev/sda2 rw\n"
-                "32 31 8:33 / /scan/mnt/stick rw,relatime - exfat /dev/sdb1 rw\n"
-                "33 31 0:40 / /scan/mnt/ram rw - tmpfs tmpfs rw\n")
+        scan = stick.parent.parent
+        info = (f"31 25 8:17 / {scan}/mnt rw - ext4 /dev/sda2 rw\n"
+                f"32 31 8:33 / {scan}/mnt/stick rw,relatime - exfat /dev/sdb1 rw\n"
+                f"33 31 0:40 / {scan}/mnt/ram rw - tmpfs tmpfs rw\n")
         found = hubctl.list_drives(self.paths, info)
         self.assertEqual([(d["path"], d["type"]) for d in found], [("/mnt/stick", "exfat")])
         self.assertGreater(found[0]["size"], 0)
