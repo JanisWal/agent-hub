@@ -71,15 +71,15 @@ def days_text(lang: str, days: int) -> str:
     return ", ".join(parts)
 
 
-# --- the regular backup: one capsule of time and weekdays ---------------------------------------------------------
+# --- the regular backup: one capsule of hour, minute and weekdays -------------------------------------------------
 def plan_part(lang: str) -> str:
-    """The schedule, saved as soon as a part of it changes (backup.js): the time in quarter hours as one choice
-    ("03:00", Janis: no lone colon before the minutes) and the weekdays as a menu of ticks in the look of the
-    drop-downs (all ticked: every day)."""
+    """The schedule, saved as soon as a part of it changes (backup.js): hour, minute (quarter hours) and the weekdays
+    as a menu of ticks in the look of the drop-downs (all ticked: every day). Three short lists instead of one long
+    one; the minutes without a colon (Janis, 29.11.2026)."""
     hour, minute, days = backups.schedule()
     t = lambda key: i18n.t(lang, key)   # noqa: E731
-    times = [(f"{h}:{m}", f"{h:02d}:{m:02d}") for h in CHOICES["backup_hour"] for m in CHOICES["backup_minute"]]
-    when = _select("time", t("bk_time"), times, f"{hour}:{minute}")
+    hours = _select("hour", t("bk_hour"), [(str(h), f"{h:02d}") for h in CHOICES["backup_hour"]], str(hour))
+    minutes = _select("minute", t("bk_minute"), [(str(m), f"{m:02d}") for m in CHOICES["backup_minute"]], str(minute))
     items = "".join(f'<li class="select-option" role="menuitemcheckbox" data-day="{n}" '
                     f'aria-checked="{"true" if days >> n & 1 else "false"}">{esc(t(f"bk_day_{n}"))}</li>' for n in range(7))
     shorts = ",".join(t(f"bk_dshort_{n}") for n in range(7))
@@ -88,7 +88,7 @@ def plan_part(lang: str) -> str:
                 f'<button type="button" class="capsule-btn" aria-haspopup="true" aria-expanded="false" '
                 f'aria-label="{esc(t("bk_days"))}"><span data-days-text>{esc(days_text(lang, days))}</span>'
                 f'{icon("chevron_down")}</button><ul class="select-menu" role="menu">{items}</ul></div>')
-    return f'<div class="capsule" data-backup-plan data-url="/backup/plan">{when}{weekdays}</div>'
+    return f'<div class="capsule" data-backup-plan data-url="/backup/plan">{hours}{minutes}{weekdays}</div>'
 
 
 # --- back up now ---------------------------------------------------------------------------------------------------
@@ -166,17 +166,17 @@ def guide(lang: str) -> str:
 
 # --- the backups there are ----------------------------------------------------------------------------------------
 def list_rows(lang: str, owner: bool = False) -> str:
-    """The backups: the newest one, the others folded below it (Janis, 29.11.2026). Each with when, content and size,
-    "download" and, for the owner, "restore" (put it back without downloading)."""
+    """The backups: the newest one, the others folded into the same card below it (Janis, 29.11.2026). Each with when,
+    content and size, "download" and, for the owner, "restore" (put it back without downloading)."""
     found = backups.listing()
     if not found:
         return f'<ul class="bk-group"><li class="bk-empty">{esc(i18n.t(lang, "bk_list_empty"))}</li></ul>'
     rows = _items(lang, found[:12], owner)
-    newest = f'<ul class="bk-group">{rows[0]}</ul>'
     if len(rows) == 1:
-        return newest
-    more = i18n.t(lang, "bk_more", n=len(rows) - 1)
-    return newest + fold(more, f'<ul class="bk-group bk-more">{"".join(rows[1:])}</ul>', "bk-fold bk-more-fold")
+        return f'<ul class="bk-group">{rows[0]}</ul>'
+    # The card of the newest grows: its last row folds the others open in the same card (Janis, 29.11.2026).
+    more = fold(i18n.t(lang, "bk_more", n=len(rows) - 1), f'<ul class="bk-more">{"".join(rows[1:])}</ul>', "bk-more-fold")
+    return f'<ul class="bk-group">{rows[0]}<li class="bk-more-row">{more}</li></ul>'
 
 
 def _items(lang: str, found: list[dict], owner: bool) -> list[str]:

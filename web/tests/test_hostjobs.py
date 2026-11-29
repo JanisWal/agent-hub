@@ -241,6 +241,7 @@ class BackupTest(unittest.TestCase):
         self.assertIn("Nur Daten · 1 KB", html)
         self.assertIn('data-backup-restore="agent-hub-data-2026-11-29-1015.zip.age"', html)
         self.assertNotIn("data-backup-restore", backuppage.list_rows("de", owner=False))
+        self.assertEqual(html.count('class="bk-group"'), 1)                  # one card: the older ones fold open in it
         newest, rest = html.split('class="fold', 1)                         # the newest shows, the others are folded
         self.assertIn("2026-11-29-1015", newest)
         self.assertIn("Weitere Backups (1)", rest)
@@ -293,8 +294,8 @@ class BackupTest(unittest.TestCase):
         for part in ("data-backup-drives", "data-backup-key", "data-restore", "data-backup-upload"):
             self.assertNotIn(part, sup)
         self.assertIn('type="checkbox"', backuppage.setup_part("de"))
-        self.assertIn('<option value="3:0" selected>03:00</option>', html)  # one time, no lone ":00"
-        self.assertIn('<option value="23:45">23:45</option>', html)
+        self.assertIn('<option value="3" selected>03</option>', html)        # hour, minute, weekdays; no colon
+        self.assertIn('<option value="45">45</option>', html)
         self.assertIn('id="backup-dialog" tabindex="-1"', html)             # the window can take the focus, not an "i"
 
     def test_the_end_of_a_backup_says_whether_the_drive_got_it(self):
