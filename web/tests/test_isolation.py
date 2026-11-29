@@ -426,7 +426,10 @@ class IsolationTest(unittest.TestCase):
                                     cookies={"session": users.create_session(self.b.id)})
         before = snapshot()
         self.assertEqual(backup_routes.make_key(req, "Bbbb!pass12", self.b).status_code, 403)
-        self.assertEqual(backup_routes.backup_now(self.b).status_code, 403)
+        self.assertEqual(backup_routes.backup_now("all", self.b).status_code, 403)
+        self.assertEqual(backup_routes.set_plan(1, 0, 127, self.b).status_code, 403)
+        self.assertEqual(backup_routes.ask_drives("1", "/mnt/x", self.b).status_code, 403)   # the drive is the owner's
+        self.assertEqual(backup_routes.drives_state(1, self.b).status_code, 403)
         self.assertEqual(backup_routes.backup_state(self.b).status_code, 403)
         self.assertEqual(backup_routes.ask_download(req, "x", "Bbbb!pass12", self.b).status_code, 403)
         self.assertEqual(setup_routes.save_settings("access", "https://x.example", "", "", "", self.b).status_code, 403)

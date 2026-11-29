@@ -17,6 +17,15 @@ def info_dot(label: str, text: str) -> str:
             f'{icon("info")}</button>')
 
 
+def fold(title: str, body: str, css: str = "", open_wide: bool = False) -> str:
+    """A part that folds open (Janis, 28./29.11.2026): a quiet head with the hub's two-stroke arrow, the body glides open
+    and shut with the spring (core.js). `title` is plain text, `body` HTML. `open_wide`: open from the start on a wide
+    screen (the guides beside a step of the set-up)."""
+    return (f'<div class="fold{" " + css if css else ""}"{" data-open-wide" if open_wide else ""}>'
+            f'<button type="button" class="fold-head" aria-expanded="false"><span>{esc(title)}</span>'
+            f'{icon("chevron_down")}</button><div class="fold-body" hidden>{body}</div></div>')
+
+
 def ai_name(lang: str, provider: str) -> str:
     """The name of an AI as the page shows it: from the catalog, the user's own AI in the user's language."""
     if provider == "custom":

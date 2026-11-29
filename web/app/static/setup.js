@@ -32,35 +32,6 @@
   }
   function wait(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
 
-  // The guides (setuppage._guide, 28.11.2026): the hub's own arrow turns, the body glides open and shut with the spring
-  // (motion.js), interruptible. On a wide screen the guides beside the step start open.
-  var wide = window.matchMedia("(min-width: 960px)");
-  function glide(body, open) {
-    var from = body.hidden ? 0 : body.getBoundingClientRect().height;
-    body.hidden = false;
-    var to = open ? body.scrollHeight : 0;
-    if (body._spring) body._spring.stop();
-    var end = function () { body.style.height = ""; body.style.overflow = ""; if (!open) body.hidden = true; };
-    if (!window.Motion || Motion.reduced()) { end(); return; }
-    body.style.overflow = "hidden";
-    body.style.height = from + "px";
-    var spring = Motion.spring(from, Motion.MOVE, function (v) {
-      body.style.height = Math.max(0, v) + "px";
-      if (!spring.active && v === to) end();
-    }, 0.5);
-    body._spring = spring;
-    spring.to(to);
-  }
-  card.querySelectorAll(".setup-guide").forEach(function (guide) {
-    var head = guide.querySelector(".setup-guide-head"), body = guide.querySelector(".setup-guide-body");
-    if (wide.matches && guide.hasAttribute("data-wide-open")) { head.setAttribute("aria-expanded", "true"); body.hidden = false; }
-    head.addEventListener("click", function () {
-      var open = head.getAttribute("aria-expanded") !== "true";
-      head.setAttribute("aria-expanded", open ? "true" : "false");
-      glide(body, open);
-    });
-  });
-
   // After saving, the hub writes .env and restarts. Ask for the job until it says how it went (requests fail while the
   // hub is down), then until /health answers again.
   function settled(job) {

@@ -1,32 +1,77 @@
-/* The backup (backuppage.py, 27.11.2026): the recovery key, the time and "back up now", the list, putting one back.
-   Used in the administration's dialog and in the set-up. Variables of app.css only. */
-.bk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--space) * 3); margin-top: var(--space); }
-.bk-restore { padding-left: calc(var(--space) * 3); border-left: 1px solid var(--glass-border); }
-@media (max-width: 700px) {
-  .bk-grid { grid-template-columns: 1fr; }
-  .bk-restore { padding-left: 0; padding-top: calc(var(--space) * 3); border-left: 0; border-top: 1px solid var(--glass-border); }
+/* The backup (backuppage.py; window new 29.11.2026): one column like a grouped list. Groups of rows (name left, control
+   right; below each other when narrow), the backups with their two buttons, the key folded away at the bottom, putting
+   a backup back as a second view. Capsules for choices (app.css .capsule), the hub's glass buttons for actions.
+   Used in the administration's window and in the set-up. Variables of app.css only. */
+.bk-dialog.dialog { max-width: 640px; max-height: calc(100dvh - 32px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+.bk-dialog h3, .bk-head h3 { margin: 0; font-size: 1rem; letter-spacing: -0.01em; }
+.bk-group {
+  margin: 0 0 calc(var(--space) * 2); padding: 0 calc(var(--space) * 2); list-style: none;
+  background: color-mix(in srgb, var(--field) 55%, transparent); border: 1px solid var(--glass-border); border-radius: var(--radius-button);
 }
-.bk-key { margin-bottom: calc(var(--space) * 2); }
-.bk-key [data-key-make] { width: 100%; }
+.bk-row { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--space) * 1.5); min-height: 60px; padding: var(--space) 0; }
+.bk-row + .bk-row { border-top: 1px solid var(--glass-border); }
+.bk-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; }
+.bk-control { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space); min-width: 0; }
+.bk-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space); }
+.bk-note { margin: 0; padding: 0 0 calc(var(--space) * 1.5); font-size: 0.88rem; color: var(--muted); }
+.bk-note[hidden] { display: none; }
+@media (max-width: 560px) {
+  .bk-dialog.dialog { padding: calc(var(--space) * 2.5); }
+  .bk-group, .bk-fold { padding: 0 calc(var(--space) * 1.5); }
+  .bk-row { flex-direction: column; align-items: stretch; gap: var(--space); padding: calc(var(--space) * 1.5) 0; }
+  .bk-control, .bk-now { justify-content: flex-start; }
+  .bk-control > .capsule { max-width: 100%; }
+}
+
+/* The weekdays: a menu of ticks in the look of the drop-downs (core.js .select-menu), opened from the capsule. */
+.bk-days { position: relative; }
+.bk-days .select-menu { left: auto; right: -1px; min-width: 180px; }
+.select-option[aria-checked="true"]::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+/* The guide and the key, folded (ui.fold). */
+.bk-fold { margin: 0 0 calc(var(--space) * 2); padding: 0 calc(var(--space) * 2); background: color-mix(in srgb, var(--field) 55%, transparent);
+  border: 1px solid var(--glass-border); border-radius: var(--radius-button); }
+.bk-fold .fold-body { padding-bottom: calc(var(--space) * 2); }
+.bk-fold ol { margin: 0; padding-left: 20px; font-size: 0.9rem; line-height: 1.5; }
+.bk-fold li + li { margin-top: var(--space); }
+.bk-command { display: flex; align-items: center; gap: var(--space); margin-top: 6px; padding: 6px 6px 6px 12px;
+  background: var(--field); border: 1px solid var(--glass-border); border-radius: var(--radius-button); }
+.bk-command code { flex: 1; min-width: 0; font: 600 0.8rem/1.4 ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
+
+/* The backups. */
+.bk-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space); margin: calc(var(--space) * 3) 0 var(--space); }
+.bk-list { max-height: 330px; overflow-y: auto; }
+.bk-item { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--space) * 1.5); min-height: 60px; padding: var(--space) 0; }
+.bk-item + .bk-item { border-top: 1px solid var(--glass-border); }
+.bk-item-text { display: flex; flex-direction: column; min-width: 0; }
+.bk-when { font-weight: 600; font-variant-numeric: tabular-nums; }
+.bk-meta { font-size: 0.84rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bk-item-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space); }
+/* One size for every button of the window (the copy buttons of the guide too). */
+.bk-dialog .bk-group button:not(.capsule-btn), .bk-dialog .bk-fold button:not(.fold-head), .bk-head button { min-height: 38px; padding: 0 14px; font-size: 0.88rem; white-space: nowrap; }
+.bk-dialog .bk-command button { min-width: 38px; padding: 0; }
+.bk-empty { padding: calc(var(--space) * 2) 0; color: var(--muted); }
+@media (max-width: 560px) {
+  .bk-item { flex-direction: column; align-items: stretch; gap: var(--space); }
+  .bk-item-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+  .bk-dialog .bk-item-actions button { padding: 0 8px; }
+}
+.bk-download { margin: 0 0 calc(var(--space) * 2); }
+
+/* The recovery key. */
+.bk-key [data-key-ask] { margin-bottom: var(--space); }
 .bk-key-box { display: flex; align-items: center; gap: var(--space); margin: 0 0 var(--space); padding: 10px 12px;
   background: var(--field); border: 1px solid var(--glass-border); border-radius: var(--radius-button); }
 .bk-key-box code { flex: 1; min-width: 0; font: 600 0.82rem/1.35 ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
 .bk-check { display: flex; align-items: flex-start; gap: 10px; margin: calc(var(--space) * 1.5) 0 0; color: var(--text); }
 .bk-check input { width: 20px; height: 20px; min-height: 0; margin: 1px 0 0; padding: 0; accent-color: var(--accent); flex: 0 0 auto; }
-.bk-line { display: grid; grid-template-columns: 120px 1fr; gap: calc(var(--space) * 1.5); align-items: start; margin-bottom: calc(var(--space) * 2); }
-.bk-hour.setting { margin: 0; }
-.bk-hour .select-menu { max-height: 200px; top: auto; bottom: calc(100% + 6px); transform-origin: bottom center; }   /* 24 hours: a short list, upwards (below, the dialog ends) */
-.bk-now button { width: 100%; min-height: 52px; }
-.bk-note { margin: var(--space) 0 0; font-size: 0.88rem; }
-.bk-list { margin: 0 0 var(--space); padding: 0; list-style: none; max-height: 240px; overflow-y: auto; }
-.bk-row { display: grid; grid-template-columns: 1fr auto auto auto; align-items: center; gap: 12px; padding: 6px 4px;
-  border-bottom: 1px solid var(--glass-border); }
-.bk-row:last-child { border-bottom: 0; }
-.bk-when { font-variant-numeric: tabular-nums; }
-.bk-size { color: var(--muted); font-size: 0.86rem; font-variant-numeric: tabular-nums; }
-.bk-empty { padding: 6px 4px; }
-.bk-download { margin-top: var(--space); }
+.bk-key + .bk-group { margin-top: calc(var(--space) * 2); }   /* the set-up: key, then the rows */
+
+/* Putting a backup back: the second view of the window. */
+.bk-back { min-height: 36px; margin: 0 0 calc(var(--space) * 2); padding: 0 12px 0 8px; gap: 4px; font-size: 0.88rem; }
+.bk-back svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .restore [data-restore-pick] { width: 100%; }
+.restore .actions { flex-wrap: wrap; }
 .rs-progress { margin-top: calc(var(--space) * 2); }
 .rs-bar { height: 8px; border-radius: 4px; overflow: hidden; background: var(--field); }
 .rs-bar > i { display: block; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform 0.3s ease-out; }
@@ -39,6 +84,4 @@
 .rs-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .rs-warn { font-size: 0.88rem; }
 .restore [hidden], .bk-key [hidden], #backup-dialog [hidden] { display: none !important; }
-.bk-when, .bk-size, .rs-facts dt { -webkit-user-select: none; user-select: none; }
-.rs-way { display: flex; align-items: center; gap: 8px; margin: 0 0 calc(var(--space) * 1.5); }
-.rs-way .seg { min-width: 190px; }
+.bk-label, .bk-when, .bk-meta, .bk-head h3, .rs-facts dt, .bk-back { -webkit-user-select: none; user-select: none; }

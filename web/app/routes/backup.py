@@ -9,7 +9,7 @@ import time
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from .. import backuppage, backups, hostjobs, i18n, serversettings, setup, users
+from .. import backuppage, backups, hostjobs, i18n, setup, users
 from ..deps import COOKIE_NAME, api_user, error, fail, ok, reauth
 
 router = APIRouter()
@@ -35,27 +35,31 @@ def make_key(request: Request, confirm: str = Form(""), user: users.User = Depen
     return ok(key=text, name=f"agent-hub-key-{time.strftime('%Y-%m-%d')}.txt", part=made)
 
 
-@router.post("/backup/hour")
-def set_hour(value: int = Form(-1), user: users.User = Depends(api_user)):
+@router.post("/backup/plan")
+def set_plan(hour: int = Form(-1), minute: int = Form(-1), days: int = Form(-1), user: users.User = Depends(api_user)):
+    """The regular backup: hour, minute and weekdays (bits, Monday = 1)."""
     denied = _system(user)
     if denied:
         return denied
     try:
-        serversettings.set_choice("backup_hour", value, serversettings.CHOICES["backup_hour"])
+        backups.set_schedule(hour, minute, days)
     except ValueError:
         return fail(400)
     return ok()
 
 
 @router.post("/backup/now")
-def backup_now(user: users.User = Depends(api_user)):
+def backup_now(kind: str = Form("all"), user: users.User = Depends(api_user)):
+    """A backup now: with the settings ("all") or only the data ("data")."""
     denied = _system(user)
     if denied:
         return denied
+    if kind not in ("all", "data"):
+        return fail(400)
     recipient = backups.recipient()
     if not recipient:
         return error(user.language, "bk_failed_no_key", 409)
-    if hostjobs.request("backup", {"recipient": recipient}, user.id) is None:
+    if hostjobs.request("backup", backups.job_payload(recipient, kind == "all"), user.id) is None:
         return error(user.language, "bk_busy", 409)
     return ok()
 
@@ -67,6 +71,45 @@ def backup_state(user: users.User = Depends(api_user)):
     if denied:
         return denied
     return ok(job=backuppage.job_text(user.language), list=backuppage.list_rows(user.language, user.role == "owner"))
+
+
+# --- the extra drive (the owner's: it writes onto a drive of the server) --------------------------------------------
+DRIVE_TEXTS = {"ok": "bk_drive_ok", "missing": "bk_drive_missing", "not_writable": "bk_drive_not_writable"}
+
+
+@router.post("/backup/drives")
+def ask_drives(choose: str = Form(""), path: str = Form(""), user: users.User = Depends(api_user)):
+    """Ask the server which drives it has mounted (a host job). `choose` "1": keep `path` as the drive first ("" for
+    none) and check that backups can be written there."""
+    if user.role != "owner":
+        return fail(403)
+    payload = {}
+    if choose == "1":
+        try:
+            backups.set_drive(path)
+        except ValueError:
+            return fail(400)
+        if backups.drive():
+            payload = {"path": backups.drive()}
+    job = hostjobs.request("drives", payload, user.id)
+    return ok(job=job) if job else error(user.language, "bk_busy", 409)
+
+
+@router.get("/backup/drives/{job_id}")
+def drives_state(job_id: int, user: users.User = Depends(api_user)):
+    """How asking for the drives went: running, failed, or ok with the new choices and how the check went."""
+    if user.role != "owner":
+        return fail(403)
+    lang = user.language
+    job = hostjobs.state(job_id=job_id)
+    if job["state"] in ("waiting", "running"):
+        return ok(state="running")
+    found = job["detail"].get("drives")
+    if job["state"] != "ok" or not isinstance(found, list):
+        return ok(state="failed", text=i18n.t(lang, "bk_drive_failed"))
+    test = job["detail"].get("test")
+    return ok(state="ok", options=backuppage.drive_options(lang, found), chosen=backups.drive(),
+              text=i18n.t(lang, DRIVE_TEXTS[test]) if test in DRIVE_TEXTS else "")
 
 
 @router.post("/backup/download")
@@ -142,7 +185,9 @@ def _summary(found: dict, lang: str) -> dict:
     created = str(found.get("created", ""))[:16].replace("T", " ")
     if lang == "de" and len(created) >= 10:
         created = ".".join(reversed(created[:10].split("-"))) + created[10:]
-    return {"created": created, "owner": found.get("owner", ""), "users": counts.get("users", 0),
+    config = found.get("config") is True
+    return {"kind": i18n.t(lang, "bk_kind_all" if config else "bk_kind_data"), "config": config,
+            "created": created, "owner": found.get("owner", ""), "users": counts.get("users", 0),
             "projects": counts.get("projects", 0), "files": counts.get("files", 0),
             "size": backuppage.size_text(lang, int(found.get("size", 0))), "tunnel": bool(found.get("tunnel"))}
 
@@ -164,9 +209,9 @@ def state(request: Request, job: int = 0, user: users.User | None = Depends(rest
 
 
 @router.post("/restore/apply")
-def apply(request: Request, confirm: str = Form(""), user: users.User | None = Depends(restorer), copy: str = Form("")):
-    """Put the checked backup in place of everything (the owner with his password). The hub restarts. `copy` "1": as a
-    second server beside the first (hubctl.apply_restore: this server keeps its address, tunnel and mail, AIs paused)."""
+def apply(request: Request, confirm: str = Form(""), user: users.User | None = Depends(restorer)):
+    """Put the checked backup in place (the owner with his password): with the settings everything, only the data
+    keeps this server's settings (hubctl.apply_restore). The hub restarts."""
     if user is not None:
         denied = reauth(request, user, confirm)
         if denied:
@@ -177,8 +222,7 @@ def apply(request: Request, confirm: str = Form(""), user: users.User | None = D
     if backups.newer_than_us(found):
         return JSONResponse({"ok": False, "reason": "newer"}, status_code=409)
     backups.clear_restore_result()
-    as_copy = isinstance(copy, str) and copy == "1"   # called directly (tests), a default is a Form object
-    job = hostjobs.request("restore-apply", {"copy": True} if as_copy else {}, user.id if user else None)
+    job = hostjobs.request("restore-apply", {}, user.id if user else None)
     return ok(job=job) if job else JSONResponse({"ok": False, "reason": "busy"}, status_code=409)
 
 

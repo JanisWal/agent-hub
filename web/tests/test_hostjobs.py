@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from app import backups, db, hostjobs, serversettings, users
+from app import backuppage, backups, db, hostjobs, users
 from app.routes import backup as routes, runner
 
 
@@ -87,8 +87,22 @@ class HostJobsTest(unittest.TestCase):
         self.assertIsNone(hostjobs.claim_next(now=int(night) + 7200))     # once a day
         self.assertIsNotNone(hostjobs.claim_next(now=int(night) + 86400 + 3600))   # the next night again
         self.assertTrue(hostjobs.state(action="backup")["auto"])
-        serversettings.set_choice("backup_hour", 23, serversettings.CHOICES["backup_hour"])
-        self.assertEqual(backups.hour(), 23)
+        self.assertIs(job["payload"]["config"], True)                      # the regular one holds the settings
+
+    def test_the_schedule_has_hour_minute_and_weekdays(self):
+        backups.new_key()
+        backups.set_schedule(22, 30, 1 | 4)                                # Monday and Wednesday, 22:30
+        monday = time.mktime((2026, 11, 30, 22, 29, 0, 0, 0, -1))           # 30.11.2026 is a Monday
+        self.assertEqual(backups.due(monday), "")                          # a minute early
+        self.assertTrue(backups.due(monday + 60))
+        self.assertEqual(backups.due(monday + 86400 + 60), "")             # Tuesday: not one of its days
+        self.assertTrue(backups.due(monday + 2 * 86400 + 60))              # Wednesday
+        backups.set_schedule(22, 30, 0)
+        self.assertEqual(backups.due(monday + 60), "")                     # never
+        for bad in ((24, 0, 1), (3, 10, 1), (3, 0, 128), (3, 0, -1)):
+            with self.assertRaises(ValueError, msg=bad):
+                backups.set_schedule(*bad)
+        self.assertEqual(backups.schedule(), (22, 30, 0))
 
 
 class BackupTest(unittest.TestCase):
@@ -130,12 +144,12 @@ class BackupTest(unittest.TestCase):
         self.assertNotEqual(backups.key_line(second["key"]), backups.key_line(first["key"]))
 
     def test_back_up_now_needs_a_key_and_is_for_owner_and_superadmin(self):
-        self.assertEqual(routes.backup_now(self.owner).status_code, 409)       # no key yet
+        self.assertEqual(routes.backup_now("all", self.owner).status_code, 409)       # no key yet
         backups.new_key()
         for who in (self.admin, self.user):
-            self.assertEqual(routes.backup_now(who).status_code, 403)
-        self.assertEqual(routes.backup_now(self.sup), {"ok": True})
-        self.assertEqual(routes.backup_now(self.owner).status_code, 409)       # one at a time
+            self.assertEqual(routes.backup_now("all", who).status_code, 403)
+        self.assertEqual(routes.backup_now("all", self.sup), {"ok": True})
+        self.assertEqual(routes.backup_now("all", self.owner).status_code, 409)       # one at a time
         self.assertEqual(routes.backup_state(self.owner)["job"]["state"], "running")
         self.assertEqual(routes.backup_state(self.user).status_code, 403)
 
@@ -208,17 +222,93 @@ class BackupTest(unittest.TestCase):
         self.assertEqual(routes.apply(request(), "wrong", self.owner).status_code, 403)
         self.assertTrue(routes.apply(request(), "Own3r!pass", self.owner)["ok"])
         claimed = hostjobs.claim_next()
-        self.assertEqual((claimed["action"], claimed["payload"]), ("restore-apply", {}))   # a move is the default
-        hostjobs.end_open("restore-apply", "x")
-        self.assertTrue(routes.apply(request(), "Own3r!pass", self.owner, "1")["ok"])
-        self.assertEqual(hostjobs.claim_next()["payload"], {"copy": True})
+        self.assertEqual((claimed["action"], claimed["payload"]), ("restore-apply", {}))   # the content decides
 
-    def test_the_summary_offers_move_or_copy(self):
-        from app import backuppage
-        html = backuppage.restore_part("de", True)
-        self.assertIn('data-way="move" aria-selected="true"', html)
-        self.assertIn('data-way="copy"', html)
-        self.assertIn('class="info-dot"', html)
+    def test_back_up_now_with_the_settings_or_only_the_data_and_onto_the_drive(self):
+        backups.new_key()
+        backups.set_drive("/mnt/backup")
+        self.assertEqual(routes.backup_now("other", self.owner).status_code, 400)
+        self.assertTrue(routes.backup_now("data", self.owner)["ok"])
+        payload = hostjobs.claim_next()["payload"]
+        self.assertEqual((payload["config"], payload["drive"]), (False, "/mnt/backup"))
+
+    def test_both_kinds_are_listed_by_time_with_their_content(self):
+        for name in ("agent-hub-backup-2026-11-28-0300.zip.age", "agent-hub-data-2026-11-29-1015.zip.age", "other.zip"):
+            (self.folder / name).write_bytes(b"x")
+        found = backups.listing()
+        self.assertEqual([(i["date"], i["config"]) for i in found], [("2026-11-29", False), ("2026-11-28", True)])
+        html = backuppage.list_rows("de", owner=True)
+        self.assertIn("Nur Daten · 1 KB", html)
+        self.assertIn('data-backup-restore="agent-hub-data-2026-11-29-1015.zip.age"', html)
+        self.assertNotIn("data-backup-restore", backuppage.list_rows("de", owner=False))
+
+    def test_the_drive_is_a_path_under_mnt_or_media_and_is_checked_when_chosen(self):
+        for who in (self.sup, self.admin, self.user):
+            self.assertEqual(routes.ask_drives("", "", who).status_code, 403)
+        for bad in ("/etc", "/mnt/../etc", "mnt/x", "/mnt/a;b"):
+            self.assertEqual(routes.ask_drives("1", bad, self.owner).status_code, 400, bad)
+        self.assertEqual(backups.drive(), "")
+        job = routes.ask_drives("1", "/mnt/backup", self.owner)["job"]
+        self.assertEqual(hostjobs.claim_next()["payload"], {"path": "/mnt/backup"})
+        self.assertEqual(routes.drives_state(job, self.owner), {"ok": True, "state": "running"})
+        folder = hostjobs.results_dir()
+        folder.mkdir(exist_ok=True)
+        (folder / f"{job}.json").write_text(json.dumps({"ok": True, "test": "ok", "drives": [
+            {"path": "/mnt/backup", "type": "exfat", "size": 64e9, "free": 12e9}]}))
+        shown = routes.drives_state(job, self.owner)
+        self.assertEqual((shown["state"], shown["chosen"], shown["text"]), ("ok", "/mnt/backup", "Das Laufwerk ist bereit."))
+        self.assertEqual(shown["options"][1], ("/mnt/backup", "/mnt/backup · 12,0 GB frei"))
+        self.assertEqual(backups.drive(), "/mnt/backup")
+        job = routes.ask_drives("1", "", self.owner)["job"]                 # back to the server only
+        self.assertEqual(hostjobs.claim_next()["payload"], {})
+        self.assertEqual(backups.drive(), "")
+
+    def test_the_weekdays_read_short(self):
+        for days, text in ((127, "Täglich"), (0, "Nie"), (31, "Mo–Fr"), (1 | 4 | 16, "Mo, Mi, Fr"), (3, "Mo, Di"),
+                           (64 | 32 | 1, "Mo, Sa, So"), (1 | 2 | 4 | 32 | 64, "Mo–Mi, Sa, So")):
+            self.assertEqual(backuppage.days_text("de", days), text, days)
+
+    def test_an_unplugged_drive_is_named_in_the_choices(self):
+        backups.set_drive("/media/stick")
+        options = backuppage.drive_options("de", [])
+        self.assertEqual(options[-1], ("/media/stick", "/media/stick · nicht verbunden"))
+        self.assertEqual(backuppage.drive_options("de")[-1], ("/media/stick", "/media/stick"))   # not asked yet
+
+    def test_the_window_has_one_kind_of_control(self):
+        html = backuppage.dialog("de", True)
+        for part in ("data-backup-plan", "data-backup-drives", "data-backup-now", "data-backup-upload",
+                     'data-bk-view="restore"', 'class="fold-head"', "lsblk -f"):
+            self.assertIn(part, html)
+        self.assertNotIn('class="link', html)                               # no links as buttons
+        self.assertNotIn('type="checkbox"', html)                           # the tick is only in the set-up
+        self.assertLess(html.index("data-backup-plan"), html.index("backup-list"))
+        self.assertLess(html.index("backup-list"), html.index("data-backup-key"))   # the key at the bottom
+        sup = backuppage.dialog("de", False)
+        for part in ("data-backup-drives", "data-backup-key", "data-restore", "data-backup-upload"):
+            self.assertNotIn(part, sup)
+        self.assertIn('type="checkbox"', backuppage.setup_part("de"))
+
+    def test_the_end_of_a_backup_says_whether_the_drive_got_it(self):
+        backups.new_key()
+        for drive, text in ((None, "Das Backup wurde erstellt (1,2 GB)."),
+                            ("ok", "Das Backup wurde erstellt (1,2 GB) und auf das Laufwerk kopiert."),
+                            ("missing", "Das Backup wurde erstellt (1,2 GB). Das Laufwerk war nicht verfügbar.")):
+            job = hostjobs.request("backup", {"recipient": "age1x"})
+            result = {"ok": True, "name": "x", "size": 1_200_000_000}
+            if drive:
+                result["drive"] = drive
+            folder = hostjobs.results_dir()
+            folder.mkdir(exist_ok=True)
+            (folder / f"{job}.json").write_text(json.dumps(result))
+            self.assertEqual(backuppage.job_text("de")["text"], text)
+
+    def test_the_summary_names_the_content(self):
+        summary = {"created": "2026-11-29T09:05:00", "owner": "o@example.com", "size": 10, "counts": {}, "schema": {},
+                   "config": False, "tunnel": False}
+        (backups.restore_dir()).mkdir(parents=True, exist_ok=True)
+        (backups.restore_dir() / "summary.json").write_text(json.dumps(summary))
+        shown = routes.state(request(), 0, self.owner)["summary"]
+        self.assertEqual((shown["kind"], shown["config"]), ("Nur Daten", False))
 
     def test_one_of_the_servers_own_backups_can_be_put_back_without_downloading(self):
         name = "agent-hub-backup-2026-11-27-0315.zip.age"

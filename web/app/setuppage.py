@@ -5,7 +5,7 @@ from html import escape as esc
 from . import backuppage, i18n, setup
 from .icons import icon
 from .layout import fill, page
-from .ui import info_dot, logged_in_page
+from .ui import fold, info_dot, logged_in_page
 from .users import User
 
 # Wide screens (Janis, 28.11.2026): the step on the left, its guide open on the right, little scrolling; a phone shows
@@ -141,10 +141,7 @@ def _guide(lang: str, prefix: str, steps: int, summary: str = "setup_guide", wid
     28.11.2026: every step has one, together they cover everything from the first page to running the hub). The
     hub's own arrow and the spring (setup.js), no browser triangle; on a wide screen it starts open (`wide_open`)."""
     items = "".join(f"<li>{esc(i18n.t(lang, f'{prefix}_{n}'))}</li>" for n in range(1, steps + 1))
-    return (f'<div class="setup-guide"{" data-wide-open" if wide_open else ""}>'
-            f'<button type="button" class="setup-guide-head" aria-expanded="false">'
-            f'<span>{esc(i18n.t(lang, summary))}</span>{icon("chevron_down")}</button>'
-            f'<div class="setup-guide-body" hidden><ol>{items}</ol></div></div>')
+    return fold(i18n.t(lang, summary), f"<ol>{items}</ol>", "setup-guide", open_wide=wide_open)
 
 
 WAYS = ("home", "tunnel", "own")
@@ -239,9 +236,7 @@ def owner_page(user: User, step: str, here: str = "") -> str:
         body = _card(lang, step, "setup_mail", t("setup_mail_text"), mail_content(lang),
                      aside=_guide(lang, "setup_mail", 7))
     elif step == "backup":
-        content = (backuppage.key_part(lang, setup=True)
-                   + f'<div class="bk-line">{backuppage.hour_field(lang)}{backuppage.now_part(lang)}</div>'
-                   + _go(lang, _next("backup"), _next("backup"), skip=True))
+        content = backuppage.setup_part(lang) + _go(lang, _next("backup"), _next("backup"), skip=True)
         body = _card(lang, step, "setup_backup", t("setup_backup_text"), content, aside=_guide(lang, "setup_backup_g", 4))
     elif step == "ai":
         content = (f'<button class="primary setup-ai" type="button" data-open-drawer>{esc(t("setup_ai_open"))}</button>'

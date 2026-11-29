@@ -1,4 +1,5 @@
-"""The backup of the whole hub (27.11.2026): the recovery key, the nightly hour, the list of backups, and putting one back.
+"""The backup of the whole hub (27.11.2026): the recovery key, the schedule, the extra drive, the list of backups, and
+putting one back.
 
 Making and opening a backup is a host job (hostjobs.py, runner/hubctl.py has the file format). Here:
 - The recovery key is an age key pair made by the hub; the owner keeps the secret half (shown once, as text and as a file
@@ -6,6 +7,9 @@ Making and opening a backup is a host job (hostjobs.py, runner/hubctl.py has the
   A new key replaces the old one; older backups still need the old key.
 - The backups lie in a folder the web service only reads (`/backups`, compose.yml); downloading one needs the owner's
   password (a short-lived token, `issue_download`).
+- Two kinds (29.11.2026): with the settings (the regular one, `agent-hub-backup-…`) or only the data
+  (`agent-hub-data-…`); putting one back finds out which it is itself (hubctl.check_restore).
+- The extra drive: a path under /mnt or /media the server has mounted; every backup is copied there too (hubctl).
 - Putting one back: the file comes in pieces into `<data>/restore/` (`receive`), hubctl checks it with the key and
   leaves a summary (`summary`), the page shows it, the owner confirms, hubctl puts it in place (`restore_result`).
 Standard library plus pyrage (already in the web image, vault.py).
@@ -22,7 +26,9 @@ from pathlib import Path
 
 from . import db, serversettings
 
-NAME = re.compile(r"agent-hub-backup-(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})\.zip\.age")
+NAME = re.compile(r"agent-hub-(backup|data)-(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})\.zip\.age")   # = hubctl.BACKUP_NAME
+DRIVE = re.compile(r"/(mnt|media)(/[A-Za-z0-9._ -]+){0,4}")                                       # = hubctl._DRIVE
+EVERY_DAY = 127
 DOWNLOAD_SECONDS = 60
 _downloads: dict[str, tuple[float, str]] = {}   # sha256(token) -> (valid until, file name); one process (uvicorn)
 
@@ -78,25 +84,58 @@ def key_line(text: str) -> str:
     return ""
 
 
-# --- the nightly backup --------------------------------------------------------------------------------------------
-def hour() -> int:
-    return serversettings.get("backup_hour")
+# --- the regular backup --------------------------------------------------------------------------------------------
+def schedule() -> tuple[int, int, int]:
+    """(hour, minute, weekdays as bits: Monday = 1 ... Sunday = 64) of the regular backup."""
+    return serversettings.get("backup_hour"), serversettings.get("backup_minute"), serversettings.get("backup_days")
+
+
+def set_schedule(hour: int, minute: int, days: int) -> None:
+    """Keep the schedule. ValueError for a value that is not one of the choices (serversettings.CHOICES)."""
+    for key, value in (("backup_hour", hour), ("backup_minute", minute), ("backup_days", days)):
+        if value not in serversettings.CHOICES[key]:
+            raise ValueError(key)
+    for key, value in (("backup_hour", hour), ("backup_minute", minute), ("backup_days", days)):
+        serversettings.set_choice(key, value, serversettings.CHOICES[key])
 
 
 def due(now: float) -> str:
-    """The public key when the nightly backup should be made now (a key exists, its hour has come, not made today),
-    else "". Local time of the server (compose.yml gives the containers the host's clock zone)."""
+    """The public key when the regular backup should be made now (a key exists, today is one of its days, its time has
+    come, not made today), else "". Local time of the server (compose.yml gives the containers the host's clock zone)."""
     public = recipient()
     if not public:
         return ""
+    hour, minute, days = schedule()
     local = time.localtime(now)
     today = time.strftime("%Y-%m-%d", local)
-    return public if local.tm_hour >= hour() and _setting("backup.nightly") != today else ""
+    if not days >> local.tm_wday & 1 or (local.tm_hour, local.tm_min) < (hour, minute):
+        return ""
+    return public if _setting("backup.regular") != today else ""
 
 
-def mark_nightly(now: float) -> None:
+def mark_regular(now: float) -> None:
     with db.connect() as conn:
-        _set(conn, "backup.nightly", time.strftime("%Y-%m-%d", time.localtime(now)))
+        _set(conn, "backup.regular", time.strftime("%Y-%m-%d", time.localtime(now)))
+
+
+# --- the extra drive -----------------------------------------------------------------------------------------------
+def drive() -> str:
+    """The server's path of the extra drive, or "" (backups stay on the server only)."""
+    return _setting("backup.drive")
+
+
+def set_drive(path: str) -> None:
+    """Keep the drive ("" for none). ValueError for anything but a plain path under /mnt or /media."""
+    path = (path or "").strip()
+    if path and (not DRIVE.fullmatch(path) or ".." in path.split("/")):
+        raise ValueError("drive")
+    with db.connect() as conn:
+        _set(conn, "backup.drive", path)
+
+
+def job_payload(recipient: str, config: bool = True) -> dict:
+    """What a backup job gets: the key, its kind and the extra drive."""
+    return {"recipient": recipient, "config": config, "drive": drive()}
 
 
 # --- the backups there are -----------------------------------------------------------------------------------------
@@ -105,7 +144,7 @@ def folder() -> Path:
 
 
 def listing() -> list[dict]:
-    """The backups in the folder, newest first: {"name", "size", "date" (YYYY-MM-DD), "time" (HH:MM)}."""
+    """The backups in the folder, newest first: {"name", "size", "date" (YYYY-MM-DD), "time" (HH:MM), "config"}."""
     found = []
     try:
         entries = list(folder().iterdir())
@@ -118,9 +157,9 @@ def listing() -> list[dict]:
                 size = path.stat().st_size
             except OSError:
                 continue
-            found.append({"name": path.name, "size": size, "date": match.group(1),
-                          "time": f"{match.group(2)}:{match.group(3)}"})
-    return sorted(found, key=lambda item: item["name"], reverse=True)
+            found.append({"name": path.name, "size": size, "date": match.group(2),
+                          "time": f"{match.group(3)}:{match.group(4)}", "config": match.group(1) == "backup"})
+    return sorted(found, key=lambda item: (item["date"], item["time"]), reverse=True)
 
 
 def issue_download(name: str, now: float | None = None) -> str | None:

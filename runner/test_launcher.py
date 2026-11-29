@@ -46,6 +46,15 @@ class PowerCommandTest(unittest.TestCase):
             self.assertIn("--network=none", cmd)
             self.assertNotIn("--network=bridge", cmd)
 
+    def test_only_backup_and_drives_see_the_servers_drives(self):
+        """The extra drive (29.11.2026): /mnt and /media of the server, under /scan; no other job sees them."""
+        for action in ("backup", "drives"):
+            cmd = L.build_hubctl_command(3, self.PLACES, action)
+            self.assertIn("/mnt:/scan/mnt", cmd)
+            self.assertIn("/media:/scan/media", cmd)
+        for action in ("restore-apply", "settings", "update", ""):
+            self.assertNotIn("/mnt:/scan/mnt", L.build_hubctl_command(3, self.PLACES, action))
+
     def test_the_hubctl_command_takes_no_odd_places(self):
         for key, bad in (("app", "/etc"), ("data", "/opt/agent-hub/../etc"), ("work", "relative"),
                          ("backups", "/mnt/a b"), ("claude", "/opt/agent-hubx/claude"), ("name", "Agent Hub"),

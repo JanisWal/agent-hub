@@ -97,7 +97,7 @@ class HubctlTest(unittest.TestCase):
             secrets_env = archive.read("secrets.env").decode()
         self.assertEqual(names, {"manifest.json", "database/hub.db", "files/1/5", "repos/3.git/HEAD", "logins/1/token.enc",
                                  "logins/keys/mistral-1.enc", "secrets.env"})
-        self.assertEqual((manifest["format"], manifest["version"]), ("agent-hub-backup", 1))
+        self.assertEqual((manifest["format"], manifest["version"], manifest["config"]), ("agent-hub-backup", 2, True))
         self.assertEqual(manifest["counts"], {"users": 2, "projects": 2, "files": 1})
         self.assertEqual(manifest["files"]["files/1/5"]["sha256"], hashlib.sha256(b"a picture").hexdigest())
         self.assertIn("HUB_TOKEN_KEY=old-key", secrets_env)
@@ -205,7 +205,7 @@ class HubctlTest(unittest.TestCase):
             for name, data in files.items():
                 archive.writestr(name, data)
             listed = {n: {"size": len(d), "sha256": hashlib.sha256(d).hexdigest()} for n, d in files.items()}
-            archive.writestr("manifest.json", json.dumps(manifest or {"format": "agent-hub-backup", "version": 1, "files": listed}))
+            archive.writestr("manifest.json", json.dumps(manifest or {"format": "agent-hub-backup", "version": 2, "config": True, "files": listed}))
         plain = Path(self.tmp.name) / "plain.zip"
         plain.write_bytes(buffer.getvalue())
         sealed = Path(self.tmp.name) / "sealed.age"
@@ -222,67 +222,179 @@ class HubctlTest(unittest.TestCase):
         self.assertFalse((Path(self.tmp.name).parent / "evil").exists())
         self.assertFalse(self.paths.staging.exists())
 
-    def test_a_changed_file_or_a_newer_format_is_refused(self):
+    def test_a_changed_file_or_another_format_is_refused(self):
         db_bytes = (self.paths.data / "hub.db").read_bytes()
         listed = {"database/hub.db": {"size": len(db_bytes), "sha256": "0" * 64}}
-        upload = self.upload(self.sealed({"database/hub.db": db_bytes},
-                                         {"format": "agent-hub-backup", "version": 1, "files": listed}))
-        with self.assertRaises(hubctl.Failed) as failed:
-            hubctl.check_restore(self.paths, str(self.secret), upload)
-        self.assertEqual(str(failed.exception), "damaged")
-        upload = self.upload(self.sealed({"database/hub.db": db_bytes}, {"format": "agent-hub-backup", "version": 2, "files": {}}))
-        with self.assertRaises(hubctl.Failed) as failed:
-            hubctl.check_restore(self.paths, str(self.secret), upload)
-        self.assertEqual(str(failed.exception), "newer")
+        for manifest, reason in (({"format": "agent-hub-backup", "version": 2, "config": True, "files": listed}, "damaged"),
+                                 ({"format": "agent-hub-backup", "version": 3, "files": {}}, "newer"),
+                                 ({"format": "agent-hub-backup", "version": 1, "files": {}}, "old"),
+                                 ({"format": "agent-hub-backup", "version": 2, "files": {}}, "old")):   # no kind
+            upload = self.upload(self.sealed({"database/hub.db": db_bytes}, manifest))
+            with self.assertRaises(hubctl.Failed, msg=reason) as failed:
+                hubctl.check_restore(self.paths, str(self.secret), upload)
+            self.assertEqual(str(failed.exception), reason)
 
-    def copy_of_the_first_server(self, settings_table: bool = True) -> dict:
-        """A backup of a server with a tunnel, put back as a copy on a second one that set up its own address."""
-        if settings_table:
-            conn = sqlite3.connect(self.paths.data / "hub.db")
-            conn.execute("CREATE TABLE agent_settings (user_id INTEGER, key TEXT, value TEXT, PRIMARY KEY (user_id, key))")
-            conn.execute("INSERT INTO agent_settings VALUES (1, 'agents.paused', '0')")
-            conn.commit()
-            conn.close()
+    def first_server(self, config: bool) -> Path:
+        """A backup of a server with a tunnel, settings of its administration and a finished set-up."""
+        conn = sqlite3.connect(self.paths.data / "hub.db")
+        conn.execute("CREATE TABLE server_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        conn.executemany("INSERT INTO server_settings VALUES (?, ?)",
+                         [("backup_hour", "3"), ("backup.recipient", "age1first"), ("setup.done", "1")])
+        conn.commit()
+        conn.close()
         with open(self.paths.app / ".env", "a") as env:
             env.write("TUNNEL_TOKEN=first-tunnel\nRESEND_API_KEY=first-mail\n")
-        upload = self.upload(self.backup())
+        made = hubctl.make_backup(self.paths, str(self.secret.to_public()), now=datetime.datetime(2026, 11, 29, 9, 5).timestamp(),
+                                  config=config)
+        return self.upload(self.paths.backups / made["name"])
+
+    def second_server(self, done: bool) -> None:
+        """The server it goes onto: its own address, mail and HTTPS port, its own settings; set up or still in its set-up."""
         self.change_everything()
+        conn = sqlite3.connect(self.paths.data / "hub.db")
+        conn.execute("CREATE TABLE server_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        rows = [("backup_hour", "22"), ("backup.recipient", "age1second")] + ([("setup.done", "1")] if done else [])
+        conn.executemany("INSERT INTO server_settings VALUES (?, ?)", rows)
+        conn.commit()
+        conn.close()
         (self.paths.app / ".env").write_text("HUB_TOKEN_KEY=new-key\nHUB_BASE_URL=https://hub2.example.de\n"
                                              "RESEND_API_KEY=second-mail\nHUB_TLS_PORT=443\n")
-        hubctl.check_restore(self.paths, str(self.secret), upload)
-        hubctl.apply_restore(self.paths, now=1_800_000_000, copy=True)
-        return hubctl.read_env(self.paths.app / ".env")
 
-    def test_a_copy_keeps_this_servers_address_tunnel_and_mail_and_pauses_the_ais(self):
-        env = self.copy_of_the_first_server()
+    def settings(self) -> dict:
+        conn = sqlite3.connect(self.paths.data / "hub.db")
+        rows = dict(conn.execute("SELECT key, value FROM server_settings").fetchall())
+        conn.close()
+        return rows
+
+    def test_a_data_backup_holds_only_what_opens_the_data(self):
+        upload = self.first_server(config=False)
+        self.assertTrue(upload.name.endswith(".age"))
+        name = next(self.paths.backups.glob("agent-hub-data-*"))
+        self.assertEqual(name.name, "agent-hub-data-2026-11-29-0905.zip.age")
+        out = Path(self.tmp.name) / "open.zip"
+        pyrage.decrypt_file(str(name), str(out), [self.secret])
+        with zipfile.ZipFile(out) as archive:
+            secrets_env = archive.read("secrets.env").decode()
+            self.assertIs(json.loads(archive.read("manifest.json"))["config"], False)
+        self.assertIn("HUB_TOKEN_KEY=old-key", secrets_env)
+        for setting in ("HUB_BASE_URL", "TUNNEL_TOKEN", "RESEND_API_KEY"):
+            self.assertNotIn(setting, secrets_env)
+
+    def test_data_only_keeps_this_servers_settings(self):
+        upload = self.first_server(config=False)
+        self.second_server(done=True)
+        hubctl.check_restore(self.paths, str(self.secret), upload)
+        summary = json.loads((self.paths.data / "restore" / "summary.json").read_text())
+        self.assertEqual((summary["config"], summary["tunnel"]), (False, False))
+        hubctl.apply_restore(self.paths, now=1_800_000_000)
+        env = hubctl.read_env(self.paths.app / ".env")
         self.assertEqual(env["HUB_TOKEN_KEY"], "old-key")                   # the data opens
-        self.assertEqual(env["HUB_BASE_URL"], "https://hub2.example.de")
-        self.assertEqual(env["RESEND_API_KEY"], "second-mail")
-        self.assertEqual(env["HUB_TLS_PORT"], "443")
-        self.assertNotIn("TUNNEL_TOKEN", env)                               # never the first server's tunnel
+        self.assertEqual((env["HUB_BASE_URL"], env["RESEND_API_KEY"], env["HUB_TLS_PORT"]),
+                         ("https://hub2.example.de", "second-mail", "443"))
+        self.assertNotIn("TUNNEL_TOKEN", env)
         self.assertNotIn("COMPOSE_PROFILES", env)
         self.assertNotIn(("rm", "-sf", "tunnel"), self.calls)
+        self.assertEqual(self.settings(), {"backup_hour": "22", "backup.recipient": "age1second", "setup.done": "1"})
         conn = sqlite3.connect(self.paths.data / "hub.db")
-        paused = dict(conn.execute("SELECT user_id, value FROM agent_settings WHERE key = 'agents.paused'").fetchall())
+        self.assertEqual(conn.execute("SELECT COUNT(*) FROM projects").fetchone()[0], 2)   # the data of the backup
         conn.close()
-        self.assertEqual(paused, {1: "1800000000", 2: "1800000000"})        # every account, also one already set
-        self.assertIs(json.loads((self.paths.results / "restore.json").read_text())["copy"], True)
+        self.assertIs(json.loads((self.paths.results / "restore.json").read_text())["config"], False)
 
-    def test_a_copy_of_a_database_without_settings_still_goes_in(self):
-        env = self.copy_of_the_first_server(settings_table=False)
-        self.assertEqual(env["HUB_BASE_URL"], "https://hub2.example.de")
-        self.assertEqual(json.loads((self.paths.results / "restore.json").read_text())["ok"], True)
-
-    def test_a_move_takes_the_tunnel_with_it(self):
-        with open(self.paths.app / ".env", "a") as env:
-            env.write("TUNNEL_TOKEN=first-tunnel\n")
-        upload = self.upload(self.backup())
-        self.change_everything()
+    def test_data_only_in_a_set_up_lets_the_set_up_go_on(self):
+        upload = self.first_server(config=False)
+        self.second_server(done=False)
         hubctl.check_restore(self.paths, str(self.secret), upload)
+        hubctl.apply_restore(self.paths)
+        self.assertEqual(self.settings(), {"backup_hour": "22", "backup.recipient": "age1second", "setup.started": "1"})
+
+    def test_with_settings_everything_comes_back(self):
+        upload = self.first_server(config=True)
+        self.second_server(done=False)
+        hubctl.check_restore(self.paths, str(self.secret), upload)
+        summary = json.loads((self.paths.data / "restore" / "summary.json").read_text())
+        self.assertEqual((summary["config"], summary["tunnel"]), (True, True))
         hubctl.apply_restore(self.paths)
         env = hubctl.read_env(self.paths.app / ".env")
         self.assertEqual((env["TUNNEL_TOKEN"], env["COMPOSE_PROFILES"]), ("first-tunnel", "tunnel"))
-        self.assertEqual(env["HUB_BASE_URL"], "https://hub.example.de")
+        self.assertEqual((env["HUB_BASE_URL"], env["RESEND_API_KEY"]), ("https://hub.example.de", "first-mail"))
+        self.assertEqual(env["HUB_TLS_PORT"], "443")                        # the device's port stays
+        self.assertEqual(self.settings(), {"backup_hour": "3", "backup.recipient": "age1first", "setup.done": "1"})
+
+    def test_both_kinds_are_kept_together_by_time(self):
+        folder = self.paths.backups
+        folder.mkdir()
+        day = datetime.date(2026, 11, 30)
+        for n in range(12):
+            kind = "data" if n % 2 else "backup"
+            (folder / f"agent-hub-{kind}-{day - datetime.timedelta(days=n):%Y-%m-%d}-0315.zip.age").write_bytes(b"x")
+        gone = hubctl.prune(folder)
+        self.assertIn("agent-hub-data-2026-11-23-0315.zip.age", gone)          # the 8th newest, a Monday
+        self.assertTrue((folder / "agent-hub-data-2026-11-29-0315.zip.age").exists())
+        self.assertTrue((folder / "agent-hub-backup-2026-11-24-0315.zip.age").exists())   # the 7th newest
+        self.assertTrue((folder / "agent-hub-backup-2026-11-22-0315.zip.age").exists())   # a Sunday
+
+    # --- the extra drive
+    def drive(self, own: bool = True) -> Path:
+        """/scan/mnt/stick of the test: a folder here, with st_dev of the base folder faked unless `own`."""
+        scan = Path(self.tmp.name) / "scan"
+        stick = scan / "mnt" / "stick"
+        stick.mkdir(parents=True)
+        patch = mock.patch.object(hubctl, "SCAN", scan)
+        patch.start()
+        self.addCleanup(patch.stop)
+        real = os.stat
+        def stat(path, *args, **kwargs):
+            result = real(path, *args, **kwargs)
+            if own and Path(path) == stick:
+                return os.stat_result((result.st_mode, result.st_ino, result.st_dev + 1, *tuple(result)[3:]))
+            return result
+        patch = mock.patch.object(hubctl.os, "stat", stat)
+        patch.start()
+        self.addCleanup(patch.stop)
+        # the mount table: a whole file system at /mnt/stick, or (unplugged) only the bind of /mnt itself
+        table = f"31 25 8:17 /mnt {scan}/mnt rw - ext4 /dev/sda2 rw\n"
+        if own:
+            table += f"32 31 8:33 / {scan}/mnt/stick rw - exfat /dev/sdb1 rw\n"
+        patch = mock.patch.object(hubctl, "_mountinfo", lambda: table)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return stick
+
+    def test_a_backup_goes_to_the_drive_too_and_is_kept_there_like_here(self):
+        stick = self.drive()
+        made = hubctl.make_backup(self.paths, str(self.secret.to_public()))
+        self.assertEqual(hubctl.copy_to_drive(self.paths, made["name"], "/mnt/stick"), "ok")
+        copied = stick / "agent-hub-backups" / made["name"]
+        self.assertEqual(copied.read_bytes(), (self.paths.backups / made["name"]).read_bytes())
+        self.assertEqual([p.name for p in (stick / "agent-hub-backups").iterdir()], [made["name"]])   # no test file left
+
+    def test_an_unplugged_drive_is_never_written_to(self):
+        stick = self.drive(own=False)   # only the empty folder on the system disk is left
+        real = os.stat
+        other = mock.patch.object(hubctl.os, "stat", lambda path, *a, **k: os.stat_result(
+            (*tuple(real(path))[:2], real(path).st_dev + (Path(path) == stick), *tuple(real(path))[3:])))
+        other.start()   # even when the hub's data lie on a disk of their own (the folder has another st_dev)
+        self.addCleanup(other.stop)
+        made = hubctl.make_backup(self.paths, str(self.secret.to_public()))
+        self.assertEqual(hubctl.copy_to_drive(self.paths, made["name"], "/mnt/stick"), "missing")
+        self.assertEqual(list(stick.iterdir()), [])
+
+    def test_only_plain_paths_under_mnt_or_media_are_drives(self):
+        for bad in ("/etc", "/mnt/../etc", "mnt/x", "/mnt/a/../../etc", "/media/x;rm", "", None, "/mnt/a\nb"):
+            self.assertIsNone(hubctl.drive_path(bad), bad)
+        self.assertEqual(hubctl.drive_path("/media/janis/USB STICK"), hubctl.SCAN / "media/janis/USB STICK")
+        self.assertEqual(hubctl.test_drive(self.paths, "/etc"), "missing")
+
+    def test_the_drives_are_read_from_the_mount_table(self):
+        stick = self.drive()
+        scan = stick.parent.parent
+        info = (f"31 25 8:17 /mnt {scan}/mnt rw - ext4 /dev/sda2 rw\n"              # the folder /mnt of the system disk
+                f"32 31 8:33 / {scan}/mnt/stick rw,relatime - exfat /dev/sdb1 rw\n"
+                f"33 31 0:40 / {scan}/mnt/ram rw - tmpfs tmpfs rw\n")
+        found = hubctl.list_drives(self.paths, info)
+        self.assertEqual([(d["path"], d["type"]) for d in found], [("/mnt/stick", "exfat")])
+        self.assertGreater(found[0]["size"], 0)
+        self.assertTrue(stick.exists())
 
     def test_a_put_back_that_breaks_goes_back_to_the_state_before(self):
         upload = self.upload(self.backup())

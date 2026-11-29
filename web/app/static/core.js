@@ -599,4 +599,36 @@
     tipFor = el;
     showTip(el);
   });
+
+  // Parts that fold open (ui.fold): the arrow turns, the body glides open and shut with the spring of motion.js where
+  // the page has it (interruptible), else it simply shows. On a wide screen a part marked data-open-wide starts open.
+  function glide(body, open) {
+    var from = body.hidden ? 0 : body.getBoundingClientRect().height;
+    body.hidden = false;
+    var to = open ? body.scrollHeight : 0;
+    if (body._spring) body._spring.stop();
+    var end = function () { body.style.height = ""; body.style.overflow = ""; if (!open) body.hidden = true; };
+    if (!window.Motion || Motion.reduced()) { end(); return; }
+    body.style.overflow = "hidden";
+    body.style.height = from + "px";
+    var spring = Motion.spring(from, Motion.MOVE, function (v) {
+      body.style.height = Math.max(0, v) + "px";
+      if (!spring.active && v === to) end();
+    }, 0.5);
+    body._spring = spring;
+    spring.to(to);
+  }
+  if (window.matchMedia("(min-width: 960px)").matches) {
+    document.querySelectorAll(".fold[data-open-wide]").forEach(function (part) {
+      part.querySelector(".fold-head").setAttribute("aria-expanded", "true");
+      part.querySelector(".fold-body").hidden = false;
+    });
+  }
+  document.addEventListener("click", function (event) {
+    var head = event.target.closest ? event.target.closest(".fold-head") : null;
+    if (!head) return;
+    var open = head.getAttribute("aria-expanded") !== "true";
+    head.setAttribute("aria-expanded", open ? "true" : "false");
+    glide(head.parentNode.querySelector(".fold-body"), open);
+  });
 })();
