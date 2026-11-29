@@ -67,7 +67,7 @@
     if (saved) saved.addEventListener("change", function () { lockNext(!saved.checked); });
   });
 
-  // --- the regular backup: the time is a drop-down ("3:30"), the weekdays a menu of ticks; every change is saved
+  // --- the regular backup: hour and minute are drop-downs, the weekdays a menu of ticks; every change is saved
   document.querySelectorAll("[data-backup-plan]").forEach(function (plan) {
     var days = plan.querySelector(".bk-days");
     var button = days.querySelector(".capsule-btn");
@@ -89,8 +89,8 @@
         mask === 127 ? days.dataset.all : !mask ? days.dataset.none : parts.join(", ");
     }
     function save() {
-      var time = plan.querySelector('[name="time"]').value.split(":");
-      post(plan.dataset.url, { hour: time[0], minute: time[1], days: mask });
+      post(plan.dataset.url, { hour: plan.querySelector('[name="hour"]').value,
+                               minute: plan.querySelector('[name="minute"]').value, days: mask });
     }
     function setOpen(open) {
       menu.classList.toggle("open", open);
