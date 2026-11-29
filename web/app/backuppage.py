@@ -311,8 +311,8 @@ def restore_part(lang: str, owner: bool) -> str:
 
 # --- the window of the administration -----------------------------------------------------------------------------
 # The window keeps its head and foot; only the body between them scrolls (as the usage window: the glass edge and the
-# scroll bar stay where they belong). The window itself takes the focus when it opens, never the first "i".
-DIALOG = """<dialog class="dialog bk-dialog" id="backup-dialog" tabindex="-1" autofocus>
+# scroll bar stay where they belong). The window itself takes the focus when it opens (system.js), never the first "i".
+DIALOG = """<dialog class="dialog bk-dialog" id="backup-dialog" tabindex="-1">
   <div class="bk-view" data-bk-view="main">
     <h2>%t.bk_title%</h2>
     <div class="bk-body">

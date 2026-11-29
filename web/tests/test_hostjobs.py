@@ -295,7 +295,7 @@ class BackupTest(unittest.TestCase):
         self.assertIn('type="checkbox"', backuppage.setup_part("de"))
         self.assertIn('<option value="3:0" selected>03:00</option>', html)  # one time, no lone ":00"
         self.assertIn('<option value="23:45">23:45</option>', html)
-        self.assertIn('id="backup-dialog" tabindex="-1" autofocus', html)   # the window takes the focus, not an "i"
+        self.assertIn('id="backup-dialog" tabindex="-1"', html)             # the window can take the focus, not an "i"
 
     def test_the_end_of_a_backup_says_whether_the_drive_got_it(self):
         backups.new_key()
