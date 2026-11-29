@@ -20,7 +20,7 @@
 }
 /* Each card is a layer of its own (its blur): the card with an open list lies above the cards below it, so the list is
    never covered by them (Janis, 29.11.2026). */
-.bk-group:has(.open), .bk-group:has([aria-expanded="true"]) { z-index: 3; }
+.bk-group:has(.select-menu.open) { z-index: 3; }
 .bk-row { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--space) * 1.5); min-height: 60px; padding: var(--space) 0; }
 .bk-row + .bk-row { border-top: 1px solid var(--glass-border); }
 .bk-label { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; }
