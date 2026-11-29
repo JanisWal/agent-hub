@@ -1,6 +1,14 @@
 # Agent-Hub – Übergabe an einen neuen Chat
 
-Stand: 28.11.2026 (gate und Update-Knopf); davor 22.11.2026 abends (die Kette der Agenten neu gebaut); davor 21.11.2026 (ChatGPT, API-Schlüssel neben dem Abo, weitere KIs; davor 20.11.2026: Durchsicht des ganzen Systems und Umbau der KI-Pakete) · Zweck: Einstieg in einen neuen Chat. Quelle der Wahrheit: `PROJEKT.md` („Auf einen Blick“, Fahrplan in 11a), `PROTOKOLL.md` (alle Änderungen, neueste zuerst), `KONZEPT-AGENTEN.md` (9.2a Werkzeuge je KI, 9.3a Pakete je Rolle), `DESIGN.md`, `CLAUDE.md`. Die vorige Übergabe (bis 19.11.2026) liegt in `archiv/CHAT-ZUSAMMENFASSUNG-2026-11-19.md`.
+Stand: 29.11.2026 (HTTPS im gate, Assistent überarbeitet); davor 28.11.2026 (gate und Update-Knopf); davor 22.11.2026 abends (die Kette der Agenten neu gebaut); davor 21.11.2026 (ChatGPT, API-Schlüssel neben dem Abo, weitere KIs; davor 20.11.2026: Durchsicht des ganzen Systems und Umbau der KI-Pakete) · Zweck: Einstieg in einen neuen Chat. Quelle der Wahrheit: `PROJEKT.md` („Auf einen Blick“, Fahrplan in 11a), `PROTOKOLL.md` (alle Änderungen, neueste zuerst), `KONZEPT-AGENTEN.md` (9.2a Werkzeuge je KI, 9.3a Pakete je Rolle), `DESIGN.md`, `CLAUDE.md`. Die vorige Übergabe (bis 19.11.2026) liegt in `archiv/CHAT-ZUSAMMENFASSUNG-2026-11-19.md`.
+
+## 28./29.11.2026: Eigene öffentliche IP und Assistent (`probe-reason`, `origin-cert`, `setup-polish`)
+
+- **Gebaut:** HTTPS im gate mit Cloudflares Origin-Zertifikat für Server mit eigener IP (Janis' VM unter `hub2.janis-home.de`); Adressprüfung nennt den Grund; Assistent breit mit Anleitung rechts, Glas-Karten, Feder-Anleitungen, Feldfehler mit Text, Zertifikat bleibt stehen.
+- **Ursache des „antwortet nicht“ am 28.11.2026:** Cloudflare blockte die Prüfung des Hubs (User-Agent `Python-urllib`, 403); behoben im Code, in Cloudflare war nichts falsch.
+- **Cloudflare für `hub2` (so richtig):** A-Eintrag mit oranger Wolke, Origin-Zertifikat, Configuration Rule nur für `hub2` (Custom filter expression, Hostname equals) mit SSL „Full (strict)“, Origin Rule nur bei anderem Port als 443. Keine Regel mit „All incoming requests“.
+- **Janis' nächster Schritt:** VM mit `uninstall.sh` entfernen, frisch installieren, Assistenten erneut durchgehen; weitere Punkte zu Design und Ablauf sammeln.
+- **Offen:** der ganze Weg über das echte Cloudflare mit dem neuen Stand (Janis' Test); Merkliste 3t (System-Einstellungen ordnen), 3v (Einrichtung nur aus privaten Netzen), 3w (Releases, Glocke, automatische Updates).
 
 ## 28.11.2026: gate, Wartungsseite und Update-Knopf (`gate`, `update-button`)
 
