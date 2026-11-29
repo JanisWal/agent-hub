@@ -9,14 +9,20 @@ socket, does exactly one job and is gone. It is started detached, so it may stop
 runner too) while it works. Its result is a file `<data>/jobs/<id>.json` the web service reads (hostjobs.py); a put-back
 backup writes `<data>/jobs/restore.json` into the data it put back, since the old database moved aside with the rest.
 
-The backup file (format 1): `agent-hub-backup-YYYY-MM-DD-HHMM.zip.age`, a ZIP encrypted with age to the owner's recovery
-key (the server keeps only the public half). Inside:
-    manifest.json      format, version, created, hub version, size and sha256 of every file, counts, database schema
+The backup file (format 2): a ZIP encrypted with age to the owner's recovery key (the server keeps only the public half),
+of two kinds (Janis, 29.11.2026): `agent-hub-backup-YYYY-MM-DD-HHMM.zip.age` holds the data and the settings of the server
+(a move: everything comes back), `agent-hub-data-YYYY-MM-DD-HHMM.zip.age` only the data (put back, the server keeps its own
+address, tunnel, mail and administration settings). Which one a file is says its manifest (`config`). Inside:
+    manifest.json      format, version, created, hub version, size and sha256 of every file, counts, database schema,
+                       config (true: with the settings)
     database/hub.db    a consistent copy (SQLite's own backup call)
     files/...          the file storage as it is kept (data/files)
     repos/<n>.git      the code of the projects with all branches
     logins/...         the AI logins and keys (still encrypted with HUB_TOKEN_KEY, which is in secrets.env)
-    secrets.env        only the keys in SECRET_KEYS; paths, port and the runner's token belong to the device
+    secrets.env        SECRET_KEYS with the settings, DATA_KEYS without; paths, port, the HTTPS certificate and the
+                       runner's token belong to the device
+A second copy goes to the extra drive the owner chose (`<drive>/agent-hub-backups/`, a drive the server has mounted
+under /mnt or /media, seen here under /scan), so the backups can be carried away when the server breaks.
 Not in it: work in progress (gitdirs/, tasks/), the Docker images, the system. By hand: `age -d -i key.txt file > x.zip`.
 """
 import datetime
@@ -34,26 +40,29 @@ import zipfile
 from pathlib import Path
 
 FORMAT = "agent-hub-backup"
-VERSION = 1
-PREFIX = "agent-hub-backup-"
+VERSION = 2   # 2 (29.11.2026): two kinds, `config` in the manifest; older files are refused ("old")
+PREFIX = "agent-hub-backup-"   # with the settings
+DATA_PREFIX = "agent-hub-data-"   # only the data
 SUFFIX = ".zip.age"
+BACKUP_NAME = re.compile(r"agent-hub-(backup|data)-(\d{4}-\d{2}-\d{2})-\d{4}\.zip\.age")
+SCAN = Path("/scan")              # the server's /mnt and /media (launcher.build_hubctl_command, backup and drives)
+DRIVE_FOLDER = "agent-hub-backups"
+_DRIVE = re.compile(r"/(mnt|media)(/[A-Za-z0-9._ -]+){0,4}")
 # What moves with a backup from one server to another: what opens the saved logins and device secrets, mail and the
 # public address. Never the runner's or broker's token (made new on each device), never paths or ports.
 SECRET_KEYS = ("HUB_TOKEN_KEY", "HUB_VAULT_IDENTITY", "HUB_VAULT_PUBLIC", "RESEND_API_KEY", "MAIL_FROM", "HUB_BASE_URL",
                "TUNNEL_TOKEN")
 # What the set-up assistant and the administration may write into .env (action "settings").
 SETTING_KEYS = ("HUB_BASE_URL", "RESEND_API_KEY", "MAIL_FROM", "TUNNEL_TOKEN")
-# A backup put back as a copy (Janis, 29.11.2026: a second server beside the first) takes only what opens the data; this
-# server keeps what it set up itself (address, tunnel, mail), so the two never share a tunnel or an address.
+# A backup of the data only (Janis, 29.11.2026) holds just what opens the data; the server it goes onto keeps what it
+# set up itself (address, tunnel, mail).
 DATA_KEYS = tuple(key for key in SECRET_KEYS if key not in SETTING_KEYS)
-PAUSED = "agents.paused"   # web/app/agents.py: a copy starts with every account's AIs paused
 TOP = ("manifest.json", "database/", "files/", "repos/", "logins/", "secrets.env")
 SERVICES = ("web", "runner", "egress", "broker")   # restarted or stopped; the gate (maintenance page) and the tunnel stay
 WEB_UID = 9000                                     # compose.yml: the web service owns the data folder
 KEEP_DAILY, KEEP_WEEKLY = 7, 4                     # as the old nightly backup (backup.sh)
 KEEP_BEFORE_DAYS = 7                               # the state before a put-back backup, for going back
 _VALUE = re.compile(r"[\x20-\x7e]{0,500}")         # one printable line, nothing that could add a second line to .env
-_STAMP = re.compile(r"\d{4}-\d{2}-\d{2}-\d{4}")
 CHUNK = 1 << 20
 # Files that are compressed already are only stored: packing them again costs the Pi minutes per gigabyte and saves
 # almost nothing (27.11.2026: 1.3 GB of uploads, mostly pictures and documents, took over ten minutes).
@@ -232,9 +241,10 @@ def describe(db_path: Path) -> dict:
 
 
 # --- backup --------------------------------------------------------------------------------------------------------
-def make_backup(paths: Paths, recipient: str, now: float | None = None) -> dict:
+def make_backup(paths: Paths, recipient: str, now: float | None = None, config: bool = True) -> dict:
     """Write one encrypted backup into the backup folder; {"name", "size"}. Nothing half-written stays: the ZIP is built
-    in the root-only job folder, the encrypted file gets its name only when complete."""
+    in the root-only job folder, the encrypted file gets its name only when complete. `config`: with the settings
+    (the nightly one always), else only the data."""
     import pyrage
     try:
         public = pyrage.x25519.Recipient.from_str(recipient.strip())
@@ -243,7 +253,7 @@ def make_backup(paths: Paths, recipient: str, now: float | None = None) -> dict:
     if not (paths.data / "hub.db").exists():
         raise Failed("no_data")
     when = datetime.datetime.fromtimestamp(now if now is not None else time.time())
-    name = f"{PREFIX}{when:%Y-%m-%d-%H%M}{SUFFIX}"
+    name = f"{PREFIX if config else DATA_PREFIX}{when:%Y-%m-%d-%H%M}{SUFFIX}"
     paths.jobs.mkdir(parents=True, exist_ok=True)
     os.chmod(paths.jobs, 0o700)
     stage, db_copy = paths.jobs / "backup.zip", paths.jobs / "backup.db"
@@ -272,13 +282,13 @@ def make_backup(paths: Paths, recipient: str, now: float | None = None) -> dict:
                     inner = path.relative_to(folder).as_posix()
                     add(path, f"{top}/{inner}", (kinds.get(inner) if top == "files" else "") or path.suffix)
             env = read_env(paths.app / ".env")
-            secrets = "".join(f"{key}={env[key]}\n" for key in SECRET_KEYS if env.get(key))
+            secrets = "".join(f"{key}={env[key]}\n" for key in (SECRET_KEYS if config else DATA_KEYS) if env.get(key))
             archive.writestr("secrets.env", secrets)
             listed["secrets.env"] = {"size": len(secrets.encode()), "sha256": hashlib.sha256(secrets.encode()).hexdigest()}
             facts = describe(db_copy)
             manifest = {"format": FORMAT, "version": VERSION, "created": when.isoformat(timespec="seconds"),
                         "hub": hub_version(paths), "counts": facts["counts"], "owner": facts["owner"],
-                        "schema": facts["schema"], "files": listed}
+                        "schema": facts["schema"], "files": listed, "config": config}
             archive.writestr("manifest.json", json.dumps(manifest, indent=1))
         paths.backups.mkdir(parents=True, exist_ok=True)
         part = paths.backups / ("." + name + ".part")
@@ -294,15 +304,22 @@ def make_backup(paths: Paths, recipient: str, now: float | None = None) -> dict:
     return {"name": name, "size": (paths.backups / name).stat().st_size}
 
 
+def _stamp(name: str) -> str:
+    """"YYYY-MM-DD-HHMM" of a backup's name (either kind), "" for any other file."""
+    match = BACKUP_NAME.fullmatch(name)
+    return name[len(f"agent-hub-{match.group(1)}-"):-len(SUFFIX)] if match else ""
+
+
 def prune(folder: Path) -> list[str]:
-    """Keep the newest KEEP_DAILY backups and, beyond those, the newest KEEP_WEEKLY made on a Sunday; the names that went."""
-    found = sorted((p for p in folder.glob(PREFIX + "*" + SUFFIX) if _STAMP.fullmatch(p.name[len(PREFIX):-len(SUFFIX)])),
-                   key=lambda p: p.name, reverse=True)
+    """Keep the newest KEEP_DAILY backups and, beyond those, the newest KEEP_WEEKLY made on a Sunday (both kinds
+    together, by time); the names that went."""
+    found = sorted((p for p in folder.glob("agent-hub-*" + SUFFIX) if _stamp(p.name)),
+                   key=lambda p: _stamp(p.name), reverse=True)
     gone, weekly = [], 0
     for index, path in enumerate(found):
         if index < KEEP_DAILY:
             continue
-        day = datetime.date.fromisoformat(path.name[len(PREFIX):len(PREFIX) + 10])
+        day = datetime.date.fromisoformat(_stamp(path.name)[:10])
         if day.isoweekday() == 7 and weekly < KEEP_WEEKLY:
             weekly += 1
             continue
@@ -316,6 +333,87 @@ def prune_before(paths: Paths, now: float) -> None:
     for folder in paths.base.glob("before-restore-*"):
         if folder.is_dir() and now - folder.stat().st_mtime > KEEP_BEFORE_DAYS * 86400:
             shutil.rmtree(folder, ignore_errors=True)
+
+
+# --- the extra drive (29.11.2026) ----------------------------------------------------------------------------------
+# A drive the server has mounted itself under /mnt or /media (a USB disk or stick, a second disk, a network share); the
+# hub never mounts anything. Seen here under SCAN; a path that is not a drive of its own (unplugged: only the empty
+# folder on the system disk is left) is never written to.
+def drive_path(path: str) -> Path | None:
+    """Where the server's `path` is seen here, or None for anything but a plain path under /mnt or /media."""
+    if not isinstance(path, str) or not _DRIVE.fullmatch(path) or ".." in path.split("/"):
+        return None
+    return SCAN / path.lstrip("/")
+
+
+def _own_drive(paths: Paths, seen: Path) -> bool:
+    """Is `seen` a drive of its own (not the disk the hub's data lies on)?"""
+    try:
+        return seen.is_dir() and os.stat(seen).st_dev not in (os.stat(paths.base).st_dev, os.stat(paths.data).st_dev)
+    except OSError:
+        return False
+
+
+def list_drives(paths: Paths, mountinfo: str | None = None) -> list[dict]:
+    """The drives mounted under /mnt or /media: [{"path", "type", "size", "free"}] (bytes), by path."""
+    if mountinfo is None:
+        with open("/proc/self/mountinfo", encoding="utf-8") as handle:
+            mountinfo = handle.read()
+    found = {}
+    for line in mountinfo.splitlines():
+        fields = line.split()
+        if " - " not in line or len(fields) < 5:
+            continue
+        point = fields[4].replace("\\040", " ")
+        kind = line.split(" - ", 1)[1].split()[0]
+        if not point.startswith(str(SCAN) + "/") or kind in ("tmpfs", "proc", "sysfs", "overlay", "squashfs", "autofs"):
+            continue
+        path = "/" + point[len(str(SCAN)) + 1:]
+        seen = drive_path(path)
+        if seen is None or not _own_drive(paths, seen):
+            continue
+        try:
+            room = os.statvfs(seen)
+        except OSError:
+            continue
+        found[path] = {"path": path, "type": kind, "size": room.f_blocks * room.f_frsize, "free": room.f_bavail * room.f_frsize}
+    return [found[key] for key in sorted(found)]
+
+
+def test_drive(paths: Paths, path: str) -> str:
+    """"ok" when backups can be written to the drive, else "missing" (no drive of its own there) or "not_writable"."""
+    seen = drive_path(path)
+    if seen is None or not _own_drive(paths, seen):
+        return "missing"
+    probe = seen / DRIVE_FOLDER / ".agent-hub-test"
+    try:
+        probe.parent.mkdir(exist_ok=True)
+        probe.write_bytes(b"ok")
+        probe.unlink()
+    except OSError:
+        return "not_writable"
+    return "ok"
+
+
+def copy_to_drive(paths: Paths, name: str, path: str) -> str:
+    """Copy a finished backup to the drive (`<drive>/agent-hub-backups/`, kept like the server's own) and say how it
+    went ("ok", "missing", "not_writable"); it never fails the backup. No owners or modes: FAT and exFAT have none."""
+    state = test_drive(paths, path)
+    if state != "ok":
+        return state
+    target = drive_path(path) / DRIVE_FOLDER
+    part = target / ("." + name + ".part")
+    try:
+        with open(paths.backups / name, "rb") as source, open(part, "wb") as out:
+            shutil.copyfileobj(source, out, CHUNK)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(part, target / name)
+        prune(target)
+    except OSError:
+        part.unlink(missing_ok=True)
+        return "not_writable"
+    return "ok"
 
 
 # --- put a backup back ---------------------------------------------------------------------------------------------
@@ -363,6 +461,8 @@ def check_restore(paths: Paths, identity: str, upload: Path, keep: bool = False)
                 raise Failed("damaged")
             if manifest["version"] > VERSION:
                 raise Failed("newer")
+            if manifest["version"] < VERSION or not isinstance(manifest.get("config"), bool):
+                raise Failed("old")
             listed = manifest.get("files") or {}
             files = [n for n in names if not n.endswith("/") and n != "manifest.json"]
             if set(files) != set(listed) or "database/hub.db" not in listed:
@@ -380,10 +480,11 @@ def check_restore(paths: Paths, identity: str, upload: Path, keep: bool = False)
                     raise Failed("damaged")
         facts = describe(paths.staging / "database" / "hub.db")
         size = sum(v.get("size", 0) for v in listed.values())
+        config = manifest["config"]
         summary = {"created": manifest.get("created", ""), "hub": manifest.get("hub", ""), "owner": facts["owner"],
-                   "counts": facts["counts"], "schema": facts["schema"], "size": size,
-                   "tunnel": bool(read_env(paths.staging / "secrets.env").get("TUNNEL_TOKEN"))}
-        (paths.staging / ".checked").write_text(json.dumps({"at": time.time()}))
+                   "counts": facts["counts"], "schema": facts["schema"], "size": size, "config": config,
+                   "tunnel": config and bool(read_env(paths.staging / "secrets.env").get("TUNNEL_TOKEN"))}
+        (paths.staging / ".checked").write_text(json.dumps({"at": time.time(), "config": config}))
     except BaseException as problem:
         shutil.rmtree(paths.staging, ignore_errors=True)
         if str(problem) != "wrong_key" and not keep:   # with the wrong key the same upload may be tried again
@@ -405,25 +506,39 @@ def _children(folder: Path) -> list[Path]:
     return sorted(folder.iterdir()) if folder.is_dir() else []
 
 
-def _pause_all(db_path: Path, now: float) -> None:
-    """Pause the AIs of every account in the put-back database (a copy: the first server goes on with the same AI
-    subscriptions and queue). The owners lift it with "AIs go on"."""
-    conn = sqlite3.connect(db_path)
+def _keep_settings(old_db: Path, new_db: Path) -> None:
+    """Data only: the administration's settings of this server (server_settings: backup key and time, limits, set-up)
+    stay as they were; the rest of the database comes from the backup. A server still in its set-up goes on with it
+    after the put-back (the owner of the backup logs in, the start page leads into the assistant: setup.started)."""
+    old = sqlite3.connect(f"file:{old_db}?mode=ro", uri=True) if old_db.exists() else None
     try:
-        if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agent_settings'").fetchone():
-            conn.execute("INSERT INTO agent_settings (user_id, key, value) SELECT id, ?, ? FROM users WHERE true"
-                         " ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value", (PAUSED, str(int(now))))
-            conn.commit()
+        rows = old.execute("SELECT key, value FROM server_settings").fetchall() if old else []
+    except sqlite3.Error:
+        rows = []
     finally:
-        conn.close()
+        if old:
+            old.close()
+    keys = {key for key, _ in rows}
+    if "setup.done" not in keys:
+        rows.append(("setup.started", "1"))
+    new = sqlite3.connect(new_db)
+    try:
+        new.execute("CREATE TABLE IF NOT EXISTS server_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        new.execute("DELETE FROM server_settings")
+        new.executemany("INSERT OR REPLACE INTO server_settings (key, value) VALUES (?, ?)", rows)
+        new.commit()
+    finally:
+        new.close()
 
 
-def apply_restore(paths: Paths, now: float | None = None, copy: bool = False) -> dict:
+def apply_restore(paths: Paths, now: float | None = None) -> dict:
     """Put a checked backup in place of everything: services stop, the current state moves to
     `<base>/before-restore-<stamp>/` (back again if anything goes wrong), the backup moves in, owners are set, the
     keys from secrets.env go into .env, the services start. The result goes into the new data (`jobs/restore.json`).
-    `copy`: this server keeps its own address, tunnel and mail (DATA_KEYS only) and every account's AIs start paused."""
-    if not (paths.staging / ".checked").exists():
+    A backup of the data only leaves this server's address, tunnel, mail and administration settings as they are."""
+    try:
+        config = json.loads((paths.staging / ".checked").read_text())["config"] is True
+    except (OSError, ValueError, KeyError):
         raise Failed("not_checked")
     now = now if now is not None else time.time()
     stamp = datetime.datetime.fromtimestamp(now).strftime("%Y-%m-%d-%H%M%S")
@@ -457,11 +572,11 @@ def apply_restore(paths: Paths, now: float | None = None, copy: bool = False) ->
                 os.chmod(os.path.join(root, name), 0o700)
             for name in names:
                 os.chmod(os.path.join(root, name), 0o600)
-        if copy:
-            _pause_all(paths.data / "hub.db", now)
+        if not config:
+            _keep_settings(before / "data" / "hub.db", paths.data / "hub.db")
         secrets = read_env(paths.staging / "secrets.env")
-        changes: dict[str, str | None] = {key: secrets.get(key) for key in (DATA_KEYS if copy else SECRET_KEYS)}
-        if not copy:
+        changes: dict[str, str | None] = {key: secrets.get(key) for key in (SECRET_KEYS if config else DATA_KEYS)}
+        if config:
             changes["COMPOSE_PROFILES"] = "tunnel" if secrets.get("TUNNEL_TOKEN") else None
         merge_env(paths.app / ".env", changes)
     except BaseException as problem:
@@ -476,8 +591,8 @@ def apply_restore(paths: Paths, now: float | None = None, copy: bool = False) ->
     shutil.rmtree(paths.staging, ignore_errors=True)
     (paths.data / "restore").mkdir(exist_ok=True)
     (paths.data / "restore" / "summary.json").unlink(missing_ok=True)
-    write_result(paths, "restore", {"ok": True, "before": before.name, "at": time.time(), "copy": copy})
-    if not copy and not secrets.get("TUNNEL_TOKEN"):
+    write_result(paths, "restore", {"ok": True, "before": before.name, "at": time.time(), "config": config})
+    if config and not secrets.get("TUNNEL_TOKEN"):
         compose(paths, "rm", "-sf", "tunnel")
     compose(paths, "up", "-d", "--no-build")
     return {"before": before.name}
@@ -674,17 +789,23 @@ def run(paths: Paths, job_id: int) -> int:
     action, data = job.get("action"), job.get("payload") or {}
     try:
         if action == "backup":
-            result = make_backup(paths, str(data.get("recipient", "")))
+            result = make_backup(paths, str(data.get("recipient", "")), config=data.get("config") is not False)
+            if data.get("drive"):
+                result["drive"] = copy_to_drive(paths, result["name"], str(data["drive"]))
+        elif action == "drives":
+            result = {"drives": list_drives(paths)}
+            if data.get("path"):
+                result["test"] = test_drive(paths, str(data["path"]))
         elif action == "restore-check":
             source = str(data.get("source") or "")
             if source:   # one of the server's own backups, by its name only
-                if not re.fullmatch(r"agent-hub-backup-\d{4}-\d{2}-\d{2}-\d{4}\.zip\.age", source):
+                if not BACKUP_NAME.fullmatch(source):
                     raise Failed("no_upload")
                 result = check_restore(paths, str(data.get("identity", "")), paths.backups / source, keep=True)
             else:
                 result = check_restore(paths, str(data.get("identity", "")), paths.data / "restore" / "upload.age")
         elif action == "restore-apply":
-            result = apply_restore(paths, copy=data.get("copy") is True)
+            result = apply_restore(paths)
             return 0   # the result is in the new data (jobs/restore.json); this job's database moved aside
         elif action in ("restart", "stop"):
             # Only the hub's own services, never the server (Janis, 27./28.11.2026: on a shared server or a VM the
