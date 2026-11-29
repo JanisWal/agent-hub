@@ -67,7 +67,7 @@
     if (saved) saved.addEventListener("change", function () { lockNext(!saved.checked); });
   });
 
-  // --- the regular backup: hour and minute are drop-downs, the weekdays a menu of ticks; every change is saved
+  // --- the regular backup: the time is a drop-down ("3:30"), the weekdays a menu of ticks; every change is saved
   document.querySelectorAll("[data-backup-plan]").forEach(function (plan) {
     var days = plan.querySelector(".bk-days");
     var button = days.querySelector(".capsule-btn");
@@ -89,8 +89,8 @@
         mask === 127 ? days.dataset.all : !mask ? days.dataset.none : parts.join(", ");
     }
     function save() {
-      post(plan.dataset.url, { hour: plan.querySelector('[name="hour"]').value,
-                               minute: plan.querySelector('[name="minute"]').value, days: mask });
+      var time = plan.querySelector('[name="time"]').value.split(":");
+      post(plan.dataset.url, { hour: time[0], minute: time[1], days: mask });
     }
     function setOpen(open) {
       menu.classList.toggle("open", open);
@@ -124,7 +124,15 @@
 
   // --- back up now: start with the chosen content, then ask how it is going until it is over
   var list = document.getElementById("backup-list");
-  function refreshList(html) { if (list && typeof html === "string") list.innerHTML = html; }   // escaped by the server
+  // The list comes again from the server while a backup runs (escaped there); the folded older ones stay as they were.
+  function refreshList(html) {
+    if (!list || typeof html !== "string") return;
+    var head = list.querySelector(".fold-head");
+    var open = head && head.getAttribute("aria-expanded") === "true";
+    list.innerHTML = html;
+    head = list.querySelector(".fold-head");
+    if (open && head) { head.setAttribute("aria-expanded", "true"); list.querySelector(".fold-body").hidden = false; }
+  }
   document.querySelectorAll("[data-backup-now]").forEach(function (box) {
     var start = box.querySelector("[data-backup-start]");
     var kind = box.querySelector("[data-backup-kind]");
@@ -199,7 +207,7 @@
   function view(name) {
     if (!dialog) return;
     dialog.querySelectorAll("[data-bk-view]").forEach(function (part) { part.hidden = part.dataset.bkView !== name; });
-    dialog.scrollTop = 0;
+    dialog.querySelectorAll(".bk-body").forEach(function (body) { body.scrollTop = 0; });
   }
   if (dialog) {
     dialog.querySelector("[data-bk-back]").addEventListener("click", function () { view("main"); });

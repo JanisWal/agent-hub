@@ -352,19 +352,22 @@ def _mountinfo() -> str:
 
 
 NOT_DRIVES = ("tmpfs", "proc", "sysfs", "overlay", "squashfs", "autofs", "devtmpfs")
+SHARES = ("nfs", "nfs4", "cifs", "smb3")   # a NAS: mounted from the network, never a folder of the system disk
 
 
 def _mounts(info: str) -> dict[str, str]:
     """The whole file systems mounted under SCAN: {path on the server: type}. A plain folder of the system disk (the
     bind of /mnt itself, or an unplugged drive's empty mount point) is no drive: only mounts of a file system's root
-    count (field 4 is "/")."""
+    count (field 4 is "/"), and network shares (a NAS), whose root may be a folder of the share."""
     found = {}
     for line in info.splitlines():
         fields = line.split()
-        if " - " not in line or len(fields) < 5 or fields[3] != "/":
+        if " - " not in line or len(fields) < 5:
             continue
         point = fields[4].replace("\\040", " ")
         kind = line.split(" - ", 1)[1].split()[0]
+        if fields[3] != "/" and kind not in SHARES:
+            continue
         if point.startswith(str(SCAN) + "/") and kind not in NOT_DRIVES:
             found["/" + point[len(str(SCAN)) + 1:]] = kind
     return found
