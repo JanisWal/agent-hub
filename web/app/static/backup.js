@@ -1,6 +1,7 @@
-// The backup (backuppage.py): the recovery key, the nightly hour, "back up now", downloading, and putting a backup back.
-// Used in the administration's backup dialog and in the set-up assistant. Texts come from the server (data-*); every
-// action is a fetch, the page never reloads. Long jobs (a backup, opening one) are asked about every few seconds.
+// The backup (backuppage.py): the recovery key, the schedule, the extra drive, "back up now", downloading, and putting
+// a backup back (a second view of the window). Used in the administration's backup window and in the set-up assistant.
+// Texts come from the server (data-*); every action is a fetch, the page never reloads. Long jobs (a backup, opening
+// one, asking for the drives) are asked about every few seconds.
 (function () {
   "use strict";
 
@@ -33,6 +34,11 @@
     var error = box.querySelector("[data-error]");
     var make = box.querySelector("[data-key-make]");
     var made = null;
+    var card = box.closest("[data-setup]");
+    // In the set-up, "go on" waits until the key is put away (the tick); the window of the administration has none.
+    function lockNext(on) {
+      if (card) card.querySelectorAll(".actions [data-go]").forEach(function (b) { b.disabled = on; });
+    }
     make.addEventListener("click", function () {
       var password = box.querySelector("[data-key-password]");
       var ask = box.querySelector("[data-key-ask]");
@@ -58,58 +64,62 @@
       setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 1000);
     });
     var saved = box.querySelector("[data-key-saved]");
-    saved.addEventListener("change", function () { lockNext(!saved.checked); });
-    // In the set-up, "on" waits until the key is put away (the dialog of the administration has no "on").
-    function lockNext(on) {
-      var card = box.closest("[data-setup]");
-      if (!card) return;
-      card.querySelectorAll(".actions [data-go]").forEach(function (b) { b.disabled = on; });
+    if (saved) saved.addEventListener("change", function () { lockNext(!saved.checked); });
+  });
+
+  // --- the regular backup: hour and minute are drop-downs, the weekdays a menu of ticks; every change is saved
+  document.querySelectorAll("[data-backup-plan]").forEach(function (plan) {
+    var days = plan.querySelector(".bk-days");
+    var button = days.querySelector(".capsule-btn");
+    var menu = days.querySelector(".select-menu");
+    var shorts = days.dataset.short.split(",");
+    var mask = parseInt(days.dataset.days, 10) || 0;
+    function label() {
+      var text = mask === 127 ? days.dataset.all : !mask ? days.dataset.none
+        : shorts.filter(function (_, n) { return mask >> n & 1; }).join(", ");
+      days.querySelector("[data-days-text]").textContent = text;
     }
+    function save() {
+      post(plan.dataset.url, { hour: plan.querySelector('[name="hour"]').value,
+                               minute: plan.querySelector('[name="minute"]').value, days: mask });
+    }
+    function setOpen(open) {
+      menu.classList.toggle("open", open);
+      days.classList.toggle("open", open);
+      button.setAttribute("aria-expanded", open ? "true" : "false");
+    }
+    plan.querySelectorAll("select").forEach(function (select) { select.addEventListener("change", save); });
+    button.addEventListener("click", function () { setOpen(!menu.classList.contains("open")); });
+    menu.addEventListener("click", function (event) {
+      var item = event.target.closest("[data-day]");
+      if (!item) return;
+      var bit = 1 << parseInt(item.dataset.day, 10);
+      mask = mask & bit ? mask & ~bit : mask | bit;
+      item.setAttribute("aria-checked", mask & bit ? "true" : "false");
+      label();
+      save();
+    });
+    document.addEventListener("click", function (event) {
+      if (menu.classList.contains("open") && !days.contains(event.target)) setOpen(false);
+    });
+    days.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && menu.classList.contains("open")) { event.stopPropagation(); setOpen(false); button.focus(); }
+    });
   });
 
-  // --- the hour of the nightly backup: saved when chosen
-  document.querySelectorAll("[data-backup-hour]").forEach(function (select) {
-    select.addEventListener("change", function () { post(select.dataset.url, { value: select.value }); });
-  });
-
-  // --- the list and downloading (password first, then a one-time address)
-  var list = document.getElementById("backup-list");
-  function refreshList(html) { if (list && typeof html === "string") list.innerHTML = html; }   // escaped by the server
-  if (list) {
-    var section = list.parentElement;
-    var ask = section.querySelector("[data-download]");
-    var listError = section.querySelector("[data-download-error]");
-    var wanted = "";
-    list.addEventListener("click", function (event) {
-      var back = event.target.closest("[data-backup-restore]");
-      if (back) {   // put one of the server's own backups back: straight to the key (backup.js, restore part below)
-        var restore = document.querySelector("[data-restore]");
-        if (restore) restore.dispatchEvent(new CustomEvent("restore-from", { detail: back.getAttribute("data-backup-restore") }));
-        return;
-      }
-      var get = event.target.closest("[data-backup-get]");
-      if (!get) return;
-      wanted = get.getAttribute("data-backup-get");
-      say(listError, "");
-      ask.hidden = false;
-      ask.querySelector("[data-download-password]").focus();
-    });
-    ask.querySelector("[data-download-cancel]").addEventListener("click", function () { ask.hidden = true; });
-    ask.querySelector("[data-download-go]").addEventListener("click", function () {
-      var field = ask.querySelector("[data-download-password]");
-      post(ask.dataset.url, { name: wanted, confirm: field.value }).then(function (data) {
-        if (!data.ok) { say(listError, data.message || (list.closest("[data-failed]") || document.body).dataset.failed || ""); return; }
-        field.value = "";
-        ask.hidden = true;
-        location.href = data.url;
-      });
-    });
+  // --- the line under the rows: how a backup or the drive went
+  function noteOf(el) {
+    var group = el.closest(".bk-group");
+    return group ? group.querySelector("[data-backup-note]") : null;
   }
 
-  // --- back up now: start, then ask how it is going until it is over
+  // --- back up now: start with the chosen content, then ask how it is going until it is over
+  var list = document.getElementById("backup-list");
+  function refreshList(html) { if (list && typeof html === "string") list.innerHTML = html; }   // escaped by the server
   document.querySelectorAll("[data-backup-now]").forEach(function (box) {
     var start = box.querySelector("[data-backup-start]");
-    var note = box.querySelector("[data-backup-note]");
+    var kind = box.querySelector("[data-backup-kind]");
+    var note = noteOf(box);
     function poll(tries) {
       getJson(box.dataset.state).then(function (data) {
         if (!data.ok) return;
@@ -127,15 +137,100 @@
       say(note, box.dataset.running);
       note.appendChild(dots());
     }
-    if (box.dataset.active === "1") { running(); poll(0); }   // already going (the nightly one, or from another tab)
+    if (box.dataset.active === "1") { running(); poll(0); }   // already going (the regular one, or from another tab)
     start.addEventListener("click", function () {
       running();
-      post(box.dataset.url).then(function (data) {
+      post(box.dataset.url, { kind: kind.value }).then(function (data) {
         if (!data.ok) { start.disabled = false; say(note, data.message || box.dataset.failed); return; }
         poll(0);
       }, function () { start.disabled = false; say(note, box.dataset.failed); });
     });
   });
+
+  // --- the extra drive: the window asks the server for its drives when it opens; a choice is kept and checked
+  document.querySelectorAll("[data-backup-drives]").forEach(function (box) {
+    var select = box.querySelector("select");
+    var note = noteOf(box);
+    var asked = false;
+    function fill(options, chosen) {
+      select.textContent = "";
+      options.forEach(function (pair) {
+        var option = document.createElement("option");
+        option.value = pair[0];
+        option.textContent = pair[1];
+        option.selected = pair[0] === chosen;
+        select.appendChild(option);
+      });
+      select.dispatchEvent(new Event("agenthub:options"));   // core.js builds the list again
+    }
+    function follow(job, tries) {
+      getJson("/backup/drives/" + job).then(function (data) {
+        if (data.state === "running" && tries < 60) { setTimeout(function () { follow(job, tries + 1); }, 1500); return; }
+        select.disabled = false;
+        if (data.state === "ok") fill(data.options, data.chosen);
+        say(note, data.text || "");
+      }, function () { select.disabled = false; });
+    }
+    function ask(fields) {
+      select.disabled = true;
+      post(box.dataset.url, fields || {}).then(function (data) {
+        if (!data.ok) { select.disabled = false; say(note, data.message || ""); return; }
+        follow(data.job, 0);
+      }, function () { select.disabled = false; });
+    }
+    select.addEventListener("change", function () { say(note, ""); ask({ choose: "1", path: select.value }); });
+    var dialog = box.closest("dialog");
+    document.addEventListener("click", function (event) {   // the window opens (system.js): ask once
+      if (!asked && event.target.closest("[data-backup-open]") && dialog) { asked = true; ask(); }
+    });
+  });
+
+  // --- the list: downloading (password first, then a one-time address), putting one back, a file of one's own
+  var dialog = document.getElementById("backup-dialog");
+  function view(name) {
+    if (!dialog) return;
+    dialog.querySelectorAll("[data-bk-view]").forEach(function (part) { part.hidden = part.dataset.bkView !== name; });
+    dialog.scrollTop = 0;
+  }
+  if (dialog) {
+    dialog.querySelector("[data-bk-back]").addEventListener("click", function () { view("main"); });
+    var upload = dialog.querySelector("[data-backup-upload]");
+    if (upload) upload.addEventListener("click", function () {
+      view("restore");
+      var restore = dialog.querySelector("[data-restore]");
+      if (restore) restore.dispatchEvent(new CustomEvent("restore-upload"));
+    });
+  }
+  if (list) {
+    var ask = document.querySelector("[data-download]");
+    var listError = ask.querySelector("[data-download-error]");
+    var wanted = "";
+    list.addEventListener("click", function (event) {
+      var back = event.target.closest("[data-backup-restore]");
+      if (back) {   // one of the server's own backups: straight to the key
+        view("restore");
+        var restore = document.querySelector("[data-restore]");
+        if (restore) restore.dispatchEvent(new CustomEvent("restore-from", { detail: back.getAttribute("data-backup-restore") }));
+        return;
+      }
+      var get = event.target.closest("[data-backup-get]");
+      if (!get) return;
+      wanted = get.getAttribute("data-backup-get");
+      say(listError, "");
+      ask.hidden = false;
+      ask.querySelector("[data-download-password]").focus();
+    });
+    ask.querySelector("[data-download-cancel]").addEventListener("click", function () { ask.hidden = true; });
+    ask.querySelector("[data-download-go]").addEventListener("click", function () {
+      var field = ask.querySelector("[data-download-password]");
+      post(ask.dataset.url, { name: wanted, confirm: field.value }).then(function (data) {
+        if (!data.ok) { say(listError, data.message || ask.dataset.failed); return; }
+        field.value = "";
+        ask.hidden = true;
+        location.href = data.url;
+      }, function () { say(listError, ask.dataset.failed); });
+    });
+  }
 
   // --- putting a backup back: upload in pieces, open with the key, look at it, confirm, wait for the restart
   var PIECE = 8 * 1024 * 1024;
@@ -203,6 +298,11 @@
     });
 
     var source = "";   // the name of one of the server's own backups, or "" for an uploaded file
+    var stage = "pick";
+    root.addEventListener("restore-upload", function () {   // "restore a file" in the window: a file, unless one waits
+      source = "";
+      if (stage === "pick" || stage === "failed") steps(root, "pick");
+    });
     root.addEventListener("restore-from", function (event) {
       source = event.detail || "";
       steps(root, "key");
@@ -244,33 +344,22 @@
     });
 
     function show(data) {
-      if (data.stage !== "summary") { steps(root, data.stage === "key" ? "key" : "pick"); return; }
+      stage = data.stage === "summary" || data.stage === "key" ? data.stage : "pick";
+      if (stage !== "pick") view("restore");   // a file waits for its key or its confirmation: the window shows it
+      if (data.stage !== "summary") { steps(root, stage); return; }
       Object.keys(data.summary).forEach(function (key) {
         var cell = root.querySelector('[data-fact="' + key + '"]');
         if (cell) cell.textContent = data.summary[key];
       });
-      tunnel = !!data.summary.tunnel;
-      chooseWay("move");
+      // What putting it back replaces follows from its content (hubctl.check_restore); a tunnel matters only when the
+      // settings come along.
+      root.querySelector("[data-restore-replace]").textContent =
+        data.summary.config ? root.dataset.replaceAll : root.dataset.replaceData;
+      root.querySelector("[data-restore-tunnel]").hidden = !(data.summary.config && data.summary.tunnel);
       root.querySelector("[data-restore-apply]").disabled = !!data.newer;
       stepError("summary", data.newer ? why("newer") : "");
       steps(root, "summary");
     }
-
-    // Move or copy (hubctl.apply_restore): the small switch (.seg, --seg-i moves its thumb). The tunnel warning only
-    // matters for a move: a copy keeps this server's own tunnel.
-    var way = "move", tunnel = false;
-    var wayBox = root.querySelector("[data-restore-way]");
-    function chooseWay(name) {
-      way = name;
-      var buttons = Array.prototype.slice.call(wayBox.querySelectorAll("[data-way]"));
-      buttons.forEach(function (b) { b.setAttribute("aria-selected", b.dataset.way === name ? "true" : "false"); });
-      wayBox.style.setProperty("--seg-i", String(name === "copy" ? 1 : 0));
-      root.querySelector("[data-restore-tunnel]").hidden = !(tunnel && name === "move");
-    }
-    wayBox.addEventListener("click", function (event) {
-      var button = event.target.closest("[data-way]");
-      if (button) chooseWay(button.dataset.way);
-    });
 
     function waitDone(tries) {
       // The hub stops and starts again; until then the requests fail. Then it says how it went.
@@ -283,7 +372,7 @@
     root.querySelector("[data-restore-apply]").addEventListener("click", function () {
       var password = root.querySelector("[data-restore-password]");
       stepError("summary", "");
-      post(base + "/apply", { confirm: password ? password.value : "", copy: way === "copy" ? "1" : "" }).then(function (data) {
+      post(base + "/apply", { confirm: password ? password.value : "" }).then(function (data) {
         if (!data.ok) { stepError("summary", data.message || why(data.reason)); return; }
         steps(root, "applying");
         setTimeout(function () { waitDone(0); }, 4000);
@@ -291,7 +380,11 @@
     });
 
     root.querySelectorAll("[data-restore-cancel]").forEach(function (button) {
-      button.addEventListener("click", function () { source = ""; post(base + "/cancel").then(function () { steps(root, "pick"); }); });
+      button.addEventListener("click", function () {
+        source = "";
+        stage = "pick";
+        post(base + "/cancel").then(function () { steps(root, "pick"); view("main"); });
+      });
     });
     root.querySelector("[data-restore-again]").addEventListener("click", function () {
       getJson(base + "/state").then(show, function () { steps(root, "pick"); });

@@ -1,15 +1,21 @@
-"""HTML of the backup (27.11.2026): the recovery key, the nightly hour, the list, and putting a backup back.
+"""HTML of the backup (27.11.2026, new window 29.11.2026): schedule, extra drive, "back up now", the list, the recovery
+key, and putting a backup back.
 
-The parts are shared: the set-up assistant (setuppage.py) shows the key and the restore part on its own pages, the
-administration (systempage.py) shows all of them in one dialog. static/backup.js drives them; every text comes from here.
+The window of the administration (Janis, 29.11.2026): one column, what is used most at the top. A group of rows (the
+regular backup as one capsule of hour, minute and weekdays; the extra drive; back up now with its content), the backups
+with their two buttons, the recovery key folded away at the bottom. Putting a backup back is a second view of the same
+window. One kind of control throughout: capsules for choices, the hub's glass buttons for actions, no links, no ticks.
+The set-up assistant (setuppage.py) uses the key, the schedule, "back up now" and the restore part on its own pages.
+static/backup.js drives them; every text comes from here.
 """
 import datetime
 from html import escape as esc
 
-from . import backups, hostjobs, i18n, serversettings
+from . import backups, hostjobs, i18n
 from .icons import icon
 from .layout import fill
-from .ui import copy_button, info_dot
+from .serversettings import CHOICES
+from .ui import copy_button, fold, info_dot
 
 
 def size_text(lang: str, size: int) -> str:
@@ -26,6 +32,152 @@ def _date(lang: str, stamp: int) -> str:
     return when.strftime("%d.%m.%Y" if lang == "de" else "%Y-%m-%d")
 
 
+def _day(lang: str, iso: str) -> str:
+    return ".".join(reversed(iso.split("-"))) if lang == "de" else iso
+
+
+def _row(label: str, control: str, info: str = "", css: str = "") -> str:
+    """One row of a group: the name on the left (with its "i"), the control on the right; below each other when narrow."""
+    return (f'<div class="bk-row{" " + css if css else ""}"><span class="bk-label">{esc(label)}{info}</span>'
+            f'<div class="bk-control">{control}</div></div>')
+
+
+def _select(name: str, label: str, options: list[tuple[str, str]], chosen: str, attrs: str = "") -> str:
+    """One choice in a capsule: our own drop-down (core.js `.has-select`)."""
+    items = "".join(f'<option value="{esc(value)}"{" selected" if value == chosen else ""}>{esc(text)}</option>'
+                    for value, text in options)
+    return (f'<label class="has-select"><select name="{name}" aria-label="{esc(label)}"{attrs}>{items}</select>'
+            f'{icon("chevron_down")}</label>')
+
+
+def days_text(lang: str, days: int) -> str:
+    """The weekdays as the capsule shows them: "Täglich", "Nie" or "Mo, Mi, Fr"."""
+    if days == backups.EVERY_DAY:
+        return i18n.t(lang, "bk_days_all")
+    if not days:
+        return i18n.t(lang, "bk_days_none")
+    return ", ".join(i18n.t(lang, f"bk_dshort_{n}") for n in range(7) if days >> n & 1)
+
+
+# --- the regular backup: one capsule of hour, minute and weekdays -------------------------------------------------
+def plan_part(lang: str) -> str:
+    """The schedule, saved as soon as a part of it changes (backup.js). The weekdays are a menu of ticks in the look of
+    the drop-downs (all ticked: every day)."""
+    hour, minute, days = backups.schedule()
+    t = lambda key: i18n.t(lang, key)   # noqa: E731
+    hours = _select("hour", t("bk_hour"), [(str(h), f"{h:02d}") for h in CHOICES["backup_hour"]], str(hour))
+    minutes = _select("minute", t("bk_minute"), [(str(m), f":{m:02d}") for m in CHOICES["backup_minute"]], str(minute))
+    items = "".join(f'<li class="select-option" role="menuitemcheckbox" data-day="{n}" '
+                    f'aria-checked="{"true" if days >> n & 1 else "false"}">{esc(t(f"bk_day_{n}"))}</li>' for n in range(7))
+    shorts = ",".join(t(f"bk_dshort_{n}") for n in range(7))
+    weekdays = (f'<div class="bk-days" data-days="{days}" data-all="{esc(t("bk_days_all"))}" '
+                f'data-none="{esc(t("bk_days_none"))}" data-short="{esc(shorts)}">'
+                f'<button type="button" class="capsule-btn" aria-haspopup="true" aria-expanded="false" '
+                f'aria-label="{esc(t("bk_days"))}"><span data-days-text>{esc(days_text(lang, days))}</span>'
+                f'{icon("chevron_down")}</button><ul class="select-menu" role="menu">{items}</ul></div>')
+    return f'<div class="capsule" data-backup-plan data-url="/backup/plan">{hours}{minutes}{weekdays}</div>'
+
+
+# --- back up now ---------------------------------------------------------------------------------------------------
+NOW = """<div class="bk-now" data-backup-now data-url="/backup/now" data-state="/backup/state" data-active="%ACTIVE%"
+     data-running="%t.bk_running%" data-failed="%t.bk_failed%">
+  <div class="capsule">%KIND%</div>
+  <button type="button" data-backup-start>%t.bk_now_do%</button>
+</div>"""
+
+
+def now_part(lang: str) -> str:
+    """ "Back up now" with its content; a backup that runs already (also the regular one) shows at once and is
+    followed (backup.js)."""
+    kind = _select("kind", i18n.t(lang, "bk_kind"), [("all", i18n.t(lang, "bk_kind_all")),
+                                                     ("data", i18n.t(lang, "bk_kind_data"))], "all", " data-backup-kind")
+    return fill(NOW, lang, KIND=kind,
+                ACTIVE="1" if hostjobs.state(action="backup")["state"] in ("waiting", "running") else "")
+
+
+def note() -> str:
+    """The line under the rows where a backup or the drive says how it went."""
+    return '<p class="bk-note" role="status" data-backup-note hidden></p>'
+
+
+def job_text(lang: str) -> dict:
+    """The newest backup job for the page: {"state", "text"}."""
+    job = hostjobs.state(action="backup")
+    if job["state"] in ("waiting", "running"):
+        return {"state": "running", "text": i18n.t(lang, "bk_running")}
+    if job["state"] == "ok":
+        size = size_text(lang, int(job["detail"].get("size", 0)))
+        key = {"ok": "bk_ok_drive", None: "bk_ok"}.get(job["detail"].get("drive"), "bk_ok_no_drive")
+        return {"state": "ok", "text": i18n.t(lang, key, size=size)}
+    if job["state"] == "failed":
+        reason = job["detail"].get("reason")
+        return {"state": "failed", "text": i18n.t(lang, "bk_failed_no_key" if reason == "no_key" else "bk_failed")}
+    return {"state": "none", "text": ""}
+
+
+# --- the extra drive ----------------------------------------------------------------------------------------------
+# The commands of the guide (fixed, never from a request); one copy box each (CLAUDE.md: a command is copied with a
+# click). The texts say what each does.
+GUIDE = (("bk_guide_1", ""), ("bk_guide_2", "lsblk -f"), ("bk_guide_3", "sudo mkdir -p /mnt/backup"),
+         ("bk_guide_4", "echo 'UUID=<UUID> /mnt/backup exfat defaults,nofail 0 0' | sudo tee -a /etc/fstab"),
+         ("bk_guide_5", "sudo mount -a"), ("bk_guide_6", ""), ("bk_guide_7", "sudo umount /mnt/backup"))
+
+
+def drive_options(lang: str, drives: list[dict] | None = None) -> list[tuple[str, str]]:
+    """The choices of the drive: none, the drives the server has mounted, and the chosen one when it is not among them.
+    `drives` None: not asked yet (the window asks when it opens, backup.js), the chosen one shows its path only."""
+    chosen = backups.drive()
+    options = [("", i18n.t(lang, "bk_drive_none"))]
+    for drive in drives or []:
+        options.append((drive["path"], i18n.t(lang, "bk_drive_option", path=drive["path"],
+                                               free=size_text(lang, int(drive.get("free", 0))))))
+    if chosen and all(value != chosen for value, _ in options):
+        options.append((chosen, chosen if drives is None else i18n.t(lang, "bk_drive_absent", path=chosen)))
+    return options
+
+
+def guide(lang: str) -> str:
+    items = []
+    for key, command in GUIDE:
+        box = (f'<div class="copy-box bk-command"><code data-copy-text>{esc(command)}</code>{copy_button(lang)}</div>'
+               if command else "")
+        items.append(f"<li>{esc(i18n.t(lang, key))}{box}</li>")
+    return fold(i18n.t(lang, "bk_guide"), f'<ol>{"".join(items)}</ol>', "bk-fold")
+
+
+# --- the backups there are ----------------------------------------------------------------------------------------
+def list_rows(lang: str, owner: bool = False) -> str:
+    """The backups: when, content and size, with "download" and, for the owner, "restore" (put it back without
+    downloading)."""
+    found = backups.listing()
+    if not found:
+        return f'<li class="bk-empty">{esc(i18n.t(lang, "bk_list_empty"))}</li>'
+    rows = []
+    for item in found[:12]:
+        kind = i18n.t(lang, "bk_kind_all" if item["config"] else "bk_kind_data")
+        name = esc(item["name"])
+        restore = (f'<button type="button" data-backup-restore="{name}">{esc(i18n.t(lang, "bk_restore"))}</button>'
+                   if owner else "")
+        rows.append(f'<li class="bk-item"><div class="bk-item-text"><span class="bk-when">'
+                    f'{esc(_day(lang, item["date"]))} {esc(item["time"])}</span><span class="bk-meta">'
+                    f'{esc(kind)} · {esc(size_text(lang, item["size"]))}</span></div><div class="bk-item-actions">'
+                    f'<button type="button" data-backup-get="{name}">{esc(i18n.t(lang, "bk_download"))}</button>'
+                    f'{restore}</div></li>')
+    return "".join(rows)
+
+
+DOWNLOAD = """<div class="bk-download" data-download hidden data-url="/backup/download" data-failed="%t.setup_failed%">
+  <p class="muted">%t.bk_download_text%</p>
+  <label>%t.your_password%<input type="password" name="confirm" autocomplete="current-password" data-download-password></label>
+  <p class="error" role="alert" data-download-error hidden></p>
+  <div class="actions">
+    <button type="button" data-download-cancel>%t.cancel%</button>
+    <button class="primary" type="button" data-download-go>%t.bk_download%</button>
+  </div>
+</div>"""
+
+
+# --- the recovery key ---------------------------------------------------------------------------------------------
 KEY = """<div class="bk-key" data-backup-key data-url="/backup/key" data-failed="%t.setup_failed%">
   <div data-step="ask">
     <p class="muted" data-key-state>%STATE%</p>
@@ -36,64 +188,35 @@ KEY = """<div class="bk-key" data-backup-key data-url="/backup/key" data-failed=
   <div data-step="show" hidden>
     <p class="muted">%t.bk_key_show%</p>
     <div class="copy-box bk-key-box"><code data-copy-text data-key-text></code>%COPY%</div>
-    <button class="link inline" type="button" data-key-file>%t.bk_key_file%</button>
-    <label class="bk-check"><input type="checkbox" data-key-saved> <span>%t.bk_key_saved%</span></label>
+    <button type="button" data-key-file>%t.bk_key_file%</button>
+    %SAVED%
   </div>
 </div>"""
 
 
 def key_part(lang: str, setup: bool = False) -> str:
     """The recovery key: its state and a button to make one. Replacing a key needs the owner's password (older
-    backups then need the old key); the first one in the set-up does not."""
+    backups then need the old key); the first one in the set-up does not. In the set-up "go on" waits for the tick
+    "I have put the key away"; the window of the administration has no such step."""
     made = backups.key_made_at()
-    state = i18n.t(lang, "bk_key_made", date=_date(lang, made)) if made else i18n.t(lang, "bk_key_none")
-    if made:
-        state += " " + i18n.t(lang, "bk_key_replace_hint")
+    t = lambda key, **kw: i18n.t(lang, key, **kw)   # noqa: E731
+    state = f'{t("bk_key_made", date=_date(lang, made))} {t("bk_key_replace_hint")}' if made else t("bk_key_none")
     password = "" if not made else (   # shown only after the first click on "new key" (backup.js)
-        f'<label hidden data-key-ask>{esc(i18n.t(lang, "your_password"))}<input type="password" name="confirm" '
+        f'<label hidden data-key-ask>{esc(t("your_password"))}<input type="password" name="confirm" '
         f'autocomplete="current-password" data-key-password></label>')
-    return fill(KEY, lang, STATE=esc(state), PASSWORD=password, COPY=copy_button(lang),
-                BUTTON=esc(i18n.t(lang, "bk_key_replace" if made else "bk_key_create")),
-                BUTTON_CLASS="primary" if not made or setup else "sys-btn")
+    saved = (f'<label class="bk-check"><input type="checkbox" data-key-saved> <span>{esc(t("bk_key_saved"))}</span></label>'
+             if setup else "")
+    return fill(KEY, lang, STATE=esc(state), PASSWORD=password, COPY=copy_button(lang), SAVED=saved,
+                BUTTON=esc(t("bk_key_replace" if made else "bk_key_create")),
+                BUTTON_CLASS="primary" if setup or not made else "")
 
 
-def hour_field(lang: str) -> str:
-    options = "".join(f'<option value="{h}"{" selected" if h == backups.hour() else ""}>{h:02d}:00</option>'
-                      for h in serversettings.CHOICES["backup_hour"])
-    return (f'<label class="setting has-select bk-hour"><span class="setting-label">{esc(i18n.t(lang, "bk_hour"))}'
-            f'</span><select name="value" data-backup-hour data-url="/backup/hour">{options}</select>'
-            f'{icon("chevron_down")}</label>')
-
-
-NOW = """<div class="bk-now" data-backup-now data-url="/backup/now" data-state="/backup/state" data-active="%ACTIVE%"
-     data-running="%t.bk_running%" data-ok="%t.bk_ok%" data-failed="%t.bk_failed%" data-no-key="%t.bk_failed_no_key%"
-     data-busy="%t.bk_busy%">
-  <button class="sys-btn" type="button" data-backup-start>%t.bk_now%</button>
-  <p class="muted bk-note" role="status" data-backup-note hidden></p>
-</div>"""
-
-
-def list_rows(lang: str, owner: bool = False) -> str:
-    """The backups with "download" and, for the owner, "restore" (put it back without downloading, 27.11.2026)."""
-    found = backups.listing()
-    if not found:
-        return f'<li class="bk-empty muted">{esc(i18n.t(lang, "bk_list_empty"))}</li>'
-    rows = []
-    for item in found[:12]:
-        day = item["date"] if lang != "de" else ".".join(reversed(item["date"].split("-")))
-        rows.append(f'<li class="bk-row"><span class="bk-when">{esc(day)} {esc(item["time"])}</span>'
-                    f'<span class="bk-size">{esc(size_text(lang, item["size"]))}</span>'
-                    f'<button class="link inline" type="button" data-backup-get="{esc(item["name"])}">'
-                    f'{esc(i18n.t(lang, "bk_download"))}</button>'
-                    + (f'<button class="link inline" type="button" data-backup-restore="{esc(item["name"])}">'
-                       f'{esc(i18n.t(lang, "bk_restore"))}</button>' if owner else "") + '</li>')
-    return "".join(rows)
-
-
+# --- putting a backup back ----------------------------------------------------------------------------------------
 RESTORE = """<div class="restore" data-restore data-owner="%OWNER%" data-base="/restore"
      data-uploading="%t.rs_uploading%" data-failed="%t.setup_failed%" data-err-wrong_key="%t.rs_err_wrong_key%"
-     data-err-bad_key="%t.rs_err_bad_key%" data-err-damaged="%t.rs_err_damaged%" data-err-size="%t.rs_err_size%"
-     data-err-apply="%t.rs_err_apply%" data-err-newer="%t.rs_newer%" data-err-busy="%t.bk_busy%" data-de="%DE%">
+     data-err-bad_key="%t.rs_err_bad_key%" data-err-damaged="%t.rs_err_damaged%" data-err-old="%t.rs_err_old%"
+     data-err-size="%t.rs_err_size%" data-err-apply="%t.rs_err_apply%" data-err-newer="%t.rs_newer%"
+     data-err-busy="%t.bk_busy%" data-de="%DE%" data-replace-all="%t.rs_replace_all%" data-replace-data="%t.rs_replace_data%">
   <div data-step="pick">
     <p class="muted">%t.rs_text%</p>
     <input type="file" accept=".age" hidden data-restore-file>
@@ -105,9 +228,9 @@ RESTORE = """<div class="restore" data-restore data-owner="%OWNER%" data-base="/
     <textarea class="field-text rs-key" name="key" rows="3" spellcheck="false" autocomplete="off"
               placeholder="AGE-SECRET-KEY-1…" data-restore-key></textarea>
     <input type="file" accept=".txt,text/plain" hidden data-restore-keyfile>
-    <button class="link inline" type="button" data-restore-keypick>%t.rs_key_file%</button>
     <p class="error" role="alert" data-error hidden></p>
     <div class="actions">
+      <button type="button" data-restore-keypick>%t.rs_key_file%</button>
       <button type="button" data-restore-cancel>%t.cancel%</button>
       <button class="primary" type="button" data-restore-check>%t.rs_check%</button>
     </div>
@@ -118,6 +241,7 @@ RESTORE = """<div class="restore" data-restore data-owner="%OWNER%" data-base="/
   <div data-step="summary" hidden>
     <h3 class="rs-head">%t.rs_found%</h3>
     <dl class="rs-facts">
+      <dt>%t.rs_kind%</dt><dd data-fact="kind"></dd>
       <dt>%t.rs_created%</dt><dd data-fact="created"></dd>
       <dt>%t.rs_owner%</dt><dd data-fact="owner"></dd>
       <dt>%t.rs_accounts%</dt><dd data-fact="users"></dd>
@@ -125,14 +249,7 @@ RESTORE = """<div class="restore" data-restore data-owner="%OWNER%" data-base="/
       <dt>%t.rs_files%</dt><dd data-fact="files"></dd>
       <dt>%t.rs_size%</dt><dd data-fact="size"></dd>
     </dl>
-    <div class="rs-way">
-      <div class="seg" role="tablist" style="--seg-n:2" data-restore-way><span class="seg-thumb" aria-hidden="true"></span>
-        <button type="button" role="tab" data-way="move" aria-selected="true">%t.rs_way_move%</button>
-        <button type="button" role="tab" data-way="copy" aria-selected="false">%t.rs_way_copy%</button>
-      </div>
-      %WAY_INFO%
-    </div>
-    <p class="muted rs-warn">%t.rs_replace_warn%</p>
+    <p class="muted rs-warn" data-restore-replace></p>
     <p class="muted rs-warn" data-restore-tunnel hidden>%t.rs_tunnel_warn%</p>
     %PASSWORD%
     <p class="error" role="alert" data-error hidden></p>
@@ -157,64 +274,54 @@ RESTORE = """<div class="restore" data-restore data-owner="%OWNER%" data-base="/
 
 def restore_part(lang: str, owner: bool) -> str:
     """Putting a backup back. In the administration the owner confirms with his password; in the set-up there is no
-    account yet."""
+    account yet. What it replaces depends on the content the check found (backup.js shows the fitting text)."""
     password = "" if not owner else (
         f'<label>{esc(i18n.t(lang, "your_password"))}<input type="password" name="confirm" '
         f'autocomplete="current-password" data-restore-password></label>')
-    way = info_dot(i18n.t(lang, "rs_way"), i18n.t(lang, "rs_way_info"))
-    return fill(RESTORE, lang, OWNER="1" if owner else "0", PASSWORD=password, DE="1" if lang == "de" else "0",
-                WAY_INFO=way)
+    return fill(RESTORE, lang, OWNER="1" if owner else "0", PASSWORD=password, DE="1" if lang == "de" else "0")
 
 
-DIALOG = """<dialog class="dialog wide" id="backup-dialog">
-  <h2>%t.bk_title%</h2>
-  <div class="bk-grid">
-    <section class="bk-col">
-      <h3 class="link-head">%t.bk_key%</h3>
-      %KEY%
-      <div class="bk-line">%HOUR%%NOW%</div>
-      <h3 class="link-head">%t.bk_list%</h3>
-      <ul class="bk-list" id="backup-list" data-url="/backup/state">%LIST%</ul>
-      <p class="error" role="alert" data-download-error hidden></p>
-      <div class="bk-download" data-download hidden data-url="/backup/download">
-        <p class="muted">%t.bk_download_text%</p>
-        <label>%t.your_password%<input type="password" name="confirm" autocomplete="current-password" data-download-password></label>
-        <div class="actions">
-          <button type="button" data-download-cancel>%t.cancel%</button>
-          <button class="primary" type="button" data-download-go>%t.bk_download%</button>
-        </div>
-      </div>
-    </section>
-    <section class="bk-col bk-restore">
-      <h3 class="link-head">%t.rs_title%</h3>
-      %RESTORE%
-    </section>
+# --- the window of the administration -----------------------------------------------------------------------------
+DIALOG = """<dialog class="dialog bk-dialog" id="backup-dialog">
+  <div class="bk-view" data-bk-view="main">
+    <h2>%t.bk_title%</h2>
+    <section class="bk-group">%ROWS%%NOTE%</section>
+    %GUIDE%
+    <div class="bk-head"><h3>%t.bk_list%</h3>%UPLOAD%</div>
+    <ul class="bk-group bk-list" id="backup-list" data-url="/backup/state">%LIST%</ul>
+    %DOWNLOAD%
+    %KEY%
+    <div class="actions"><button type="button" data-close>%t.close%</button></div>
   </div>
-  <div class="actions"><button type="button" data-close>%t.close%</button></div>
+  <div class="bk-view" data-bk-view="restore" hidden>
+    <button type="button" class="bk-back" data-bk-back>%BACK_ICON%<span>%t.rs_back%</span></button>
+    <h2>%t.rs_title%</h2>
+    %RESTORE%
+  </div>
 </dialog>"""
 
 
 def dialog(lang: str, owner: bool) -> str:
-    """The whole backup in one dialog of the administration. The key and putting a backup back are the owner's; a
-    superadmin sees the hour, "back up now" and the list."""
-    return fill(DIALOG, lang, KEY=key_part(lang) if owner else "", HOUR=hour_field(lang),
-                NOW=now_part(lang), LIST=list_rows(lang, owner),
+    """The whole backup in one window of the administration. The drive, the key and putting a backup back are the
+    owner's; a superadmin sees the schedule, "back up now" and the list."""
+    t = lambda key: i18n.t(lang, key)   # noqa: E731
+    rows = _row(t("bk_plan"), plan_part(lang), info_dot(t("bk_plan"), t("bk_plan_info")))
+    if owner:
+        drive = (f'<div class="capsule" data-backup-drives data-url="/backup/drives" '
+                 f'data-searching="{esc(t("bk_drive_searching"))}">'
+                 f'{_select("drive", t("bk_drive"), drive_options(lang), backups.drive())}</div>')
+        rows += _row(t("bk_drive"), drive, info_dot(t("bk_drive"), t("bk_drive_info")))
+    rows += _row(t("bk_now"), now_part(lang), info_dot(t("bk_kind"), t("bk_kind_info")))
+    key = fold(t("bk_key"), key_part(lang), "bk-fold") if owner else ""
+    upload = f'<button type="button" data-backup-upload>{esc(t("bk_upload"))}</button>' if owner else ""
+    return fill(DIALOG, lang, ROWS=rows, NOTE=note(), GUIDE=guide(lang) if owner else "", UPLOAD=upload,
+                LIST=list_rows(lang, owner), DOWNLOAD=fill(DOWNLOAD, lang), KEY=key, BACK_ICON=icon("arrow_left"),
                 RESTORE=restore_part(lang, True) if owner else "")
 
 
-def now_part(lang: str) -> str:
-    """ "Back up now"; a backup that runs already (also the nightly one) shows at once and is followed (backup.js)."""
-    return fill(NOW, lang, ACTIVE="1" if hostjobs.state(action="backup")["state"] in ("waiting", "running") else "")
-
-
-def job_text(lang: str) -> dict:
-    """The newest backup job for the page: {"state", "text"}."""
-    job = hostjobs.state(action="backup")
-    if job["state"] in ("waiting", "running"):
-        return {"state": "running", "text": i18n.t(lang, "bk_running")}
-    if job["state"] == "ok":
-        return {"state": "ok", "text": i18n.t(lang, "bk_ok", size=size_text(lang, int(job["detail"].get("size", 0))))}
-    if job["state"] == "failed":
-        reason = job["detail"].get("reason")
-        return {"state": "failed", "text": i18n.t(lang, "bk_failed_no_key" if reason == "no_key" else "bk_failed")}
-    return {"state": "none", "text": ""}
+def setup_part(lang: str) -> str:
+    """The backup step of the set-up: the key (first), the schedule and "back up now"."""
+    t = lambda key: i18n.t(lang, key)   # noqa: E731
+    rows = (_row(t("bk_plan"), plan_part(lang), info_dot(t("bk_plan"), t("bk_plan_info")))
+            + _row(t("bk_now"), now_part(lang), info_dot(t("bk_kind"), t("bk_kind_info"))))
+    return key_part(lang, setup=True) + f'<section class="bk-group">{rows}{note()}</section>'

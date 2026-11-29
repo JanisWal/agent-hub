@@ -1002,3 +1002,49 @@ button.service-usage:focus-visible { outline: 2px solid var(--accent); outline-o
 .usage-list dt { color: var(--muted); }
 .usage-list dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { button.service-usage { transition: none; } button.service-usage:hover { transform: none; } }
+
+/* A part that folds open (ui.fold, 28./29.11.2026): a quiet head with the hub's two-stroke arrow (as in the drawer),
+   the body glides with the spring (core.js). No browser triangle. */
+.fold-head {
+  width: 100%; min-height: 44px; margin: 0; padding: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-weight: 600; font-size: 0.92rem; color: var(--muted); background: none; border: 0; box-shadow: none; text-align: left;
+  -webkit-user-select: none; user-select: none;
+}
+.fold-head:hover { color: var(--text); filter: none; }
+.fold-head:active { transform: none; }
+.fold-head svg { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.45s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.fold-head[aria-expanded="true"] svg { transform: rotate(180deg); }
+.fold-head:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.fold-body li { -webkit-user-select: text; user-select: text; }
+.fold-body[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .fold-head svg { transition: none; } }
+
+/* A capsule of choices (29.11.2026, the backup's schedule, drive and content): drop-downs (core.js .has-select) and
+   menu buttons side by side in ONE capsule, round only at its two ends, split by a fine line; each part opens its own
+   list. The capsule carries border and glass, the parts only tint. (The model picker of the project page has the same
+   look under its own name, project.css .model-picker.) */
+.capsule { display: inline-flex; flex: none; max-width: 100%; position: relative; background: color-mix(in srgb, var(--glass) 70%, transparent);
+  border: 1px solid var(--glass-border); border-radius: 999px; transition: border-color 0.2s; }
+.capsule:hover, .capsule:has([aria-expanded="true"]) { border-color: var(--accent); }
+.capsule > * { position: relative; min-width: 0; margin: 0; }
+.capsule > * + *::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 1px; background: var(--glass-border); z-index: 1; pointer-events: none; }
+.capsule select, .capsule .capsule-btn {
+  height: 36px; min-height: 36px; max-width: 100%; padding: 0 30px 0 14px; font: inherit; font-size: 0.9rem; font-weight: 600;
+  color: var(--text); background: transparent; border: 0; border-radius: 0; box-shadow: none; -webkit-appearance: none; appearance: none;
+  cursor: pointer; field-sizing: content; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; transition: background-color 0.2s;
+}
+.capsule > :first-child select, .capsule > :first-child > .capsule-btn { border-radius: 999px 0 0 999px; }
+.capsule > :last-child select, .capsule > :last-child > .capsule-btn { border-radius: 0 999px 999px 0; }
+.capsule > :only-child select, .capsule > :only-child > .capsule-btn { border-radius: 999px; }
+.capsule > :hover select, .capsule select[aria-expanded="true"], .capsule .capsule-btn:hover, .capsule .capsule-btn[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--accent) 12%, transparent); filter: none; }
+.capsule .capsule-btn:active { transform: none; }
+.capsule select:focus-visible, .capsule .capsule-btn:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+.capsule .has-select > svg, .capsule .capsule-btn > svg { position: absolute; top: 50%; bottom: auto; right: 10px; width: 14px; height: 14px; translate: 0 -50%;
+  fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: transform 0.45s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.capsule .open > svg, .capsule .open > .capsule-btn > svg { transform: rotate(180deg); }
+.capsule .capsule-btn { display: inline-flex; position: relative; }
+.capsule .select-menu { min-width: 200px; }
+.capsule select:disabled { cursor: default; opacity: 0.6; }
+@media (prefers-reduced-motion: reduce) { .capsule .has-select > svg, .capsule .capsule-btn > svg { transition: none; } }
+@media (pointer: coarse) { .capsule select { font-size: max(16px, 1rem); } }

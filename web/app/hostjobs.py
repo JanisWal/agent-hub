@@ -5,7 +5,7 @@ The web service may not touch the host. A job is written down here; the runner f
 starts a container of runner/hubctl.py that does it. That container answers with a file `<data>/jobs/<id>.json`
 (`collect` reads it into the table), because while it works it may restart the web service and the runner. Only one
 job at a time. The payload may hold a key (a recovery key, a tunnel token): it is cleared the moment the runner takes it.
-The nightly backup is a job like any other: `claim_next` makes it when its hour has come (`backups.due`).
+The regular backup is a job like any other: `claim_next` makes it when its time has come (`backups.due`).
 """
 import json
 import time
@@ -13,10 +13,10 @@ from pathlib import Path
 
 from . import db
 
-ACTIONS = ("backup", "restore-check", "restore-apply", "settings", "restart", "stop", "update")
+ACTIONS = ("backup", "restore-check", "restore-apply", "settings", "restart", "stop", "update", "drives")
 FRESH_SECONDS = 600   # a job nobody fetched within this long is void (the runner was away)
 TIMEOUT = {"backup": 3 * 3600, "restore-check": 3600, "restore-apply": 1800, "settings": 600, "restart": 600, "stop": 600,
-           "update": 2 * 3600}   # an update builds the images: on a Raspberry Pi up to an hour
+           "update": 2 * 3600, "drives": 120}   # an update builds the images: on a Raspberry Pi up to an hour
 
 
 def results_dir() -> Path:
@@ -63,13 +63,13 @@ def _end(conn, job_id: int, success: bool, detail: dict) -> None:
 
 
 def claim_next(now: int | None = None) -> dict | None:
-    """{"id", "action", "payload"} for the runner, once; the payload is cleared in the same step. The nightly backup is
-    made here when it is due."""
+    """{"id", "action", "payload"} for the runner, once; the payload is cleared in the same step. The regular backup is
+    made here when it is due (always with the settings)."""
     from . import backups
     now = int(time.time() if now is None else now)
     recipient = backups.due(now)
     if recipient:
-        if request("backup", {"recipient": recipient}, auto=True, now=now) is not None:
+        if request("backup", backups.job_payload(recipient), auto=True, now=now) is not None:
             backups.mark_nightly(now)
     with db.connect() as conn:
         row = _open(conn, now)

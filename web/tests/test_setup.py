@@ -344,7 +344,7 @@ class OwnAddressTest(unittest.TestCase):
     def test_the_guides_sit_beside_the_step_with_the_hubs_arrow(self):
         html = setuppage.owner_page(self.owner, "access")
         self.assertIn('class="setup-aside"', html)
-        self.assertIn('class="setup-guide-head"', html)
+        self.assertIn('class="fold-head"', html)
         self.assertNotIn("<details", html)                                  # no browser triangle
         self.assertIn('class="setup-radio"', html)
 
