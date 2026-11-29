@@ -48,12 +48,13 @@
 .bk-meta { font-size: 0.84rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .bk-item-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space); }
 /* One size for every button of the window (the copy buttons of the guide too). */
-.bk-dialog .bk-group button, .bk-dialog .bk-fold button, .bk-head button { min-height: 38px; padding: 0 14px; font-size: 0.88rem; white-space: nowrap; }
+.bk-dialog .bk-group button:not(.capsule-btn), .bk-dialog .bk-fold button:not(.fold-head), .bk-head button { min-height: 38px; padding: 0 14px; font-size: 0.88rem; white-space: nowrap; }
 .bk-dialog .bk-command button { min-width: 38px; padding: 0; }
 .bk-empty { padding: calc(var(--space) * 2) 0; color: var(--muted); }
 @media (max-width: 560px) {
   .bk-item { flex-direction: column; align-items: stretch; gap: var(--space); }
-  .bk-item-actions { justify-content: flex-start; }
+  .bk-item-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); }
+  .bk-dialog .bk-item-actions button { padding: 0 8px; }
 }
 .bk-download { margin: 0 0 calc(var(--space) * 2); }
 
