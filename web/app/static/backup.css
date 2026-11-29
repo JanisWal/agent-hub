@@ -40,3 +40,5 @@
 .rs-warn { font-size: 0.88rem; }
 .restore [hidden], .bk-key [hidden], #backup-dialog [hidden] { display: none !important; }
 .bk-when, .bk-size, .rs-facts dt { -webkit-user-select: none; user-select: none; }
+.rs-way { display: flex; align-items: center; gap: 8px; margin: 0 0 calc(var(--space) * 1.5); }
+.rs-way .seg { min-width: 190px; }

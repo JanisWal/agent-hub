@@ -43,6 +43,10 @@ SECRET_KEYS = ("HUB_TOKEN_KEY", "HUB_VAULT_IDENTITY", "HUB_VAULT_PUBLIC", "RESEN
                "TUNNEL_TOKEN")
 # What the set-up assistant and the administration may write into .env (action "settings").
 SETTING_KEYS = ("HUB_BASE_URL", "RESEND_API_KEY", "MAIL_FROM", "TUNNEL_TOKEN")
+# A backup put back as a copy (Janis, 29.11.2026: a second server beside the first) takes only what opens the data; this
+# server keeps what it set up itself (address, tunnel, mail), so the two never share a tunnel or an address.
+DATA_KEYS = tuple(key for key in SECRET_KEYS if key not in SETTING_KEYS)
+PAUSED = "agents.paused"   # web/app/agents.py: a copy starts with every account's AIs paused
 TOP = ("manifest.json", "database/", "files/", "repos/", "logins/", "secrets.env")
 SERVICES = ("web", "runner", "egress", "broker")   # restarted or stopped; the gate (maintenance page) and the tunnel stay
 WEB_UID = 9000                                     # compose.yml: the web service owns the data folder
@@ -401,13 +405,28 @@ def _children(folder: Path) -> list[Path]:
     return sorted(folder.iterdir()) if folder.is_dir() else []
 
 
-def apply_restore(paths: Paths, now: float | None = None) -> dict:
+def _pause_all(db_path: Path, now: float) -> None:
+    """Pause the AIs of every account in the put-back database (a copy: the first server goes on with the same AI
+    subscriptions and queue). The owners lift it with "AIs go on"."""
+    conn = sqlite3.connect(db_path)
+    try:
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'agent_settings'").fetchone():
+            conn.execute("INSERT INTO agent_settings (user_id, key, value) SELECT id, ?, ? FROM users WHERE true"
+                         " ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value", (PAUSED, str(int(now))))
+            conn.commit()
+    finally:
+        conn.close()
+
+
+def apply_restore(paths: Paths, now: float | None = None, copy: bool = False) -> dict:
     """Put a checked backup in place of everything: services stop, the current state moves to
     `<base>/before-restore-<stamp>/` (back again if anything goes wrong), the backup moves in, owners are set, the
-    keys from secrets.env go into .env, the services start. The result goes into the new data (`jobs/restore.json`)."""
+    keys from secrets.env go into .env, the services start. The result goes into the new data (`jobs/restore.json`).
+    `copy`: this server keeps its own address, tunnel and mail (DATA_KEYS only) and every account's AIs start paused."""
     if not (paths.staging / ".checked").exists():
         raise Failed("not_checked")
-    stamp = datetime.datetime.fromtimestamp(now if now is not None else time.time()).strftime("%Y-%m-%d-%H%M%S")
+    now = now if now is not None else time.time()
+    stamp = datetime.datetime.fromtimestamp(now).strftime("%Y-%m-%d-%H%M%S")
     before = paths.base / f"before-restore-{stamp}"
     places = {"data": paths.data, "claude": paths.claude, "work": paths.work}
     moved: list[tuple[Path, Path]] = []   # (where it was, where it is now): moved back on a failure
@@ -438,9 +457,12 @@ def apply_restore(paths: Paths, now: float | None = None) -> dict:
                 os.chmod(os.path.join(root, name), 0o700)
             for name in names:
                 os.chmod(os.path.join(root, name), 0o600)
+        if copy:
+            _pause_all(paths.data / "hub.db", now)
         secrets = read_env(paths.staging / "secrets.env")
-        changes: dict[str, str | None] = {key: secrets.get(key) for key in SECRET_KEYS}
-        changes["COMPOSE_PROFILES"] = "tunnel" if secrets.get("TUNNEL_TOKEN") else None
+        changes: dict[str, str | None] = {key: secrets.get(key) for key in (DATA_KEYS if copy else SECRET_KEYS)}
+        if not copy:
+            changes["COMPOSE_PROFILES"] = "tunnel" if secrets.get("TUNNEL_TOKEN") else None
         merge_env(paths.app / ".env", changes)
     except BaseException as problem:
         for target in placed:
@@ -454,8 +476,8 @@ def apply_restore(paths: Paths, now: float | None = None) -> dict:
     shutil.rmtree(paths.staging, ignore_errors=True)
     (paths.data / "restore").mkdir(exist_ok=True)
     (paths.data / "restore" / "summary.json").unlink(missing_ok=True)
-    write_result(paths, "restore", {"ok": True, "before": before.name, "at": time.time()})
-    if not secrets.get("TUNNEL_TOKEN"):
+    write_result(paths, "restore", {"ok": True, "before": before.name, "at": time.time(), "copy": copy})
+    if not copy and not secrets.get("TUNNEL_TOKEN"):
         compose(paths, "rm", "-sf", "tunnel")
     compose(paths, "up", "-d", "--no-build")
     return {"before": before.name}
@@ -662,7 +684,7 @@ def run(paths: Paths, job_id: int) -> int:
             else:
                 result = check_restore(paths, str(data.get("identity", "")), paths.data / "restore" / "upload.age")
         elif action == "restore-apply":
-            result = apply_restore(paths)
+            result = apply_restore(paths, copy=data.get("copy") is True)
             return 0   # the result is in the new data (jobs/restore.json); this job's database moved aside
         elif action in ("restart", "stop"):
             # Only the hub's own services, never the server (Janis, 27./28.11.2026: on a shared server or a VM the

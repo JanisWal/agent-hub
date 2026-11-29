@@ -249,11 +249,28 @@
         var cell = root.querySelector('[data-fact="' + key + '"]');
         if (cell) cell.textContent = data.summary[key];
       });
-      root.querySelector("[data-restore-tunnel]").hidden = !data.summary.tunnel;
+      tunnel = !!data.summary.tunnel;
+      chooseWay("move");
       root.querySelector("[data-restore-apply]").disabled = !!data.newer;
       stepError("summary", data.newer ? why("newer") : "");
       steps(root, "summary");
     }
+
+    // Move or copy (hubctl.apply_restore): the small switch (.seg, --seg-i moves its thumb). The tunnel warning only
+    // matters for a move: a copy keeps this server's own tunnel.
+    var way = "move", tunnel = false;
+    var wayBox = root.querySelector("[data-restore-way]");
+    function chooseWay(name) {
+      way = name;
+      var buttons = Array.prototype.slice.call(wayBox.querySelectorAll("[data-way]"));
+      buttons.forEach(function (b) { b.setAttribute("aria-selected", b.dataset.way === name ? "true" : "false"); });
+      wayBox.style.setProperty("--seg-i", String(name === "copy" ? 1 : 0));
+      root.querySelector("[data-restore-tunnel]").hidden = !(tunnel && name === "move");
+    }
+    wayBox.addEventListener("click", function (event) {
+      var button = event.target.closest("[data-way]");
+      if (button) chooseWay(button.dataset.way);
+    });
 
     function waitDone(tries) {
       // The hub stops and starts again; until then the requests fail. Then it says how it went.
@@ -266,7 +283,7 @@
     root.querySelector("[data-restore-apply]").addEventListener("click", function () {
       var password = root.querySelector("[data-restore-password]");
       stepError("summary", "");
-      post(base + "/apply", { confirm: password ? password.value : "" }).then(function (data) {
+      post(base + "/apply", { confirm: password ? password.value : "", copy: way === "copy" ? "1" : "" }).then(function (data) {
         if (!data.ok) { stepError("summary", data.message || why(data.reason)); return; }
         steps(root, "applying");
         setTimeout(function () { waitDone(0); }, 4000);

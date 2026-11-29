@@ -207,7 +207,18 @@ class BackupTest(unittest.TestCase):
         self.assertNotIn("schema", shown["summary"])
         self.assertEqual(routes.apply(request(), "wrong", self.owner).status_code, 403)
         self.assertTrue(routes.apply(request(), "Own3r!pass", self.owner)["ok"])
-        self.assertEqual(hostjobs.claim_next()["action"], "restore-apply")
+        claimed = hostjobs.claim_next()
+        self.assertEqual((claimed["action"], claimed["payload"]), ("restore-apply", {}))   # a move is the default
+        hostjobs.end_open("restore-apply", "x")
+        self.assertTrue(routes.apply(request(), "Own3r!pass", self.owner, "1")["ok"])
+        self.assertEqual(hostjobs.claim_next()["payload"], {"copy": True})
+
+    def test_the_summary_offers_move_or_copy(self):
+        from app import backuppage
+        html = backuppage.restore_part("de", True)
+        self.assertIn('data-way="move" aria-selected="true"', html)
+        self.assertIn('data-way="copy"', html)
+        self.assertIn('class="info-dot"', html)
 
     def test_one_of_the_servers_own_backups_can_be_put_back_without_downloading(self):
         name = "agent-hub-backup-2026-11-27-0315.zip.age"
