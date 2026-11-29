@@ -9,7 +9,7 @@ from html import escape as esc
 from . import backups, hostjobs, i18n, serversettings
 from .icons import icon
 from .layout import fill
-from .ui import copy_button
+from .ui import copy_button, info_dot
 
 
 def size_text(lang: str, size: int) -> str:
@@ -125,6 +125,13 @@ RESTORE = """<div class="restore" data-restore data-owner="%OWNER%" data-base="/
       <dt>%t.rs_files%</dt><dd data-fact="files"></dd>
       <dt>%t.rs_size%</dt><dd data-fact="size"></dd>
     </dl>
+    <div class="rs-way">
+      <div class="seg" role="tablist" style="--seg-n:2" data-restore-way><span class="seg-thumb" aria-hidden="true"></span>
+        <button type="button" role="tab" data-way="move" aria-selected="true">%t.rs_way_move%</button>
+        <button type="button" role="tab" data-way="copy" aria-selected="false">%t.rs_way_copy%</button>
+      </div>
+      %WAY_INFO%
+    </div>
     <p class="muted rs-warn">%t.rs_replace_warn%</p>
     <p class="muted rs-warn" data-restore-tunnel hidden>%t.rs_tunnel_warn%</p>
     %PASSWORD%
@@ -154,7 +161,9 @@ def restore_part(lang: str, owner: bool) -> str:
     password = "" if not owner else (
         f'<label>{esc(i18n.t(lang, "your_password"))}<input type="password" name="confirm" '
         f'autocomplete="current-password" data-restore-password></label>')
-    return fill(RESTORE, lang, OWNER="1" if owner else "0", PASSWORD=password, DE="1" if lang == "de" else "0")
+    way = info_dot(i18n.t(lang, "rs_way"), i18n.t(lang, "rs_way_info"))
+    return fill(RESTORE, lang, OWNER="1" if owner else "0", PASSWORD=password, DE="1" if lang == "de" else "0",
+                WAY_INFO=way)
 
 
 DIALOG = """<dialog class="dialog wide" id="backup-dialog">

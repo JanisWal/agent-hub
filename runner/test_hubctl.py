@@ -235,6 +235,55 @@ class HubctlTest(unittest.TestCase):
             hubctl.check_restore(self.paths, str(self.secret), upload)
         self.assertEqual(str(failed.exception), "newer")
 
+    def copy_of_the_first_server(self, settings_table: bool = True) -> dict:
+        """A backup of a server with a tunnel, put back as a copy on a second one that set up its own address."""
+        if settings_table:
+            conn = sqlite3.connect(self.paths.data / "hub.db")
+            conn.execute("CREATE TABLE agent_settings (user_id INTEGER, key TEXT, value TEXT, PRIMARY KEY (user_id, key))")
+            conn.execute("INSERT INTO agent_settings VALUES (1, 'agents.paused', '0')")
+            conn.commit()
+            conn.close()
+        with open(self.paths.app / ".env", "a") as env:
+            env.write("TUNNEL_TOKEN=first-tunnel\nRESEND_API_KEY=first-mail\n")
+        upload = self.upload(self.backup())
+        self.change_everything()
+        (self.paths.app / ".env").write_text("HUB_TOKEN_KEY=new-key\nHUB_BASE_URL=https://hub2.example.de\n"
+                                             "RESEND_API_KEY=second-mail\nHUB_TLS_PORT=443\n")
+        hubctl.check_restore(self.paths, str(self.secret), upload)
+        hubctl.apply_restore(self.paths, now=1_800_000_000, copy=True)
+        return hubctl.read_env(self.paths.app / ".env")
+
+    def test_a_copy_keeps_this_servers_address_tunnel_and_mail_and_pauses_the_ais(self):
+        env = self.copy_of_the_first_server()
+        self.assertEqual(env["HUB_TOKEN_KEY"], "old-key")                   # the data opens
+        self.assertEqual(env["HUB_BASE_URL"], "https://hub2.example.de")
+        self.assertEqual(env["RESEND_API_KEY"], "second-mail")
+        self.assertEqual(env["HUB_TLS_PORT"], "443")
+        self.assertNotIn("TUNNEL_TOKEN", env)                               # never the first server's tunnel
+        self.assertNotIn("COMPOSE_PROFILES", env)
+        self.assertNotIn(("rm", "-sf", "tunnel"), self.calls)
+        conn = sqlite3.connect(self.paths.data / "hub.db")
+        paused = dict(conn.execute("SELECT user_id, value FROM agent_settings WHERE key = 'agents.paused'").fetchall())
+        conn.close()
+        self.assertEqual(paused, {1: "1800000000", 2: "1800000000"})        # every account, also one already set
+        self.assertIs(json.loads((self.paths.results / "restore.json").read_text())["copy"], True)
+
+    def test_a_copy_of_a_database_without_settings_still_goes_in(self):
+        env = self.copy_of_the_first_server(settings_table=False)
+        self.assertEqual(env["HUB_BASE_URL"], "https://hub2.example.de")
+        self.assertEqual(json.loads((self.paths.results / "restore.json").read_text())["ok"], True)
+
+    def test_a_move_takes_the_tunnel_with_it(self):
+        with open(self.paths.app / ".env", "a") as env:
+            env.write("TUNNEL_TOKEN=first-tunnel\n")
+        upload = self.upload(self.backup())
+        self.change_everything()
+        hubctl.check_restore(self.paths, str(self.secret), upload)
+        hubctl.apply_restore(self.paths)
+        env = hubctl.read_env(self.paths.app / ".env")
+        self.assertEqual((env["TUNNEL_TOKEN"], env["COMPOSE_PROFILES"]), ("first-tunnel", "tunnel"))
+        self.assertEqual(env["HUB_BASE_URL"], "https://hub.example.de")
+
     def test_a_put_back_that_breaks_goes_back_to_the_state_before(self):
         upload = self.upload(self.backup())
         self.change_everything()

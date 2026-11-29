@@ -164,8 +164,9 @@ def state(request: Request, job: int = 0, user: users.User | None = Depends(rest
 
 
 @router.post("/restore/apply")
-def apply(request: Request, confirm: str = Form(""), user: users.User | None = Depends(restorer)):
-    """Put the checked backup in place of everything (the owner with his password). The hub restarts."""
+def apply(request: Request, confirm: str = Form(""), user: users.User | None = Depends(restorer), copy: str = Form("")):
+    """Put the checked backup in place of everything (the owner with his password). The hub restarts. `copy` "1": as a
+    second server beside the first (hubctl.apply_restore: this server keeps its address, tunnel and mail, AIs paused)."""
     if user is not None:
         denied = reauth(request, user, confirm)
         if denied:
@@ -176,7 +177,8 @@ def apply(request: Request, confirm: str = Form(""), user: users.User | None = D
     if backups.newer_than_us(found):
         return JSONResponse({"ok": False, "reason": "newer"}, status_code=409)
     backups.clear_restore_result()
-    job = hostjobs.request("restore-apply", {}, user.id if user else None)
+    as_copy = isinstance(copy, str) and copy == "1"   # called directly (tests), a default is a Form object
+    job = hostjobs.request("restore-apply", {"copy": True} if as_copy else {}, user.id if user else None)
     return ok(job=job) if job else JSONResponse({"ok": False, "reason": "busy"}, status_code=409)
 
 
