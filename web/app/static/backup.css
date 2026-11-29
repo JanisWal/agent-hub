@@ -2,11 +2,21 @@
    right; below each other when narrow), the backups with their two buttons, the key folded away at the bottom, putting
    a backup back as a second view. Capsules for choices (app.css .capsule), the hub's glass buttons for actions.
    Used in the administration's window and in the set-up. Variables of app.css only. */
-.bk-dialog.dialog { max-width: 640px; max-height: calc(100dvh - 32px); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; }
+/* The window keeps its head and foot; only .bk-body scrolls (as the usage window: the glass edge and the scroll bar stay
+   in place, Janis 29.11.2026). The window takes the focus itself when it opens: no ring around the first "i". */
+.bk-dialog.dialog { max-width: 640px; overflow: visible; padding: calc(var(--space) * 3.5) calc(var(--space) * 3.5) calc(var(--space) * 3); }
+.bk-dialog:focus { outline: none; }
+.bk-dialog h2 { margin: 0 0 calc(var(--space) * 2.5); }
+.bk-body { max-height: calc(100dvh - 200px); overflow-y: auto; overscroll-behavior: contain; margin: 0 -10px; padding: 2px 10px 4px; scrollbar-width: thin; }
+.bk-dialog .actions { margin-top: calc(var(--space) * 2.5); }
 .bk-dialog h3, .bk-head h3 { margin: 0; font-size: 1rem; letter-spacing: -0.01em; }
-.bk-group {
+/* A group: a card of glass with a light top edge (as the usage cards), rows split by fine lines. */
+.bk-group, .bk-fold {
   margin: 0 0 calc(var(--space) * 2); padding: 0 calc(var(--space) * 2); list-style: none;
-  background: color-mix(in srgb, var(--field) 55%, transparent); border: 1px solid var(--glass-border); border-radius: var(--radius-button);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--highlight) 22%, transparent), transparent 40%), color-mix(in srgb, var(--field) 70%, transparent);
+  border: 1px solid var(--glass-border); border-radius: var(--radius-button);
+  box-shadow: inset 0 1px 0 var(--highlight), 0 6px 18px rgba(30, 14, 6, 0.10);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
 }
 .bk-row { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--space) * 1.5); min-height: 60px; padding: var(--space) 0; }
 .bk-row + .bk-row { border-top: 1px solid var(--glass-border); }
@@ -17,6 +27,7 @@
 .bk-note[hidden] { display: none; }
 @media (max-width: 560px) {
   .bk-dialog.dialog { padding: calc(var(--space) * 2.5); }
+  .bk-body { max-height: calc(100dvh - 170px); }
   .bk-group, .bk-fold { padding: 0 calc(var(--space) * 1.5); }
   .bk-row { flex-direction: column; align-items: stretch; gap: var(--space); padding: calc(var(--space) * 1.5) 0; }
   .bk-control, .bk-now { justify-content: flex-start; }
@@ -28,9 +39,7 @@
 .bk-days .select-menu { left: auto; right: -1px; min-width: 180px; }
 .select-option[aria-checked="true"]::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 
-/* The guide and the key, folded (ui.fold). */
-.bk-fold { margin: 0 0 calc(var(--space) * 2); padding: 0 calc(var(--space) * 2); background: color-mix(in srgb, var(--field) 55%, transparent);
-  border: 1px solid var(--glass-border); border-radius: var(--radius-button); }
+/* The guide, the older backups and the key, folded (ui.fold), in a card like a group. */
 .bk-fold .fold-body { padding-bottom: calc(var(--space) * 2); }
 .bk-fold ol { margin: 0; padding-left: 20px; font-size: 0.9rem; line-height: 1.5; }
 .bk-fold li + li { margin-top: var(--space); }
@@ -38,9 +47,10 @@
   background: var(--field); border: 1px solid var(--glass-border); border-radius: var(--radius-button); }
 .bk-command code { flex: 1; min-width: 0; font: 600 0.8rem/1.4 ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; }
 
-/* The backups. */
+/* The backups: the newest in its card, the older ones folded below (inside the fold their card has no second frame). */
 .bk-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space); margin: calc(var(--space) * 3) 0 var(--space); }
-.bk-list { max-height: 330px; overflow-y: auto; }
+.bk-more-fold .fold-body { padding-bottom: 0; }
+.bk-more { margin: 0; padding: 0; background: none; border: 0; border-top: 1px solid var(--glass-border); border-radius: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; max-height: 300px; overflow-y: auto; }
 .bk-item { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--space) * 1.5); min-height: 60px; padding: var(--space) 0; }
 .bk-item + .bk-item { border-top: 1px solid var(--glass-border); }
 .bk-item-text { display: flex; flex-direction: column; min-width: 0; }

@@ -73,7 +73,10 @@
   // set-up assistant opens again from here (only the owner sees the row).
   var backupDialog = document.getElementById("backup-dialog");
   var backupOpen = root.querySelector("[data-backup-open]");
-  if (backupDialog && backupOpen) backupOpen.addEventListener("click", function () { backupDialog.showModal(); });
+  if (backupDialog && backupOpen) backupOpen.addEventListener("click", function () {
+    backupDialog.showModal();
+    backupDialog.focus({ focusVisible: false });   // not on the first "i": it would show its ring before anyone pointed at it
+  });
   var setupOpen = root.querySelector("[data-setup-open]");
   if (setupOpen) setupOpen.addEventListener("click", function () { location.href = "/setup?step=access"; });
 

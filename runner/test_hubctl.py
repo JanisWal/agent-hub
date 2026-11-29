@@ -335,7 +335,7 @@ class HubctlTest(unittest.TestCase):
 
     # --- the extra drive
     def drive(self, own: bool = True) -> Path:
-        """/scan/mnt/stick of the test: a folder here, with st_dev of the base folder faked unless `own`."""
+        """/scan/mnt/stick of the test: a folder here; folders under /scan/mnt get an st_dev of their own when `own`."""
         scan = Path(self.tmp.name) / "scan"
         stick = scan / "mnt" / "stick"
         stick.mkdir(parents=True)
@@ -345,7 +345,7 @@ class HubctlTest(unittest.TestCase):
         real = os.stat
         def stat(path, *args, **kwargs):
             result = real(path, *args, **kwargs)
-            if own and Path(path) == stick:
+            if own and Path(path).parent == stick.parent:   # every drive under /scan/mnt of the test
                 return os.stat_result((result.st_mode, result.st_ino, result.st_dev + 1, *tuple(result)[3:]))
             return result
         patch = mock.patch.object(hubctl.os, "stat", stat)
@@ -390,9 +390,11 @@ class HubctlTest(unittest.TestCase):
         scan = stick.parent.parent
         info = (f"31 25 8:17 /mnt {scan}/mnt rw - ext4 /dev/sda2 rw\n"              # the folder /mnt of the system disk
                 f"32 31 8:33 / {scan}/mnt/stick rw,relatime - exfat /dev/sdb1 rw\n"
-                f"33 31 0:40 / {scan}/mnt/ram rw - tmpfs tmpfs rw\n")
+                f"33 31 0:40 / {scan}/mnt/ram rw - tmpfs tmpfs rw\n"
+                f"34 31 0:51 /backup {scan}/mnt/nas rw - cifs //nas/share rw\n")    # a NAS share (its folder)
+        (scan / "mnt" / "nas").mkdir()
         found = hubctl.list_drives(self.paths, info)
-        self.assertEqual([(d["path"], d["type"]) for d in found], [("/mnt/stick", "exfat")])
+        self.assertEqual([(d["path"], d["type"]) for d in found], [("/mnt/nas", "cifs"), ("/mnt/stick", "exfat")])
         self.assertGreater(found[0]["size"], 0)
         self.assertTrue(stick.exists())
 

@@ -71,14 +71,15 @@ def days_text(lang: str, days: int) -> str:
     return ", ".join(parts)
 
 
-# --- the regular backup: one capsule of hour, minute and weekdays -------------------------------------------------
+# --- the regular backup: one capsule of time and weekdays ---------------------------------------------------------
 def plan_part(lang: str) -> str:
-    """The schedule, saved as soon as a part of it changes (backup.js). The weekdays are a menu of ticks in the look of
-    the drop-downs (all ticked: every day)."""
+    """The schedule, saved as soon as a part of it changes (backup.js): the time in quarter hours as one choice
+    ("03:00", Janis: no lone colon before the minutes) and the weekdays as a menu of ticks in the look of the
+    drop-downs (all ticked: every day)."""
     hour, minute, days = backups.schedule()
     t = lambda key: i18n.t(lang, key)   # noqa: E731
-    hours = _select("hour", t("bk_hour"), [(str(h), f"{h:02d}") for h in CHOICES["backup_hour"]], str(hour))
-    minutes = _select("minute", t("bk_minute"), [(str(m), f":{m:02d}") for m in CHOICES["backup_minute"]], str(minute))
+    times = [(f"{h}:{m}", f"{h:02d}:{m:02d}") for h in CHOICES["backup_hour"] for m in CHOICES["backup_minute"]]
+    when = _select("time", t("bk_time"), times, f"{hour}:{minute}")
     items = "".join(f'<li class="select-option" role="menuitemcheckbox" data-day="{n}" '
                     f'aria-checked="{"true" if days >> n & 1 else "false"}">{esc(t(f"bk_day_{n}"))}</li>' for n in range(7))
     shorts = ",".join(t(f"bk_dshort_{n}") for n in range(7))
@@ -87,7 +88,7 @@ def plan_part(lang: str) -> str:
                 f'<button type="button" class="capsule-btn" aria-haspopup="true" aria-expanded="false" '
                 f'aria-label="{esc(t("bk_days"))}"><span data-days-text>{esc(days_text(lang, days))}</span>'
                 f'{icon("chevron_down")}</button><ul class="select-menu" role="menu">{items}</ul></div>')
-    return f'<div class="capsule" data-backup-plan data-url="/backup/plan">{hours}{minutes}{weekdays}</div>'
+    return f'<div class="capsule" data-backup-plan data-url="/backup/plan">{when}{weekdays}</div>'
 
 
 # --- back up now ---------------------------------------------------------------------------------------------------
@@ -130,9 +131,15 @@ def job_text(lang: str) -> dict:
 # --- the extra drive ----------------------------------------------------------------------------------------------
 # The commands of the guide (fixed, never from a request); one copy box each (CLAUDE.md: a command is copied with a
 # click). The texts say what each does.
-GUIDE = (("bk_guide_1", ""), ("bk_guide_2", "lsblk -f"), ("bk_guide_3", "sudo mkdir -p /mnt/backup"),
-         ("bk_guide_4", "echo 'UUID=<UUID> /mnt/backup exfat defaults,nofail 0 0' | sudo tee -a /etc/fstab"),
-         ("bk_guide_5", "sudo mount -a"), ("bk_guide_6", ""), ("bk_guide_7", "sudo umount /mnt/backup"))
+GUIDE = (("bk_guide_1", ()), ("bk_guide_2", ("lsblk -f",)), ("bk_guide_3", ("sudo mkdir -p /mnt/backup",)),
+         ("bk_guide_4", ("echo 'UUID=<UUID> /mnt/backup exfat defaults,nofail 0 0' | sudo tee -a /etc/fstab",)),
+         ("bk_guide_5", ("sudo mount -a",)),
+         ("bk_guide_6", ("sudo apt-get install -y cifs-utils && sudo mkdir -p /mnt/nas",
+                         "printf 'username=<USER>\\npassword=<PASSWORD>\\n' | sudo tee /etc/nas-login > /dev/null && sudo chmod 600 /etc/nas-login",
+                         "echo '//<NAS>/<SHARE> /mnt/nas cifs credentials=/etc/nas-login,nofail,_netdev 0 0' | sudo tee -a /etc/fstab && sudo mount -a")),
+         ("bk_guide_7", ("sudo apt-get install -y nfs-common && sudo mkdir -p /mnt/nas",
+                         "echo '<NAS>:/<PATH> /mnt/nas nfs defaults,nofail,_netdev 0 0' | sudo tee -a /etc/fstab && sudo mount -a")),
+         ("bk_guide_8", ("sudo umount /mnt/backup",)))
 
 
 def drive_options(lang: str, drives: list[dict] | None = None) -> list[tuple[str, str]]:
@@ -150,22 +157,31 @@ def drive_options(lang: str, drives: list[dict] | None = None) -> list[tuple[str
 
 def guide(lang: str) -> str:
     items = []
-    for key, command in GUIDE:
-        box = (f'<div class="copy-box bk-command"><code data-copy-text>{esc(command)}</code>{copy_button(lang)}</div>'
-               if command else "")
-        items.append(f"<li>{esc(i18n.t(lang, key))}{box}</li>")
+    for key, commands in GUIDE:
+        boxes = "".join(f'<div class="copy-box bk-command"><code data-copy-text>{esc(command)}</code>'
+                        f'{copy_button(lang)}</div>' for command in commands)
+        items.append(f"<li>{esc(i18n.t(lang, key))}{boxes}</li>")
     return fold(i18n.t(lang, "bk_guide"), f'<ol>{"".join(items)}</ol>', "bk-fold")
 
 
 # --- the backups there are ----------------------------------------------------------------------------------------
 def list_rows(lang: str, owner: bool = False) -> str:
-    """The backups: when, content and size, with "download" and, for the owner, "restore" (put it back without
-    downloading)."""
+    """The backups: the newest one, the others folded below it (Janis, 29.11.2026). Each with when, content and size,
+    "download" and, for the owner, "restore" (put it back without downloading)."""
     found = backups.listing()
     if not found:
-        return f'<li class="bk-empty">{esc(i18n.t(lang, "bk_list_empty"))}</li>'
+        return f'<ul class="bk-group"><li class="bk-empty">{esc(i18n.t(lang, "bk_list_empty"))}</li></ul>'
+    rows = _items(lang, found[:12], owner)
+    newest = f'<ul class="bk-group">{rows[0]}</ul>'
+    if len(rows) == 1:
+        return newest
+    more = i18n.t(lang, "bk_more", n=len(rows) - 1)
+    return newest + fold(more, f'<ul class="bk-group bk-more">{"".join(rows[1:])}</ul>', "bk-fold bk-more-fold")
+
+
+def _items(lang: str, found: list[dict], owner: bool) -> list[str]:
     rows = []
-    for item in found[:12]:
+    for item in found:
         kind = i18n.t(lang, "bk_kind_all" if item["config"] else "bk_kind_data")
         name = esc(item["name"])
         restore = (f'<button type="button" data-backup-restore="{name}">{esc(i18n.t(lang, "bk_restore"))}</button>'
@@ -175,7 +191,7 @@ def list_rows(lang: str, owner: bool = False) -> str:
                     f'{esc(kind)} · {esc(size_text(lang, item["size"]))}</span></div><div class="bk-item-actions">'
                     f'<button type="button" data-backup-get="{name}">{esc(i18n.t(lang, "bk_download"))}</button>'
                     f'{restore}</div></li>')
-    return "".join(rows)
+    return rows
 
 
 DOWNLOAD = """<div class="bk-download" data-download hidden data-url="/backup/download" data-failed="%t.setup_failed%">
@@ -294,21 +310,25 @@ def restore_part(lang: str, owner: bool) -> str:
 
 
 # --- the window of the administration -----------------------------------------------------------------------------
-DIALOG = """<dialog class="dialog bk-dialog" id="backup-dialog">
+# The window keeps its head and foot; only the body between them scrolls (as the usage window: the glass edge and the
+# scroll bar stay where they belong). The window itself takes the focus when it opens (system.js), never the first "i".
+DIALOG = """<dialog class="dialog bk-dialog" id="backup-dialog" tabindex="-1">
   <div class="bk-view" data-bk-view="main">
     <h2>%t.bk_title%</h2>
-    <section class="bk-group">%ROWS%%NOTE%</section>
-    %GUIDE%
-    <div class="bk-head"><h3>%t.bk_list%</h3>%UPLOAD%</div>
-    <ul class="bk-group bk-list" id="backup-list" data-url="/backup/state">%LIST%</ul>
-    %DOWNLOAD%
-    %KEY%
+    <div class="bk-body">
+      <section class="bk-group">%ROWS%%NOTE%</section>
+      %GUIDE%
+      <div class="bk-head"><h3>%t.bk_list%</h3>%UPLOAD%</div>
+      <div class="bk-list" id="backup-list" data-url="/backup/state">%LIST%</div>
+      %DOWNLOAD%
+      %KEY%
+    </div>
     <div class="actions"><button type="button" data-close>%t.close%</button></div>
   </div>
   <div class="bk-view" data-bk-view="restore" hidden>
     <button type="button" class="bk-back" data-bk-back>%BACK_ICON%<span>%t.rs_back%</span></button>
     <h2>%t.rs_title%</h2>
-    %RESTORE%
+    <div class="bk-body">%RESTORE%</div>
   </div>
 </dialog>"""
 

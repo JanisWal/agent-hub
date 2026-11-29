@@ -241,6 +241,12 @@ class BackupTest(unittest.TestCase):
         self.assertIn("Nur Daten · 1 KB", html)
         self.assertIn('data-backup-restore="agent-hub-data-2026-11-29-1015.zip.age"', html)
         self.assertNotIn("data-backup-restore", backuppage.list_rows("de", owner=False))
+        newest, rest = html.split('class="fold', 1)                         # the newest shows, the others are folded
+        self.assertIn("2026-11-29-1015", newest)
+        self.assertIn("Weitere Backups (1)", rest)
+        self.assertIn("2026-11-28-0300", rest)
+        (self.folder / "agent-hub-data-2026-11-29-1015.zip.age").unlink()
+        self.assertNotIn('class="fold', backuppage.list_rows("de", owner=True))   # one backup: nothing to fold
 
     def test_the_drive_is_a_path_under_mnt_or_media_and_is_checked_when_chosen(self):
         for who in (self.sup, self.admin, self.user):
@@ -287,6 +293,9 @@ class BackupTest(unittest.TestCase):
         for part in ("data-backup-drives", "data-backup-key", "data-restore", "data-backup-upload"):
             self.assertNotIn(part, sup)
         self.assertIn('type="checkbox"', backuppage.setup_part("de"))
+        self.assertIn('<option value="3:0" selected>03:00</option>', html)  # one time, no lone ":00"
+        self.assertIn('<option value="23:45">23:45</option>', html)
+        self.assertIn('id="backup-dialog" tabindex="-1"', html)             # the window can take the focus, not an "i"
 
     def test_the_end_of_a_backup_says_whether_the_drive_got_it(self):
         backups.new_key()
