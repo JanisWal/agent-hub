@@ -165,7 +165,7 @@ class OwnAiTest(unittest.TestCase):
         board.create_item(self.a.id, self.pa.id, "minor", "Addieren")
         run = agents.claim_next()
         self.assertEqual((run.provider, run.route["endpoint"]), ("custom", "https://api.example.com/v1"))
-        claimed = runner_routes.claim("0")["job"]
+        claimed = runner_routes.claim()["job"]
         self.assertIsNone(claimed)                                                   # one at a time
 
     def test_the_drawer_shows_each_one_the_open_tile_and_the_later_ones(self):
