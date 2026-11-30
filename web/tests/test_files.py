@@ -34,6 +34,17 @@ class FilesTest(unittest.TestCase):
             upload_part(user.id, item.id, offset, data[offset:offset + files.BLOCK_SIZE])
         return files.finish_upload(user.id, item.id)
 
+    def test_an_upload_whose_folder_was_deleted_meanwhile_lands_at_the_top(self):
+        self.upload("bild.txt", b"old!")                                            # a name that is taken at the top
+        folder = files.create_folder(self.user.id, self.project.id, "Fotos")
+        item = files.start_upload(self.user.id, self.project.id, "bild.txt", 4, folder_id=folder.id)
+        files.delete(self.user.id, folder.id)
+        upload_part(self.user.id, item.id, 0, b"abcd")
+        done = files.finish_upload(self.user.id, item.id)
+        self.assertEqual((done.parent_id, done.name), (None, "bild (2).txt"))
+        files.empty_trash(self.user.id, self.project.id)
+        self.assertIn(done.id, [f.id for f in files.list_files(self.user.id, self.project.id)])
+
     # --- the folder is tied to the database: a test can never reach the real files
     def test_the_folder_of_the_files_follows_the_database(self):
         from unittest import mock

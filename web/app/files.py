@@ -484,14 +484,20 @@ def upload_progress(user_id: int, file_id: int, now: int | None = None) -> tuple
 
 
 def finish_upload(user_id: int, file_id: int) -> StoredFile:
-    """Mark an upload as complete. Raises FileError: not_found (not an unfinished upload of the user),
-    incomplete (a block is missing)."""
+    """Mark an upload as complete. If its folder was deleted while it was coming in, it lands at the top (as a restored
+    file does): inside a deleted folder it would show nowhere and go with the folder. Raises FileError: not_found (not
+    an unfinished upload of the user), incomplete (a block is missing)."""
     with db.connect() as conn:
         row = _owned(conn, user_id, file_id)
         if row is None or row["status"] != "uploading":
             raise FileError("not_found")
         if "0" in row["parts"]:
             raise FileError("incomplete")
+        if row["parent_id"] is not None and _folder(conn, row["project_id"], row["parent_id"]) is None:
+            name = row["name"]
+            if _same_name(conn, row["project_id"], name, but=file_id):
+                name = _free_name(name, _names_in(conn, row["project_id"], None))
+            conn.execute("UPDATE files SET parent_id = NULL, name = ? WHERE id = ?", (name, file_id))
         conn.execute("UPDATE files SET status = 'ready' WHERE id = ?", (file_id,))
         row = conn.execute("SELECT * FROM files WHERE id = ?", (file_id,)).fetchone()
     return _to_file(row)
