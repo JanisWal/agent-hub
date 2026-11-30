@@ -5,13 +5,15 @@ Layout under HUB_WORK_DIR (outside data/, same path inside and outside the runne
     gitdirs/<task>.git      the git side of one task (owned by root, never mounted into a run)
     tasks/<task>/           the files of the task, the only folder a run sees (as /work), owned by the run user
 
-Safety: a run can change anything in its folder, but it never sees .git. Git's own settings and hooks live in the
-git dir, which only the runner can reach, so nothing a run writes can make the runner execute code when it commits
-(core.hooksPath is switched off as well). The runner commits after each run and pushes the task's branch to the
+Safety: a run can change anything in its folder, but it never sees the task's git dir. Git's own settings and hooks
+live there, where only the runner can reach them (core.hooksPath is switched off as well). A run can still make a
+repository of its own inside its folder, and git reads such a repository's settings when it looks into it, filters and
+other commands included. So every `.git` in the folder is removed before git works on it (`_drop_nested_git`). The runner commits after each run and pushes the task's branch to the
 project. Before every run of the programmer it brings the project's main into the branch (`prepare(sync=True)`): a
 conflict stays in the files with its markers for the programmer to resolve (22.11.2026: before, a branch never caught
 up with main and every new round hit the same conflict). After the reviewer's ok it merges the branch into main.
 """
+import os
 import re
 import shutil
 import subprocess
@@ -43,8 +45,29 @@ class Workspace:
 
     def _git(self, *args: str, git_dir: Path | None = None, work: Path | None = None,
              check: bool = True) -> subprocess.CompletedProcess:
+        if work:
+            self._drop_nested_git(work)
         where = ([f"--git-dir={git_dir}"] if git_dir else []) + ([f"--work-tree={work}"] if work else [])
         return subprocess.run([*GIT, *where, *args], capture_output=True, text=True, check=check, timeout=300)
+
+    @staticmethod
+    def _drop_nested_git(tree: Path) -> None:
+        """Remove everything called `.git` in a task's folder, at any depth, without following links. The runner runs
+        as root, so nothing a run wrote may configure git. Fails closed: if a folder can not be read or an entry not
+        removed, the error goes up and git does not run."""
+        def unreadable(problem: OSError):
+            raise problem
+
+        if not os.path.isdir(tree):
+            return
+        for folder, dirs, names in os.walk(tree, onerror=unreadable):
+            for name in [n for n in (*dirs, *names) if n.lower() == ".git"]:
+                path = os.path.join(folder, name)
+                if os.path.isdir(path) and not os.path.islink(path):
+                    shutil.rmtree(path)
+                else:
+                    os.remove(path)
+            dirs[:] = [d for d in dirs if d.lower() != ".git"]
 
     def ensure_repo(self, project_id: int) -> Path:
         """The project's repository; a new one starts with an empty first commit on main."""
