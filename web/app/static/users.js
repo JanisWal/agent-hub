@@ -28,10 +28,10 @@
       event.preventDefault();
       if (!AgentHub.validate(form)) return;
       error.hidden = true;
-      fetch(form.dataset.url.replace("{id}", targetId), { method: "POST", body: new FormData(form) })
-        .then(function (response) {
-          if (response.ok) { AgentHub.reload(); return; }
-          return response.json().then(function (data) { show(data.message); }, function () { show(""); });
+      AgentHub.send(form.dataset.url.replace("{id}", targetId), new FormData(form))
+        .then(function (data) {
+          if (data.ok) AgentHub.reload();
+          else show(data.message);
         })
         .catch(function () { show(""); });
     });
@@ -59,10 +59,8 @@
       note.hidden = false;
     }
     button.disabled = true;
-    fetch("/users/" + row.dataset.id + "/invite", { method: "POST" })
-      .then(function (response) {
-        return response.json().then(function (data) { say(data.message, !data.ok); }, function () { say("", true); });
-      })
+    AgentHub.send("/users/" + row.dataset.id + "/invite", null)
+      .then(function (data) { say(data.message, !data.ok); })
       .catch(function () { say("", true); })
       .then(function () { button.disabled = false; });
   }

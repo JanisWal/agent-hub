@@ -49,10 +49,8 @@
     Object.keys(steps).forEach(function (key) { steps[key].hidden = key !== name; });
   }
 
-  function post(url, body) {
-    return fetch(url, { method: "POST", body: body || null })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { d.httpStatus = r.status; return d; }); })
-      .catch(function () { return { ok: false }; });
+  function post(url, body) {   // always answers: without one from the hub it is simply not ok
+    return AgentHub.send(url, body || null).catch(function (problem) { return { ok: false, http: problem.http }; });
   }
 
   function stop() { clearTimeout(timer); timer = null; }
@@ -61,8 +59,7 @@
   function end(name) { finished = name !== "stuck"; stop(); show(name); }
 
   function poll() {
-    fetch("/claude/status")
-      .then(function (r) { return r.json(); })
+    AgentHub.send("/claude/status")
       .then(function (data) {
         if (!dialog.open || finished || !data.ok) return;
         if (data.status === "connected") return end("done");

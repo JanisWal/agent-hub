@@ -95,10 +95,8 @@
   var CHECK_FOR = 150000; // ms: the hub gives up a check after two minutes (ai_link.CHECK_SECONDS)
   var SIGN_IN_FOR = 990000; // ms: a sign-in with a one-time code may take 15 minutes (ai_link.DEVICE_SECONDS)
 
-  function post(url, body) {
-    return fetch(url, { method: "POST", body: body || null })
-      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { d.httpStatus = r.status; return d; }); })
-      .catch(function () { return { ok: false }; });
+  function post(url, body) {   // always answers: without one from the hub it is simply not ok
+    return AgentHub.send(url, body || null).catch(function (problem) { return { ok: false, http: problem.http }; });
   }
 
   document.querySelectorAll("dialog[data-provider]").forEach(function (dialog) {
@@ -123,8 +121,7 @@
     function stop() { clearTimeout(timer); timer = null; }
 
     function poll() {
-      fetch("/ai/" + provider + "/status")
-        .then(function (r) { return r.json(); })
+      AgentHub.send("/ai/" + provider + "/status")
         .then(function (data) {
           if (!dialog.open || !data.ok) return;
           if (data.status === "connected") { stop(); show("done"); return; }
@@ -188,7 +185,7 @@
           show("key");
           return;
         }
-        if (!data.ok && data.httpStatus !== 409) { show("failed"); return; }   // 409: an earlier key is being checked
+        if (!data.ok && data.http !== 409) { show("failed"); return; }   // 409: an earlier key is being checked
         if (data.provider) provider = data.provider;   // "custom" took the next free place
         form.reset();
         since = Date.now();

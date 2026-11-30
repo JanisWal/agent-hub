@@ -45,9 +45,10 @@
   }
   var say = statusLine("dev-say");
   function refresh() { return AgentHub.swap(["devices"]).then(poll, function () { AgentHub.reload(); }); }
-  function post(url, body) {
-    return fetch(url, { method: "POST", body: body || new FormData(), credentials: "same-origin" }).then(function (r) {
-      return r.json().catch(function () { return { ok: false }; }).then(function (d) { d.status = r.status; return d; });
+  function post(url, body) {   // an error page instead of an answer is "not ok"; no connection at all still rejects
+    return AgentHub.send(url, body || null).catch(function (problem) {
+      if (!problem.http) throw problem;
+      return { ok: false, http: problem.http };
     });
   }
 
@@ -65,7 +66,7 @@
         event.preventDefault();
         if (!AgentHub.validate(f)) return;
         send(f.elements.password.value).then(function (answer) {
-          if (answer.status === 403 && answer.message || answer.status === 429) {
+          if (answer.http === 403 && answer.message || answer.http === 429) {
             err.textContent = answer.message || "";
             err.hidden = false;
             return;
@@ -106,7 +107,7 @@
   function sealSecret(deviceId, kind, text) {
     var subtle = window.crypto && window.crypto.subtle;
     if (!subtle) return Promise.resolve({ ok: false, error: "secret" });
-    return fetch("/devices/sealkey", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (d) {
+    return AgentHub.send("/devices/sealkey").then(function (d) {
       if (!d.ok) return { ok: false, error: d.error || "off" };
       var der = Uint8Array.from(atob(d.spki), function (c) { return c.charCodeAt(0); });
       var iv = crypto.getRandomValues(new Uint8Array(12));
@@ -187,9 +188,8 @@
     if (!rows.length) return;
     var busy = false;
     Promise.all(Array.prototype.map.call(rows, function (r) {
-      return fetch("/devices/" + r.dataset.id + "/state", { credentials: "same-origin" }).then(function (resp) {
-        return resp.ok ? resp.json() : null;
-      }).then(function (state) { if (state && state.ok && apply(r, state)) busy = true; }, function () {});
+      return AgentHub.send("/devices/" + r.dataset.id + "/state")
+        .then(function (state) { if (state.ok && apply(r, state)) busy = true; }, function () {});
     })).then(function () { timer = setTimeout(poll, busy ? 3000 : 30000); });
   }
 

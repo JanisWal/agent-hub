@@ -19,10 +19,10 @@
     var body = new FormData();
     if (button.dataset.export) body.append("task", button.dataset.export);
     var since = Date.now();
-    fetch(base, { method: "POST", body: body }).then(function (r) { return r.json(); }).then(function (data) {
+    AgentHub.send(base, body).then(function (data) {
       if (!data.ok) return done(note.dataset.failed);
       (function ask() {
-        fetch(base + "/" + data.id).then(function (r) { return r.json(); }).then(function (s) {
+        AgentHub.send(base + "/" + data.id).then(function (s) {
           if (s.state === "ready") { done(""); location.href = base + "/" + data.id + "/download"; }
           else if (s.state === "waiting" && Date.now() - since < WAIT_FOR) setTimeout(ask, 1500);
           else done(note.dataset.failed);

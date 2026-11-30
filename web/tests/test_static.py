@@ -1,5 +1,6 @@
 import re
 import unittest
+from pathlib import Path
 
 from app import layout
 
@@ -42,6 +43,17 @@ class StaticUrlTest(unittest.TestCase):
         self.assertEqual(response.media_type, "image/png")
         with open(response.path, "rb") as icon:
             self.assertTrue(icon.read(4) == b"\x89PNG")
+
+
+
+class HubAnswersTest(unittest.TestCase):
+    def test_only_the_shared_block_reads_answers_of_the_hub(self):
+        """JSON is read by AgentHub.send / must in core.js, so every script treats a missing or refused answer the same.
+        The upload engine reads its own (it resumes uploads and has its own test page)."""
+        static = Path(layout.__file__).parent / "static"
+        readers = sorted(f.name for f in static.glob("*.js")
+                         if not f.name.startswith("xterm") and ".json()" in f.read_text())
+        self.assertEqual(readers, ["core.js", "upload.js"])
 
 
 if __name__ == "__main__":

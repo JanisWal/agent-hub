@@ -61,10 +61,10 @@
     event.preventDefault();
     if (!AgentHub.validate(form)) return;
     error.hidden = true;
-    fetch(form.dataset.url, { method: "POST", body: new FormData(form) })
-      .then(function (response) {
-        if (response.ok) { window.location.href = "/login"; return; }
-        return response.json().then(function (data) { show(data.message); }, function () { show(""); });
+    AgentHub.send(form.dataset.url, new FormData(form))
+      .then(function (data) {
+        if (data.ok) window.location.href = "/login";
+        else show(data.message);
       })
       .catch(function () { show(""); });
   });

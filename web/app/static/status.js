@@ -18,8 +18,7 @@
   // Only the content changes: the tile stays the same element, so the splitter keeps its place (and follows the
   // edge it snapped to when the parts change height).
   function refresh() {
-    return fetch("/projects/" + project.dataset.id + "/status/tile", { credentials: "same-origin" })
-      .then(function (r) { return r.json(); })
+    return AgentHub.send("/projects/" + project.dataset.id + "/status/tile")
       .then(function (data) {
         if (!data.ok) return;
         var box = document.createElement("div");

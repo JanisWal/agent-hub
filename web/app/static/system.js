@@ -25,9 +25,7 @@
     AgentHub.live({
       every: 3000,
       run: function () {
-        return fetch(stats.dataset.url, { credentials: "same-origin" })
-          .then(function (r) { return r.ok ? r.json() : null; })
-          .then(function (data) { if (data && data.ok) paint(data.items); });
+        return AgentHub.send(stats.dataset.url).then(function (data) { if (data.ok) paint(data.items); });
       },
     });
   }
@@ -52,9 +50,9 @@
       event.preventDefault();
       if (!AgentHub.validate(form)) return;
       error.hidden = true;
-      fetch(form.dataset.url, { method: "POST", body: new FormData(form) })
-        .then(function (response) {
-          if (response.ok) {
+      AgentHub.send(form.dataset.url, new FormData(form))
+        .then(function (data) {
+          if (data.ok) {
             dialog.close();
             note.textContent = note.dataset["done" + action.charAt(0).toUpperCase() + action.slice(1)];
             note.hidden = false;
@@ -62,7 +60,7 @@
             back(0);   // only the hub restarts or stops: the gate shows the maintenance page, then the page comes back
             return;
           }
-          return response.json().then(function (data) { show(data.message); }, function () { show(""); });
+          show(data.message);
         })
         .catch(function () { show(""); });
     });
@@ -104,8 +102,7 @@
     var addrError = addrForm.querySelector("[data-error]");
     var addrSay = function (text) { addrError.textContent = text || ""; addrError.hidden = !text; };
     var addrSend = function (url, body) {
-      return fetch(url, { method: "POST", body: body || null })
-        .then(function (r) { return r.json(); })
+      return AgentHub.send(url, body || null)
         .then(function (data) {
           if (!data.ok) { addrSay(addrForm.dataset[data.field] || addrForm.dataset.failed); return false; }
           addrList.innerHTML = data.list;   // rendered and escaped by the server (systempage.address_list)
@@ -162,9 +159,8 @@
       else if (updWatching) AgentHub.reload();   // the update has ended: the page of the new (or old) version
     };
     var updAsk = function (url, post) {
-      return fetch(url, { method: post ? "POST" : "GET", credentials: "same-origin", cache: "no-store" })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (data) { if (data && data.ok) updShow(data); }, function () {});
+      return AgentHub.send(url, post ? null : undefined)
+        .then(function (data) { if (data.ok) updShow(data); }, function () {});
     };
     updAsk(update.dataset.url);
     AgentHub.live({ every: 5000, when: function () { return updWatching; }, run: function () { return updAsk(update.dataset.url); } });
@@ -178,10 +174,11 @@
       event.preventDefault();
       if (!AgentHub.validate(updForm)) return;
       updError.hidden = true;
-      fetch(updForm.dataset.url, { method: "POST", body: new FormData(updForm) })
-        .then(function (response) {
-          if (response.ok) { updDialog.close(); return updAsk(update.dataset.url); }
-          return response.json().then(function (data) { updError.textContent = data.message || root.dataset.network; updError.hidden = false; });
+      AgentHub.send(updForm.dataset.url, new FormData(updForm))
+        .then(function (data) {
+          if (data.ok) { updDialog.close(); return updAsk(update.dataset.url); }
+          updError.textContent = data.message || root.dataset.network;
+          updError.hidden = false;
         })
         .catch(function () { updError.textContent = root.dataset.network; updError.hidden = false; });
     });

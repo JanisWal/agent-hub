@@ -63,21 +63,22 @@
       if (!AgentHub.validate(step2)) return;
       wrong.hidden = true;
       wrong.textContent = wrongText;
-      fetch("/projects/" + projectId + "/delete", { method: "POST", body: new FormData(step2) })
-        .then(function (response) {
-          if (response.status === 403) {
-            wrong.hidden = false;
-            password.select();
-          } else if (response.status === 429) {
-            return response.json().then(function (data) {
-              wrong.textContent = data.message;
-              wrong.hidden = false;
-            });
-          } else {
-            AgentHub.reload();
-          }
-        })
-        .catch(function () { wrong.hidden = false; });
+      function answered(code, message) {   // 403: wrong password; 429: locked for a while; anything else: done
+        if (code === 403) {
+          wrong.hidden = false;
+          password.select();
+        } else if (code === 429) {
+          wrong.textContent = message;
+          wrong.hidden = false;
+        } else {
+          AgentHub.reload();
+        }
+      }
+      AgentHub.send("/projects/" + projectId + "/delete", new FormData(step2))
+        .then(function (data) { answered(data.http, data.message); }, function (problem) {
+          if (problem.http) answered(problem.http, "");
+          else wrong.hidden = false;
+        });
     });
   }
 
