@@ -4,13 +4,14 @@ Pages redirect to /login when nobody is logged in, fetch() endpoints answer 401.
 are turned into those answers in main.py, so a route just asks for its user. Somebody who still
 has a start password (given by an admin) may only reach /password until he has chosen his own.
 """
+import ipaddress
 import os
 from urllib.parse import urlsplit
 
 from fastapi import Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from . import i18n, throttle, users
+from . import i18n, setup, throttle, users
 
 COOKIE_NAME = "session"
 # HUB_SECURE_COOKIE: "1" = the site is only served over HTTPS (the live Pi, behind the tunnel); "auto" (new installs,
@@ -51,6 +52,26 @@ def cross_site(request) -> bool:
         return False
     asked = {request.headers.get("host", ""), urlsplit(os.environ.get("HUB_BASE_URL", "").strip()).netloc}
     return urlsplit(origin).netloc not in asked - {""}
+
+
+_https_door = {"worked": False}   # since this service started
+
+
+def plain_from_outside(request) -> bool:
+    """Should this request be refused because it comes unencrypted from the internet although the hub has its own HTTPS
+    door? Only a server with its own public IP has that door (gate/tls.conf). Refused only outside the first set-up and
+    once a request has come through the door since the service started, which proves that the way over HTTPS works. If
+    it ever stops working, a restart of the server opens the plain way again. The home network and the tunnel (a private
+    peer) are never refused."""
+    if throttle.gate_https(request):
+        _https_door["worked"] = True
+        return False
+    if not _https_door["worked"] or setup.first_run():
+        return False
+    try:
+        return ipaddress.ip_address(throttle.peer(request)).is_global
+    except ValueError:
+        return False
 
 
 class LoginRequired(Exception):
