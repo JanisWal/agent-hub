@@ -279,6 +279,8 @@ class OwnAddressTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         db.DB_PATH = os.path.join(self.tmp.name, "test.db")
         self.owner = users.get_by_id(users.create_user("owner@example.com", "Own3r!pass", role="owner").id)
+        with db.connect() as conn:   # the forms as the assistant shows them: the first set-up is running
+            conn.execute("INSERT INTO server_settings (key, value) VALUES ('setup.started', '1')")
 
     def tearDown(self):
         self.tmp.cleanup()
