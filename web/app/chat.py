@@ -111,7 +111,7 @@ def send(user_id: int, project_id: int, prompt: str, mode: str | None = None, no
     with db.connect() as conn:
         if conn.execute("SELECT 1 FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id)).fetchone() is None:
             raise ValueError("project")
-        if not aichoice.connected_list(conn, user_id):
+        if not aichoice.connected_list(conn, user_id, "chat"):
             raise ValueError("none")
         model = model or agents.model_in(conn, user_id, "chef")
         if effort is None:
@@ -163,8 +163,7 @@ def delete_all(user_id: int) -> int:
 def _next_ai(conn: sqlite3.Connection, row: sqlite3.Row, failed: str | None = None) -> str | None:
     """The user's next AI for this question that has not failed it yet (the fallback), or None."""
     tried = {p for p in row["tried"].split(",") if p} | ({failed} if failed else set())
-    return next((p for p in aichoice.order_in(conn, row["user_id"])
-                 if p not in tried and aichoice.connected_in(conn, row["user_id"], p)), None)
+    return next((p for p in aichoice.able_in(conn, row["user_id"], "chat") if p not in tried), None)
 
 
 def _switch(conn: sqlite3.Connection, row: sqlite3.Row, provider: str, failed: str) -> None:
@@ -196,7 +195,7 @@ def claim_next(now: int | None = None) -> ChatJob | None:
         # a question of the user before a status round (it waits for the next poll, seconds)
         for row in conn.execute(f"SELECT * FROM chat_messages WHERE status = 'queued'{kinds}"
                                 " ORDER BY kind = 'status', id").fetchall():
-            gone = not aichoice.connected_in(conn, row["user_id"], row["provider"])
+            gone = not aichoice.connected_in(conn, row["user_id"], row["provider"], "chat")
             if gone or aichoice.resting(conn, row["user_id"], row["provider"]):   # resting: its quota ran out
                 other = _next_ai(conn, row, row["provider"])
                 if other is not None and (gone or not aichoice.resting(conn, row["user_id"], other)):

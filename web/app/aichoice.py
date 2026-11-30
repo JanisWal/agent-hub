@@ -17,15 +17,15 @@ PREVIOUS = "ai.previous"   # the standard before the current one (Janis, 21.11.2
 REST = "ai.rest."   # + provider: until when its quota is used up (unix time), agent_settings
 
 
-def connected_in(conn: sqlite3.Connection, user_id: int, provider: str) -> bool:
+def connected_in(conn: sqlite3.Connection, user_id: int, provider: str, kind: str | None = None) -> bool:
     """Can this user's own account of this provider answer now: its plan, or his API key if he allows it
-    (credentials.py)?"""
-    return credentials.plan_in(conn, user_id, provider) or credentials.api_usable(conn, user_id, provider)
+    (credentials.py)? Whoever gives out work names its `kind` ("run" or "chat"): a key may be allowed for only one."""
+    return credentials.plan_in(conn, user_id, provider) or credentials.api_usable(conn, user_id, provider, kind)
 
 
-def connected_list(conn: sqlite3.Connection, user_id: int) -> list[str]:
-    """The user's connected AIs, in the order of catalog.PROVIDERS."""
-    return [p for p in catalog.PROVIDERS if connected_in(conn, user_id, p)]
+def connected_list(conn: sqlite3.Connection, user_id: int, kind: str | None = None) -> list[str]:
+    """The user's connected AIs (for a job of `kind`, connected_in), in the order of catalog.PROVIDERS."""
+    return [p for p in catalog.PROVIDERS if connected_in(conn, user_id, p, kind)]
 
 
 def default_in(conn: sqlite3.Connection, user_id: int) -> str:
@@ -96,6 +96,11 @@ def order_in(conn: sqlite3.Connection, user_id: int) -> list[str]:
     first = default_in(conn, user_id)
     order = ranked_in(conn, user_id) or [first]
     return [p for p in order if not resting(conn, user_id, p)] + [p for p in order if resting(conn, user_id, p)]
+
+
+def able_in(conn: sqlite3.Connection, user_id: int, kind: str) -> list[str]:
+    """The AIs that may take a job of this kind now, in the order they are asked (order_in)."""
+    return [p for p in order_in(conn, user_id) if connected_in(conn, user_id, p, kind)]
 
 
 def default(user_id: int) -> str:
