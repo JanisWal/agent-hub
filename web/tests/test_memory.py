@@ -371,6 +371,13 @@ class EditTest(MemoryBase):
         self.assertEqual((version.name, version.author), ("MEMORY.md", "manager"))
         self.assertIn("- Heizung: offen", memory.version_text(self.a.id, version.id))
 
+    def test_a_file_too_big_to_open_is_an_edit_that_does_not_fit_not_a_crash(self):
+        files.path_of(self.pa.id, self.memo.id).write_bytes(b"# Stand\n" + b"x" * files.TEXT_MAX)   # as an upload
+        [result] = self.edit((None, "- Neu"))
+        self.assertEqual((result.ok, result.reason), (False, "too_long"))
+        self.assertEqual(memory.check_edits(self.a.id, self.pa.id, [memory.Edit("MEMORY.md", [(None, "x")])])[0].ok, False)
+        self.assertGreater(files.path_of(self.pa.id, self.memo.id).stat().st_size, files.TEXT_MAX)    # untouched
+
     def test_a_sub_section_a_repeated_heading_and_a_new_heading(self):
         self.assertTrue(self.edit(("## Teile", "## Teile\n- Relais 30 A"))[0].ok)   # the AI repeated the heading
         self.assertIn("## Teile\n- Relais 30 A\n\n# Offene Fragen", self.text())
