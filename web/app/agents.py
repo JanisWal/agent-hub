@@ -465,6 +465,27 @@ def _sweep_dead(conn: sqlite3.Connection, now: int) -> None:
         _finish(conn, row["id"], "stopped", "The run stopped answering (the server lost it).", now=now)
 
 
+def _pick_ai(conn: sqlite3.Connection, user_id: int, run) -> tuple[str, str, str, str] | None:
+    """Who takes this queued run now: (AI, model, effort, "plan" or "api"), None while it has to wait. If the AI of the
+    run is not connected any more or rests after a used-up quota, the user's next AI takes it; one that rests still
+    answers through the API key when the run is on it already."""
+    provider, model, effort = run["provider"], run["model"], run["effort"]
+    if not aichoice.connected_in(conn, user_id, provider) or aichoice.resting(conn, user_id, provider):
+        tried = set(run["tried"].split(",")) - {""}
+        order = [p for p in aichoice.order_in(conn, user_id) if p not in tried] or aichoice.order_in(conn, user_id)
+        if not order or not aichoice.connected_in(conn, user_id, order[0]):
+            return None                                    # none of his AIs
+        if order[0] != provider:
+            provider = order[0]
+            model, effort = _choice(conn, user_id, run["role"], provider)
+        api = run["credential"] == "api" and credentials.api_usable(conn, user_id, provider, "run")
+        if aichoice.resting(conn, user_id, provider) and not api:
+            return None                                    # all of his AIs are used up
+    way = (run["credential"] if run["credential"] == "api" and credentials.api_usable(conn, user_id, provider, "run")
+           else credentials.first(conn, user_id, provider, "run"))
+    return provider, model, effort, way
+
+
 def claim_next(can_mac: bool, now: int | None = None) -> Job | None:
     """Runner: take the oldest run that may start now, or None. Only as many AI containers as the owner allows.
 
@@ -487,20 +508,10 @@ def claim_next(can_mac: bool, now: int | None = None) -> Job | None:
                 continue
             if run["purpose"] == "work" and run["needs"] == "mac" and run["role"] in MAC_ROLES and not can_mac:
                 continue
-            provider, model, effort = run["provider"], run["model"], run["effort"]
-            if not aichoice.connected_in(conn, user_id, provider) or aichoice.resting(conn, user_id, provider):
-                tried = set(run["tried"].split(",")) - {""}
-                order = [p for p in aichoice.order_in(conn, user_id) if p not in tried] or aichoice.order_in(conn, user_id)
-                if not order or not aichoice.connected_in(conn, user_id, order[0]):
-                    continue                               # none of his AIs: the run waits
-                if order[0] != provider:
-                    provider = order[0]
-                    model, effort = _choice(conn, user_id, run["role"], provider)
-                api = run["credential"] == "api" and credentials.api_usable(conn, user_id, provider, "run")
-                if aichoice.resting(conn, user_id, provider) and not api:
-                    continue                               # all of his AIs are used up: it waits until one rested
-            way = (run["credential"] if run["credential"] == "api" and credentials.api_usable(conn, user_id, provider, "run")
-                   else credentials.first(conn, user_id, provider, "run"))
+            picked = _pick_ai(conn, user_id, run)
+            if picked is None:
+                continue
+            provider, model, effort, way = picked
             conn.execute("UPDATE agent_runs SET status = 'running', started_at = ?, alive_at = ?, provider = ?,"
                          " model = ?, effort = ?, credential = ?, thoughts = '' WHERE id = ?",
                          (now, now, provider, model, effort, way, run["id"]))
@@ -520,7 +531,6 @@ def claim_next(can_mac: bool, now: int | None = None) -> Job | None:
                 job.prompt = prompts.run(conn, job, brief=brief)
                 job.sync = run["role"] == "programmer"
                 job.conflict_note = prompts.CONFLICTS if job.sync else ""
-                conn.execute("UPDATE agent_tasks SET resume = '' WHERE id = ?", (run["task_id"],))   # it is in the package
             else:
                 job.mode = "brief"
                 job.prompt = _brief_prompt(conn, job, run)
@@ -597,14 +607,18 @@ def _try_again(conn: sqlite3.Connection, run: sqlite3.Row, user_id: int, report:
     return True
 
 
-def _wait_for_an_ai(conn: sqlite3.Connection, run: sqlite3.Row, report: str, tokens_in: int, tokens_out: int) -> bool:
-    """Every AI of the user is used up (it rests, aichoice.rest) or signed out: the run waits in the queue until one can
-    again, instead of failing the task (KONZEPT-AGENTEN.md 10.2). Only when resting really makes it wait."""
-    kind = failures.kind(report)
-    if not (kind == "auth" or (kind == "limit" and serversettings.ai_rest() > 0)):
+def _wait_for_an_ai(conn: sqlite3.Connection, run: sqlite3.Row, user_id: int, report: str, tokens_in: int,
+                    tokens_out: int) -> bool:
+    """Every AI of the user is used up (it rests, aichoice.rest) or signed out: the run waits in the queue, back on the
+    normal way (the plan first, as the user set it), until one can again, instead of failing the task
+    (KONZEPT-AGENTEN.md 10.2). Only when it really has to wait: if one of the AIs would take it at once, the failure
+    counts like any other, else the same run would start over and over."""
+    if failures.kind(report) not in ("auth", "limit"):
+        return False
+    if _pick_ai(conn, user_id, dict(run, tried="", credential="plan")) is not None:
         return False
     conn.execute("UPDATE agent_runs SET status = 'queued', started_at = NULL, alive_at = NULL, tried = '',"
-                 " tokens_in = tokens_in + ?, tokens_out = tokens_out + ? WHERE id = ?",
+                 " credential = 'plan', tokens_in = tokens_in + ?, tokens_out = tokens_out + ? WHERE id = ?",
                  (max(0, int(tokens_in)), max(0, int(tokens_out)), run["id"]))
     return True
 
@@ -662,7 +676,7 @@ def _finish(conn: sqlite3.Connection, run_id: int, result: str, report: str, tok
         return False
     if result == "failed" and _try_again(conn, run, user_id, report, tokens_in, tokens_out):
         return True
-    if result == "failed" and _wait_for_an_ai(conn, run, report, tokens_in, tokens_out):
+    if result == "failed" and _wait_for_an_ai(conn, run, user_id, report, tokens_in, tokens_out):
         return True
     _close(conn, run_id, result, report, tokens_in, tokens_out, seconds, now)
     if task["stage"] in workflow.ENDS:
@@ -684,8 +698,9 @@ def _finish(conn: sqlite3.Connection, run_id: int, result: str, report: str, tok
 def _again_or_decide(conn: sqlite3.Connection, task: sqlite3.Row, user_id: int, why: str, resume: str, now: int) -> None:
     """A run of the stage failed or was stopped: the stage runs once more, told where it stands (its work is saved);
     the second time the user decides (Janis, 22.11.2026: do not end early, but not forever either)."""
+    conn.execute("UPDATE agent_tasks SET resume = ? WHERE id = ?", (resume[:2000], task["id"]))
     if not task["retried"]:
-        conn.execute("UPDATE agent_tasks SET retried = 1, resume = ? WHERE id = ?", (resume[:2000], task["id"]))
+        conn.execute("UPDATE agent_tasks SET retried = 1 WHERE id = ?", (task["id"],))
         _queue_stage(conn, user_id, task, now)
         return
     _enter(conn, user_id, task["id"], workflow.decision(task["stage"], task["returns"], bool(task["manual_check"]),
@@ -713,6 +728,7 @@ def _finish_work(conn: sqlite3.Connection, run: sqlite3.Row, task: sqlite3.Row, 
         _again_or_decide(conn, task, user_id, "failed",
                          prompts.resume_note("was ended" if result == "stopped" else "failed", report, stat), now)
         return
+    conn.execute("UPDATE agent_tasks SET resume = '' WHERE id = ?", (task["id"],))   # this run went through with it
     if result == "none":                              # ask the same AI once for the line its answer lacked
         _queue(conn, user_id, task["id"], run["role"], "result", now, ref=run["id"], provider=run["provider"])
         return
@@ -743,9 +759,10 @@ def _apply(conn: sqlite3.Connection, role: str, task: sqlite3.Row, user_id: int,
     blocking = result == "question"
     asked = [questions.add(conn, task["project_id"], role, ask, task["id"], blocks=blocking) for ask in found.asks]
     asked = [q for q in asked if q is not None]
+    # A task never stands still with nothing to wait for (no question or entry given, or the list is full).
     if blocking and not questions.open_blocking(conn, task["id"]):
-        result = "format" if not found.asks else result     # a question result without a question: nothing to wait for
-    if result == "blocked" and not found.envs and not todos.open_for_task(conn, task["id"]):
+        result = "format"
+    if result == "blocked" and not todos.open_for_task(conn, task["id"]):
         result = "format"
     if result == "format":
         step = workflow.decision(task["stage"], task["returns"], bool(task["manual_check"]), "format")
