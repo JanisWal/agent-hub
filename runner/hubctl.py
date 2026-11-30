@@ -550,6 +550,21 @@ def _keep_settings(old_db: Path, new_db: Path) -> None:
         new.close()
 
 
+_REPO_CONFIG = "[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = true\n"
+
+
+def _plain_repos(folder: Path) -> None:
+    """The project repositories of a backup are data. The runner runs git in them as root, so their own settings, hooks
+    and links to other repositories are replaced by the plain ones a repository of the hub has."""
+    for repo in _children(folder):
+        if not repo.is_dir():
+            continue
+        for name in ("hooks", "config.worktree", "commondir", "info/attributes", "objects/info/alternates"):
+            target = repo / name
+            shutil.rmtree(target) if target.is_dir() else target.unlink(missing_ok=True)
+        (repo / "config").write_text(_REPO_CONFIG)
+
+
 def apply_restore(paths: Paths, now: float | None = None) -> dict:
     """Put a checked backup in place of everything: services stop, the current state moves to
     `<base>/before-restore-<stamp>/` (back again if anything goes wrong), the backup moves in, owners are set, the
@@ -566,6 +581,7 @@ def apply_restore(paths: Paths, now: float | None = None) -> dict:
     moved: list[tuple[Path, Path]] = []   # (where it was, where it is now): moved back on a failure
     placed: list[Path] = []               # what came from the backup: removed again on a failure
     env_before = (paths.app / ".env").read_bytes() if (paths.app / ".env").exists() else None
+    _plain_repos(paths.staging / "repos")
     compose(paths, "stop", *SERVICES)
     try:
         before.mkdir(mode=0o700)

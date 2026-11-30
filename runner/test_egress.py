@@ -225,8 +225,9 @@ class GatewayTest(unittest.IsolatedAsyncioTestCase):
         for extra in ("X-A: 1\nAuthorization: Bearer x\r\n", "X-A: 1\rHost: evil.example\r\n", "X-A: \x00\r\n"):
             answer = await self.send(self.request(extra=extra))                # no bare line break or NUL in a header
             self.assertTrue(answer.startswith(b"HTTP/1.1 400"), repr(extra))
-        answer = await self.send(self.request(path="/v1/messages/.."))
-        self.assertTrue(answer.startswith(b"HTTP/1.1 400"))
+        for path in ("/v1/messages/..", "/v1/messages/%2e%2e/files", "/v1/%66iles", "/v1//files", "/v1/./files"):
+            answer = await self.send(self.request(path=path))
+            self.assertTrue(answer.startswith(b"HTTP/1.1 400"), path)
         answer = await self.send(self.request(extra="Transfer-Encoding: chunked\r\n"))
         self.assertTrue(answer.startswith(b"HTTP/1.1 411"))
         answer = await self.send(b"CONNECT api.anthropic.com:443 HTTP/1.1\r\n\r\n")
@@ -243,6 +244,7 @@ class GatewayTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(E.path_allowed("claude", "/v1/messages?beta=true"))
         self.assertTrue(E.path_allowed("claude", "/v1/messages/count_tokens"))
         self.assertFalse(E.path_allowed("claude", "/v1/files"))
+        self.assertFalse(E.path_allowed("claude", "/v1/messages/batches"))
         self.assertTrue(E.path_allowed("mistral", "/v1/chat/completions"))
         self.assertTrue(E.path_allowed("mistral", "/v1/conversations"))
         self.assertFalse(E.path_allowed("mistral", "/v1/files/abc"))

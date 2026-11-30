@@ -127,6 +127,22 @@ class HubctlTest(unittest.TestCase):
         self.assertEqual(kinds["files/1/6"], zipfile.ZIP_DEFLATED)
         self.assertEqual(kinds["database/hub.db"], zipfile.ZIP_DEFLATED)
 
+    def test_repositories_from_a_backup_come_back_without_their_own_settings(self):
+        repo = self.paths.work / "repos" / "3.git"
+        (repo / "hooks").mkdir()
+        (repo / "hooks" / "post-update").write_text("#!/bin/sh\n")
+        (repo / "config").write_text('[filter "x"]\n\tclean = touch /tmp/x\n')
+        (repo / "objects" / "info").mkdir(parents=True)
+        (repo / "objects" / "info" / "alternates").write_text("/somewhere/else\n")
+        path = self.backup()
+        self.change_everything()
+        hubctl.check_restore(self.paths, str(self.secret), self.upload(path))
+        hubctl.apply_restore(self.paths)
+        self.assertEqual((repo / "config").read_text(), hubctl._REPO_CONFIG)
+        self.assertFalse((repo / "hooks").exists())
+        self.assertFalse((repo / "objects" / "info" / "alternates").exists())
+        self.assertEqual((repo / "HEAD").read_text(), "ref: refs/heads/main\n")
+
     def test_no_key_no_backup(self):
         with self.assertRaises(hubctl.Failed) as failed:
             hubctl.make_backup(self.paths, "")

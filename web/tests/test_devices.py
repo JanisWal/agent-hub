@@ -171,6 +171,10 @@ class DevicesTest(unittest.TestCase):
         mine = devices.create(owner.id, projects.create_project(owner.id, "O").id, "Pi", "pi.local")
         self.assertTrue(mine.lan_ok)                                           # the owner's own devices
         self.assertFalse(self.make().lan_ok)                                   # nobody else's
+        with db.connect() as conn:                                             # the ownership is handed over
+            conn.execute("UPDATE users SET role = 'admin' WHERE id = ?", (owner.id,))
+        self.assertFalse(devices.get(owner.id, mine.id).lan_ok)                # the former owner is out again
+        self.assertFalse(devices.payload(owner.id, mine.id)["lan_ok"])
 
     def test_the_manager_knows_the_inventory_but_never_keys_or_logins(self):
         d = self.make("Roadster", "roadster.local", "Car computer", key="topsecret", kind="raspberry_pi", ssh_user="pi")
@@ -381,7 +385,7 @@ class DevicesTest(unittest.TestCase):
         devices.set_login(self.user.id, d.id, "pi", 22, "dc:a6:32:01:02:03")
         self.assertEqual(R.device_action(FakeRequest(), d.id, "wake", "", user=self.user).status_code, 400)   # not the owner's network
         with db.connect() as conn:
-            conn.execute("UPDATE devices SET lan_ok = 1")
+            conn.execute("UPDATE users SET role = 'owner' WHERE id = ?", (self.user.id,))
         self.assertEqual(R.device_action(FakeRequest(), d.id, "wake", "", user=self.user)["action"], "wake")
         self.assertEqual(devices.claim_wake(), "dc:a6:32:01:02:03")
         self.assertIsNone(devices.claim_wake())                                   # handed out once

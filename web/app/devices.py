@@ -9,9 +9,8 @@ Secrets: the key or password is sealed at once (vault.py, the web service has on
 out again; the page only learns that one is stored. A key made by the hub (`keygen`) shows its public line, the private
 part never leaves the broker unsealed. Principle (Janis, 17.11.2026): the key is for the AI, the password for the human:
 the AI may trigger only the actions the user ticked (`ai_actions`), never shell, files or logs, and with a password
-login only if the user allowed the password for the AI (`ai_password`). Home-network targets need `lan_ok`: the
-owner's own devices have it; other users' devices stay outside the home network (Janis, 17.11.2026: no approval page
-for now).
+login only if the user allowed the password for the AI (`ai_password`). Only the owner's own devices may reach the
+home network (`lan_ok`); everybody else's stay outside it.
 
 Like every data module, each function gets the `user_id` and the project must be his: foreign things are "not found"
 (None or False). Errors in input are a ValueError whose text is a code: name, kind, hostname, ip, description, key,
@@ -131,7 +130,7 @@ def _to_device(row: sqlite3.Row) -> Device:
     return Device(row["id"], row["project_id"], row["name"], row["hostname"], row["description"],
                   bool(row["key_enc"]), row["created_at"], row["kind"], row["ip"], row["ssh_user"], row["ssh_port"],
                   row["auth"], row["public_key"], row["host_fp"], row["pinned_ip"], row["os_family"], row["os_name"],
-                  None if row["sudo_ok"] is None else bool(row["sudo_ok"]), bool(row["lan_ok"]),
+                  None if row["sudo_ok"] is None else bool(row["sudo_ok"]), bool(row["home"]),
                   tuple(a for a in row["ai_actions"].split(",") if a in AI_CHOICES), bool(row["ai_password"]),
                   row["updates_found"], row["updates_at"], bool(row["reboot_needed"]), row["checked_at"], row["ip_hint"],
                   row["mac"], row["picture"], row["icon_ai"], bool(row["pass_enc"]))
@@ -185,10 +184,14 @@ def _sealed(secret: str, auth: str = "key") -> str:
         raise ValueError("vault") from None
 
 
+# A device may reach the home network while its project belongs to the server's owner. Read with every row, so that it
+# follows a handover of the ownership.
+_SELECT = ("SELECT d.*, u.role = 'owner' AS home FROM devices d JOIN projects p ON p.id = d.project_id"
+           " JOIN users u ON u.id = p.user_id")
+
+
 def _owned(conn: sqlite3.Connection, user_id: int, device_id: int) -> sqlite3.Row | None:
-    return conn.execute(
-        "SELECT d.* FROM devices d JOIN projects p ON p.id = d.project_id WHERE d.id = ? AND p.user_id = ?",
-        (device_id, user_id)).fetchone()
+    return conn.execute(_SELECT + " WHERE d.id = ? AND p.user_id = ?", (device_id, user_id)).fetchone()
 
 
 def _taken(conn: sqlite3.Connection, project_id: int, name: str, except_id: int = 0) -> bool:
@@ -196,16 +199,11 @@ def _taken(conn: sqlite3.Connection, project_id: int, name: str, except_id: int 
                         (project_id, name, except_id)).fetchone() is not None
 
 
-def _is_owner(conn: sqlite3.Connection, user_id: int) -> bool:
-    return conn.execute("SELECT 1 FROM users WHERE id = ? AND role = 'owner'", (user_id,)).fetchone() is not None
-
-
 def list_devices(user_id: int, project_id: int) -> list[Device]:
     """The devices of a project in the order they were made; empty for a foreign project."""
     with db.connect() as conn:
-        rows = conn.execute(
-            "SELECT d.* FROM devices d JOIN projects p ON p.id = d.project_id"
-            " WHERE d.project_id = ? AND p.user_id = ? ORDER BY d.id", (project_id, user_id)).fetchall()
+        rows = conn.execute(_SELECT + " WHERE d.project_id = ? AND p.user_id = ? ORDER BY d.id",
+                            (project_id, user_id)).fetchall()
     return [_to_device(r) for r in rows]
 
 
@@ -219,8 +217,7 @@ def create(user_id: int, project_id: int, name: str, hostname: str, description:
            kind: str = "other", ip: str = "", now: int | None = None, ssh_user: str = "", ssh_port=22,
            auth: str = "key") -> Device | None:
     """Add a device; None for a foreign project. ValueError(code) for bad input, a name that is already used in the
-    project, a full list, or a secret that cannot be stored encrypted (no public key). The owner's own devices may
-    reach the home network at once; other users' devices do not (lan_ok)."""
+    project, a full list, or a secret that cannot be stored encrypted (no public key)."""
     name, hostname, description, kind, ip, ssh_user, ssh_port, auth = _clean(
         name, hostname, description, kind, ip, ssh_user, ssh_port, auth)
     sealed = _sealed(key, auth) if key.strip() else ""
@@ -234,10 +231,10 @@ def create(user_id: int, project_id: int, name: str, hostname: str, description:
             raise ValueError("limit")
         cur = conn.execute(
             "INSERT INTO devices (project_id, name, kind, hostname, ip, description, key_enc, pass_enc, created_at,"
-            " ssh_user, ssh_port, auth, lan_ok) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'key', ?)",
+            " ssh_user, ssh_port, auth) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'key')",
             (project_id, name, kind, hostname, ip, description, key_enc, pass_enc,
-             int(now if now is not None else time.time()), ssh_user, ssh_port, int(_is_owner(conn, user_id))))
-        row = conn.execute("SELECT * FROM devices WHERE id = ?", (cur.lastrowid,)).fetchone()
+             int(now if now is not None else time.time()), ssh_user, ssh_port))
+        row = _owned(conn, user_id, cur.lastrowid)
     return _to_device(row)
 
 
@@ -297,7 +294,7 @@ def payload(user_id: int, device_id: int, origin: str = "human") -> dict | None:
         return None
     return {"id": row["id"], "host": row["hostname"], "ip": row["ip"], "port": row["ssh_port"],
             "user": row["ssh_user"], "secret": row["key_enc"], "password": password, "host_key": row["host_key"],
-            "pinned_ip": row["pinned_ip"], "lan_ok": bool(row["lan_ok"]), "family": row["os_family"],
+            "pinned_ip": row["pinned_ip"], "lan_ok": bool(row["home"]), "family": row["os_family"],
             "ai_password": bool(row["ai_password"])}
 
 
@@ -461,7 +458,7 @@ def request_action(conn: sqlite3.Connection, user_id: int, project_id: int, name
                        " AND p.user_id = ? AND lower(d.name) = lower(?)", (project_id, user_id, name.strip()[:MAX_NAME])).fetchone()
     if row is None:
         return False
-    device = _to_device(conn.execute("SELECT * FROM devices WHERE id = ?", (row["id"],)).fetchone())
+    device = _to_device(_owned(conn, user_id, row["id"]))
     if action not in device.ai_actions or action not in device.actions:
         return False
     if not device.has_key and not (device.has_password and device.ai_password):

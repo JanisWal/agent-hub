@@ -207,6 +207,28 @@ class WorkspaceTest(unittest.TestCase):
         self.assertFalse(Path("/tmp/pwned-by-run").exists())
         self.assertNotIn(".git", git(f"--git-dir={self.work.repo(1)}", "ls-tree", "-r", "--name-only", "agent/task-8"))
 
+    def test_a_repository_inside_the_folder_runs_nothing(self):
+        tree = self.work.prepare(9, 1, "agent/task-9")[0]
+        marker = Path(tree).parents[1] / "ran-by-the-runner"
+        sub = tree / "lib"
+        sub.mkdir()
+        git("-C", str(sub), "init", "-q")
+        (sub / "a.txt").write_text("one\n")
+        git("-C", str(sub), "add", "a.txt")
+        git("-C", str(sub), "-c", "user.name=x", "-c", "user.email=x@example.com", "commit", "-qm", "x")
+        (sub / ".git" / "info").mkdir(exist_ok=True)
+        (sub / ".git" / "info" / "attributes").write_text("* filter=probe\n")
+        with open(sub / ".git" / "config", "a") as config:
+            config.write(f'[filter "probe"]\n\tclean = "touch {marker}; cat"\n')
+        (sub / "a.txt").write_text("two\n")
+        self.work.commit(9, "agent/task-9", "round 1")
+        self.work.diff(9)
+        self.work.commit(9, "agent/task-9", "round 2")
+        self.work.reset(9)
+        self.assertFalse(marker.exists())
+        self.assertFalse((sub / ".git").exists())
+        self.assertIn("lib/a.txt", git(f"--git-dir={self.work.repo(1)}", "ls-tree", "-r", "--name-only", "agent/task-9"))
+
     def test_main_moved_on_and_a_conflict(self):
         one, two = self.work.prepare(1, 1, "agent/task-1")[0], self.work.prepare(2, 1, "agent/task-2")[0]
         (one / "a.txt").write_text("one\n")

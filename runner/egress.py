@@ -52,7 +52,8 @@ HOME_NETS = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "192.168.0.0/1
 GATEWAY_PATHS = {"claude": ("/v1/messages", "/v1/models"), "custom": ("/v1/chat/completions", "/v1/models"),
                  "chatgpt": ("/backend-api/codex/responses", "/backend-api/codex/models", "/v1/responses", "/v1/models")}
 OPENAI_API = ("api.openai.com", ("/v1/responses", "/v1/models"))   # where ChatGPT goes with the user's API key
-GATEWAY_NEVER = {"mistral": ("/v1/files", "/v1/libraries", "/v1/batch", "/v1/fine_tuning", "/v1/billing",
+GATEWAY_NEVER = {"claude": ("/v1/messages/batches",),
+                 "mistral": ("/v1/files", "/v1/libraries", "/v1/batch", "/v1/fine_tuning", "/v1/billing",
                              "/v1/workspaces", "/v1/audio")}
 GATEWAY_HEAD_LIMIT = 65536
 GATEWAY_BODY_LIMIT = 64 * 1024 * 1024    # a request with images or long context; Claude Code always sends the length
@@ -242,7 +243,7 @@ def parse_request(head: bytes, root: str = "/v1/") -> tuple[str, str, list[tuple
     if any(c in line for line in lines for c in "\r\n\x00"):
         return None
     if method not in ("GET", "POST") or not version.startswith("HTTP/1.") or not path.startswith(root) \
-            or any(c in path for c in "\\#") or ".." in path.split("?")[0].split("/") or "://" in path:
+            or any(c in path for c in "\\#") or "://" in path or not plain_path(path.split("?")[0]):
         return None
     headers = []
     for line in lines[1:]:
@@ -253,6 +254,13 @@ def parse_request(head: bytes, root: str = "/v1/") -> tuple[str, str, list[tuple
             return None
         headers.append((name, value.strip()))
     return method, path, headers
+
+
+def plain_path(bare: str) -> bool:
+    """Is the path written the one plain way? The checks below compare text, so a spelling the AI's server might read
+    differently (percent escapes, "." or ".." parts, doubled slashes) is refused."""
+    parts = bare.split("/")[1:]
+    return "%" not in bare and all(part not in (".", "..") for part in parts) and all(parts[:-1])
 
 
 def path_allowed(provider: str, path: str) -> bool:
