@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from .. import db, hostjobs, i18n, mailtext, setup, setuppage, users
-from ..deps import COOKIE_NAME, api_user, cookie_secure, fail, ok, redirect
+from ..deps import COOKIE_NAME, api_user, cookie_secure, fail, ok, reauth, redirect
 from . import runner as runner_routes
 
 router = APIRouter()
@@ -89,7 +89,8 @@ def _owner(user: users.User):
 @router.post("/setup/settings")
 def save_settings(kind: str = Form(""), base_url: str = Form(""), tunnel_token: str = Form(""),
                   resend_key: str = Form(""), mail_from: str = Form(""), user: users.User = Depends(api_user),
-                  way: str = Form(""), tls_cert: str = Form(""), tls_key: str = Form(""), tls_port: str = Form("")):
+                  way: str = Form(""), tls_cert: str = Form(""), tls_key: str = Form(""), tls_port: str = Form(""),
+                  request: Request = None, confirm: str = Form("")):
     """Reaching the hub (way, address, tunnel token) or mail (key, sender) into .env (a host job; the hub restarts).
     Empty secret fields keep what is saved. 400 with `field` for a value that can not be right.
     Ways (27.11.2026): "home" (the server's address, http or https; a tunnel set before goes), "tunnel" (https and a
@@ -99,7 +100,13 @@ def save_settings(kind: str = Form(""), base_url: str = Form(""), tunnel_token: 
     denied = _owner(user)
     if denied:
         return denied
-    way, tls_cert, tls_key, tls_port = (v if isinstance(v, str) else "" for v in (way, tls_cert, tls_key, tls_port))
+    way, tls_cert, tls_key, tls_port, confirm = (v if isinstance(v, str) else ""
+                                                 for v in (way, tls_cert, tls_key, tls_port, confirm))
+    # After the first set-up these settings decide where reset links point and who sends them: like every serious
+    # action they need the password, so a stolen session alone can not redirect them.
+    denied = reauth(request, user, confirm) if setup.is_done() else None
+    if denied:
+        return denied
     values, tls = {}, None
     if kind == "access":
         base_url, token = base_url.strip().rstrip("/"), tunnel_token.strip()

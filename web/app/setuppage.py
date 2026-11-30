@@ -174,6 +174,11 @@ def _tls_fields(lang: str, saved_port: str) -> str:
                      ' inputmode="numeric" maxlength="5"'))
 
 
+def _password_again(lang: str) -> str:
+    """After the first set-up, saving address or mail needs the owner's password (routes/setup.py)."""
+    return _field(i18n.t(lang, "your_password"), "confirm", "", "password") if setup.is_done() else ""
+
+
 def access_content(lang: str, here: str = "") -> str:
     """Three ways (Janis, 27.11.2026): home network only (skip-able, the server's address), the Cloudflare tunnel as the
     recommended way, or an own public address (a server with a public IP and an own certificate)."""
@@ -196,7 +201,7 @@ def access_content(lang: str, here: str = "") -> str:
               + _field(t("setup_token"), "tunnel_token", "", "password",
                        t("setup_saved_placeholder") if now["tunnel"] else "eyJ…", token_hint) + '</div>'
               + f'<div data-way="own" hidden>{_tls_fields(lang, now["tls_port"])}</div>'
-              + f'<input type="hidden" name="here" value="{esc(here)}">')
+              + f'<input type="hidden" name="here" value="{esc(here)}">' + _password_again(lang))
     again = f'<button type="button" data-probe-again>{esc(t("setup_probe_again"))}</button>'
     return fill(SETTINGS, lang, KIND="access", FIELDS=fields, SKIP=_next("access"), NEXT=_next("access"),
                 PROBING=esc(t("setup_probe_wait")), CONFIGURED="1" if now["base_url"] else "", EXTRA="", AGAIN=again)
@@ -218,6 +223,7 @@ def mail_content(lang: str) -> str:
                        t("setup_token_kept") if now["mail_key"] else t("setup_mail_key_hint"))
               + _field(t("setup_mail_from"), "mail_from", now["mail_from"], "text", t("setup_mail_from_hint"),
                        t("setup_mail_from_format")))
+    fields += _password_again(lang)
     if not now["base_url"]:
         fields = f'<p class="muted">{esc(t("setup_mail_no_address"))}</p>' + fields
     test = f'<button type="button" data-probe-again>{esc(t("setup_mail_test"))}</button>'

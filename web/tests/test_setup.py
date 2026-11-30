@@ -361,5 +361,30 @@ class OwnAddressTest(unittest.TestCase):
             self.assertFalse(deps.is_https(gate))
 
 
+class AfterTheSetUpTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        db.DB_PATH = os.path.join(self.tmp.name, "test.db")
+        self.owner = users.create_user("o@example.com", "Oooo!pass12", role="owner")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def save(self, password):
+        from types import SimpleNamespace
+        request = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"), headers={})
+        return routes.save_settings("mail", "", "", "", "Agent-Hub <noreply@example.de>", self.owner, request=request,
+                                    confirm=password)
+
+    def test_address_and_mail_need_the_password_once_the_set_up_is_done(self):
+        self.assertNotIn('name="confirm"', setuppage.mail_content("de"))
+        setup.finish()
+        self.assertIn('name="confirm"', setuppage.mail_content("de"))
+        self.assertIn('name="confirm"', setuppage.access_content("de"))
+        self.assertEqual(self.save("").status_code, 403)
+        self.assertEqual(self.save("wrong").status_code, 403)
+        self.assertTrue(self.save("Oooo!pass12")["ok"])
+
+
 if __name__ == "__main__":
     unittest.main()
