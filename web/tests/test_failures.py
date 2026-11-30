@@ -112,16 +112,16 @@ class ChatTest(Base):
 class RunTest(Base):
     def start(self):
         board.create_item(self.a.id, self.pa.id, "minor", "Addieren")
-        return agents.claim_next(can_mac=False)
+        return agents.claim_next()
 
     def test_a_run_goes_on_with_the_next_ai_and_never_round_in_circles(self):
         run = self.start()
         self.assertEqual(run.provider, "claude")
         self.assertTrue(agents.finish_run(run.run_id, "failed", REAL["limit"][0]))
-        again = agents.claim_next(can_mac=False)
+        again = agents.claim_next()
         self.assertEqual((again.run_id, again.provider), (run.run_id, "chatgpt"))
         self.assertTrue(agents.finish_run(again.run_id, "failed", REAL["limit"][4]))   # ChatGPT is used up too
-        self.assertIsNone(agents.claim_next(can_mac=False))                  # no third try: it waits for a rested AI
+        self.assertIsNone(agents.claim_next())                  # no third try: it waits for a rested AI
         with db.connect() as conn:
             row = conn.execute("SELECT status, tried FROM agent_runs WHERE id = ?", (run.run_id,)).fetchone()
         self.assertEqual((row["status"], row["tried"]), ("queued", ""))     # the task does not fail for the AI

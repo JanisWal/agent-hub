@@ -1,1 +1,1 @@
-﻿"""Agent-Hub web application."""
+"""Agent-Hub web application."""

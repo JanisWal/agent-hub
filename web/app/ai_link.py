@@ -33,7 +33,6 @@ DEVICE_LOGIN = ("chatgpt",)
 DEVICE_SECONDS = 16 * 60         # the code lasts 15 minutes; then the sign-in counts as failed
 DEVICE_URL = re.compile(r"https://auth\.openai\.com/codex/device")
 DEVICE_CODE = re.compile(r"[A-Z0-9]{4}-[A-Z0-9]{4,8}")
-STATUSES = ("none", "connecting", "connected", "expired", "noplan")   # noplan: ChatGPT without Codex in the plan
 CHECK_SECONDS = 120               # the runner has this long to check a key, else the connection counts as failed
 KEY_SECONDS = 300                 # a pasted key waits this long for the runner, then it is forgotten
 KEY = re.compile(r"[A-Za-z0-9_-]{16,200}")   # what an API key looks like (Mistral: 32 letters and digits)

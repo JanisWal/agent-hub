@@ -681,7 +681,7 @@ class Runner:
         return code, output[-self.TEST_OUTPUT:]
 
     def handle_runs(self) -> None:
-        job = self.api.call("POST", "/runner/claim", can_mac="0").get("job")
+        job = self.api.call("POST", "/runner/claim").get("job")
         if job:
             self._start(self.do_run, job)
 
@@ -721,7 +721,7 @@ class Runner:
         if job.get("mode") == "brief":
             return self._brief_run(job, adapter, secret)
         try:
-            folder, conflicts = self.work.prepare(task_id, int(job["project_id"]), job["branch"], sync=job.get("sync") is True)
+            folder = self.work.prepare(task_id, int(job["project_id"]), job["branch"])
             if role != "programmer":   # everybody else works on a copy that is thrown away with the run
                 folder = self.work.scratch(task_id, run_id)
             launcher.prepare_folder(str(folder), user_id, recursive=True)
@@ -729,8 +729,6 @@ class Runner:
             print(f"runner: work folder of task {task_id}: {type(error).__name__}", file=sys.stderr, flush=True)
             return self._finish_run(run_id, "failed", "The work folder could not be prepared.")
         prompt = job["prompt"]
-        if conflicts and job.get("conflict_note"):   # the text comes from the hub (prompts.CONFLICTS); only the names here
-            prompt += "\n\n" + str(job["conflict_note"]).replace("{files}", "\n".join(conflicts))
         files_dir, _, root = self._view(f"run-{run_id}", job)
         ticket = self.tickets.issue(secret, provider, **self._route(adapter, job))
         secret = None
@@ -770,11 +768,7 @@ class Runner:
                 print(f"runner: commit of task {task_id} failed: {type(error).__name__}", file=sys.stderr, flush=True)
                 report = (report + "\n\n(The hub could not save the changes.)").strip()
                 result = "failed"
-        if role == "programmer" and conflicts and result != "failed":
-            left = self.work.markers(task_id, conflicts)
-            if left:
-                extra["markers"] = "\n".join(left)
-        if role == "programmer" and result in ("done", "none") and "markers" not in extra:
+        if role == "programmer" and result in ("done", "none"):
             extra["tests_exit"], extra["tests"] = self._tests(run_id, user_id, task_id, folder, job.get("net", "apart"))
         self._finish_run(run_id, result, report, seconds=int(self.clock() - started), **self._used(used), **extra)
 
@@ -906,7 +900,7 @@ class Runner:
         for item in self.api.call("GET", "/runner/merges").get("merges", []):
             task_id = int(item["task_id"])
             try:
-                ok = self.work.merge(task_id, int(item["project_id"]), item["branch"])
+                ok = self.work.merge(int(item["project_id"]), item["branch"])
             except (OSError, subprocess.SubprocessError) as error:
                 print(f"runner: merge of task {task_id}: {type(error).__name__}", file=sys.stderr, flush=True)
                 ok = False

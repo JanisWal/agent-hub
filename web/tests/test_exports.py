@@ -54,7 +54,7 @@ class ExportTest(unittest.TestCase):
         claude_link.begin(self.a.id)
         claude_link.complete(self.a.id, True)
         board.create_item(self.a.id, self.pa.id, "minor", "Addieren")
-        agents.claim_next(can_mac=False)                                    # the programmer takes it
+        agents.claim_next()                                    # the programmer takes it
         task = agents.list_tasks(self.a.id, self.pa.id)[0]
         export_id = routes.export_request(self.pa.id, task=str(task.id), user=self.a)["id"]
         self.assertEqual(exports.pending()[0]["ref"], f"agent/task-{task.id}")

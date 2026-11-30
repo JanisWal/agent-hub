@@ -7,7 +7,7 @@ Areas (`CATEGORIES`): memory (notes the agents read, Markdown), code, media (ima
 
 There is no size or type limit (Janis: his own server). The only protection is the free space: an upload is
 refused when less than MIN_FREE would stay free, so a big file cannot choke the database. Big files come in
-parts (`start_upload`, `append_chunk`, `finish_upload`): the file is made at its full size and counted in blocks
+parts (`start_upload`, `Run`, `finish_upload`): the file is made at its full size and counted in blocks
 of BLOCK_SIZE; a request carries any run of whole blocks (the last one may end the file), runs may arrive in
 any order, several at a time, and one can be sent again. A request is written to disk while it arrives (`Run`),
 and the part of a broken request that arrived is kept. The browser picks the size of a request from the speed it
@@ -73,7 +73,6 @@ MEDIA_OTHER = set("mkv avi wmv flv 3gp".split()) | PHOTO
 EDITABLE = {"md", "txt"}          # the pencil opens an editor for these
 # Plain text the reader shows without editing (code and data files; never rendered: an HTML file shows as its text).
 READABLE = CODE | EDITABLE | set("csv tsv log env gitignore dockerfile makefile properties srt vtt tex rst adoc".split())
-TABLE = {"csv", "tsv"}             # the reader shows these as a table
 
 
 def extension(name: str) -> str:
@@ -470,16 +469,6 @@ class Run:
                              " WHERE id = ? AND status = 'uploading'", (first, "1" * count, first + count + 1, self.file_id))
             row = conn.execute("SELECT parts FROM files WHERE id = ? AND status = 'uploading'", (self.file_id,)).fetchone()
         return row[0].count("1") if row else 0
-
-
-def append_chunk(user_id: int, file_id: int, offset: int, data: bytes) -> int:
-    """A whole run at once (a Run with one piece); returns how many blocks are in. Raises FileError like Run."""
-    run = Run(user_id, file_id, offset, len(data))
-    try:
-        run.write(data)
-    finally:
-        received = run.close()
-    return received
 
 
 def upload_progress(user_id: int, file_id: int, now: int | None = None) -> tuple[int, str] | None:

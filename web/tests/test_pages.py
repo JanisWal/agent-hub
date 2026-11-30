@@ -4,6 +4,7 @@ import tempfile
 import unittest
 
 from app import board, dashboard, db, layout, projectpage, projects, ui, users
+from tests.helpers import suggest
 
 
 class PagesTest(unittest.TestCase):
@@ -20,7 +21,7 @@ class PagesTest(unittest.TestCase):
         user = users.check_login("me@example.com", "correct horse")
         project = projects.create_project(user.id, '<script>alert("x")</script> %BODY%')
         board.create_item(user.id, project.id, "bug", "<img src=x onerror=1>")
-        board.create_suggestion(user.id, project.id, "minor", "Idea")
+        suggest(user.id, project.id, "minor", "Idea")
         dropped = board.create_item(user.id, project.id, "major", "Dropped")
         board.discard(user.id, dropped.id)
         items = board.list_items(user.id, project.id)

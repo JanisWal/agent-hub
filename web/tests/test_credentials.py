@@ -2,10 +2,9 @@
 switched to only from the plan and never back, counted per day, strictly the user's own."""
 import os
 import tempfile
-import time
 import unittest
 
-from app import agents, ai_link, aichoice, board, chat, claude_link, credentials, db, projects, statusnote, ui, users
+from app import agents, ai_link, aichoice, board, chat, claude_link, credentials, db, projects, statusnote, ui, usage, users
 from app.routes import ai as ai_routes
 
 CLAUDE_KEY = "sk-ant-api03-" + "A1b2C3d4" * 5
@@ -95,17 +94,29 @@ class OrderTest(Base):
         self.key(self.a, scope="runs", daily="2")
         self.assertEqual(self.ways(self.a, "chat"), ["plan"])
         self.assertEqual(self.ways(self.a, "run"), ["plan", "api"])
-        now = int(time.time())
         with db.connect() as conn:
-            conn.execute("INSERT INTO chat_messages (user_id, project_id, prompt, answer, status, provider, model,"
-                         " credential, tokens_in, tokens_out, created_at) VALUES (?, ?, 'q', 'a', 'done', 'claude',"
-                         " 'sonnet', 'api', 1500, 600, ?)", (self.a.id, self.pa.id, now))
-            conn.execute("INSERT INTO chat_messages (user_id, project_id, prompt, answer, status, provider, model,"
-                         " credential, tokens_in, tokens_out, created_at) VALUES (?, ?, 'q', 'a', 'done', 'claude',"
-                         " 'sonnet', 'plan', 90000, 0, ?)", (self.a.id, self.pa.id, now))    # the plan's: not counted
+            for way, tokens_in, tokens_out in (("api", 1500, 600), ("plan", 90000, 0)):    # the plan's: not counted
+                usage.record(conn, user_id=self.a.id, project_id=self.pa.id, provider="claude", model="sonnet",
+                             credential=way, kind="chat", tokens_in=tokens_in, tokens_out=tokens_out)
             self.assertEqual(credentials.spent_today(conn, self.a.id, "claude"), 2100)
             self.assertEqual(credentials.spent_today(conn, self.b.id, "claude"), 0)
         self.assertEqual(self.ways(self.a, "run"), ["plan"])                       # 2 thousand reached: until tomorrow
+
+    def test_what_the_plan_used_never_counts_against_the_key_and_a_repeated_report_counts_once(self):
+        self.plan(self.a)
+        self.key(self.a, daily="40")
+        board.create_item(self.a.id, self.pa.id, "minor", "Addieren")
+        job = agents.claim_next()
+        self.assertTrue(agents.finish_run(job.run_id, "failed", "Claude usage limit reached", 50000, 1000))
+        with db.connect() as conn:
+            self.assertEqual(credentials.spent_today(conn, self.a.id, "claude"), 0)      # the plan paid those
+        job = agents.claim_next()
+        self.assertEqual(job.credential, "api")                                          # the key is still free
+        change = ("a | 1 +", "diff --git a/a b/a\n+x\n")
+        for _ in range(2):                                      # the runner repeats a message whose answer got lost
+            agents.finish_run(job.run_id, "done", "Gebaut.", 3000, 100, seconds=7, change=change, committed=True)
+        with db.connect() as conn:
+            self.assertEqual(credentials.spent_today(conn, self.a.id, "claude"), 3100)
 
     def test_a_key_alone_makes_the_ai_usable(self):
         self.key(self.a, "chatgpt", OPENAI_KEY)
@@ -140,10 +151,10 @@ class SwitchTest(Base):
         self.plan(self.a)
         self.key(self.a, scope="runs")
         board.create_item(self.a.id, self.pa.id, "minor", "Addieren")
-        run = agents.claim_next(can_mac=False)
+        run = agents.claim_next()
         self.assertEqual(run.credential, "plan")
         self.assertTrue(agents.finish_run(run.run_id, "failed", "You've hit your usage limit"))
-        again = agents.claim_next(can_mac=False)
+        again = agents.claim_next()
         self.assertEqual((again.run_id, again.credential), (run.run_id, "api"))
 
 

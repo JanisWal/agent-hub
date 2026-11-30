@@ -9,7 +9,6 @@ the text the user reads. Memory and read markers stay in memory.py; this module 
     <task-edit id="12" kind="minor" title="...">New context</task-edit>   (19.11.2026; kind, title, context optional)
     <move id="12" to="Backgrounds/Dark"/>   (a plan to structure the files, autofolders.py; to="" = the top)
     <option recommended>...</option>        (inside <ask>: the answer the manager suggests, 22.11.2026)
-    <task ... needs="mac">                  (a piece only an Apple device can build or test)
     <decide>The answer for the role</decide>                     (the manager decided a role's question himself)
     <stuck recommend="again|accept|cancel">Plain explanation</stuck>   (the manager on a task that waits for a decision)
 
@@ -40,7 +39,6 @@ LARGE_QUESTION = 300   # a question this long opens large even if the AI said sm
 MAX_DECIDE = 1000
 MAX_STUCK = 1500
 PICKS = ("again", "accept", "cancel")
-NEEDS = ("any", "mac")
 
 _ASK = re.compile(r"<ask(\s[^<>]*)?>(.*?)</ask>", re.DOTALL)
 _ENV = re.compile(r"<env>(.*?)</env>", re.DOTALL)
@@ -83,7 +81,6 @@ class Task:
     # "user": the user asked for it in the chat (the default); "idea": the AI's own suggestion, only when marked so.
     # 22.11.2026: Claude left `from` out on a clear wish, and three pieces waited for a yes the user never meant to give.
     origin: str = "user"
-    needs: str = "any"       # "mac": only an Apple device can build or test it
 
 
 @dataclass
@@ -156,8 +153,7 @@ def parse(answer: str) -> Signals:
         attrs = _attrs(raw)
         title, body = _line(attrs.get("title", ""), MAX_TITLE), _block(inner, MAX_BODY)
         if attrs.get("kind") in TASK_KINDS and title and len(tasks) < MAX_TASKS:
-            tasks.append(Task(attrs["kind"], title, body, "idea" if attrs.get("from", "").strip().lower() == "idea" else "user",
-                              attrs.get("needs") if attrs.get("needs") in NEEDS else "any"))
+            tasks.append(Task(attrs["kind"], title, body, "idea" if attrs.get("from", "").strip().lower() == "idea" else "user"))
     status = None
     for raw, inner in _STATUS.findall(answer):
         attrs = _attrs(raw)

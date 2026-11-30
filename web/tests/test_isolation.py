@@ -12,6 +12,7 @@ import unittest.mock
 from fastapi import HTTPException
 
 from app import agents, board, checks, dashboard, db, devices, status, files, memory, projectpage, projects, resets, throttle, todos, ui, users
+from tests.helpers import suggest, upload_part
 from app.routes import board as board_routes, checks as check_routes, todos as todo_routes, files as file_routes, projects as project_routes, resets as reset_routes
 
 
@@ -37,7 +38,7 @@ class IsolationTest(unittest.TestCase):
         self.project = projects.create_project(self.a.id, "Secret project of A")
         self.second = projects.create_project(self.a.id, "Second of A")
         self.open = board.create_item(self.a.id, self.project.id, "bug", "Open of A")
-        self.proposed = board.create_suggestion(self.a.id, self.project.id, "minor", "Idea of A")
+        self.proposed = suggest(self.a.id, self.project.id, "minor", "Idea of A")
         dropped = board.create_item(self.a.id, self.project.id, "major", "Trash of A")
         board.discard(self.a.id, dropped.id)
         self.trashed = dropped
@@ -124,10 +125,9 @@ class IsolationTest(unittest.TestCase):
         from app import agents, claude_link
         claude_link.begin(self.a.id)
         claude_link.complete(self.a.id, True)
-        job = agents.claim_next(can_mac=True)                                 # the programmer takes A's bug
+        job = agents.claim_next()                                 # the programmer takes A's bug
         task = agents.list_tasks(self.a.id, self.project.id)[0]
         self.assertEqual((job.user_id, job.task_id, task.item_id), (self.a.id, task.id, self.open.id))
-        self.assertIsNone(agents.get_task(self.b.id, task.id))
         self.assertEqual(agents.list_tasks(self.b.id, self.project.id), [])
         self.assertEqual(agents.task_runs(self.b.id, task.id), [])
         self.assertIsNone(agents.current_task(self.b.id, self.project.id))
@@ -139,12 +139,12 @@ class IsolationTest(unittest.TestCase):
         self.assertEqual(len(agents.role_runs(self.a.id, self.project.id, "programmer")), 1)
         # B is not connected: B's item stays on his board, A's connection is never a stand-in
         self.assertTrue(agents.finish_run(job.run_id, "done", change=("a | 1 +", "+a"), committed=True))
-        self.assertEqual(agents.claim_next(can_mac=True).task_id, task.id)    # the tester of A, not B's task
+        self.assertEqual(agents.claim_next().task_id, task.id)    # the tester of A, not B's task
         self.assertEqual(agents.list_tasks(self.b.id, self.mine.id), [])
         self.assertEqual(agents.alive(job.run_id), "stop")                    # A's finished run, nothing for anyone
         self.assertEqual(claude_link.status(self.b.id), "none")
         self.assertFalse(claude_link.disconnect(self.b.id))
-        self.assertTrue(claude_link.is_connected(self.a.id))
+        self.assertTrue(claude_link.status(self.a.id) in ("connected", "expiring"))
 
     def test_b_cannot_touch_the_chat_of_a(self):
         from pathlib import Path
@@ -165,7 +165,7 @@ class IsolationTest(unittest.TestCase):
         mine = todos.create(self.b.id, self.mine.id, "Job of B")
         before = snapshot()
         self.assertEqual(todos.list_todos(self.b.id, self.project.id), [])
-        self.assertEqual(todos.open_count(self.b.id, self.project.id), 0)
+        self.assertEqual(todos.list_todos(self.b.id, self.project.id), [])
         self.assertIsNone(todos.create(self.b.id, self.project.id, "planted"))
         self.assertIsNone(todos.create(self.b.id, self.mine.id, "linked", task_id=1))   # no task of B's project
         self.assertFalse(todos.update(self.b.id, todo, "hacked"))
@@ -205,7 +205,7 @@ class IsolationTest(unittest.TestCase):
         files.FILES_DIR = Path(self.tmp.name) / "files"
         files.free_bytes = lambda: 10 * 1024 ** 3
         item = files.start_upload(self.a.id, self.project.id, "secret.md", 6)
-        files.append_chunk(self.a.id, item.id, 0, b"secret")
+        upload_part(self.a.id, item.id, 0, b"secret")
         files.finish_upload(self.a.id, item.id)
         link = files.add_link(self.a.id, self.project.id, "https://example.org", "Secret link")
         half = files.start_upload(self.a.id, self.project.id, "half.bin", 3)
@@ -214,7 +214,7 @@ class IsolationTest(unittest.TestCase):
         for call in (
             lambda: files.start_upload(self.b.id, self.project.id, "planted.md", 1),      # A's project
             lambda: files.add_link(self.b.id, self.project.id, "https://evil.example"),
-            lambda: files.append_chunk(self.b.id, half.id, 0, b"abc"),                      # A's upload
+            lambda: upload_part(self.b.id, half.id, 0, b"abc"),                      # A's upload
             lambda: files.finish_upload(self.b.id, half.id),
             lambda: files.update(self.b.id, item.id, "hacked.md"),
             lambda: files.update(self.b.id, link.id, "hacked", url="https://evil.example"),
@@ -291,7 +291,7 @@ class IsolationTest(unittest.TestCase):
         from app.routes import manager as manager_routes
         claude_link.begin(self.a.id)
         claude_link.complete(self.a.id, True)
-        agents.claim_next(can_mac=True)
+        agents.claim_next()
         task = agents.list_tasks(self.a.id, self.project.id)[0]
         with db.connect() as conn:
             qid = questions.add(conn, self.project.id, "programmer", reply.Ask("Secret question of A?", "text", "small"),
@@ -303,7 +303,7 @@ class IsolationTest(unittest.TestCase):
         self.assertEqual(manager_routes.answer_question(qid, "planted", user=self.b).status_code, 404)
         self.assertEqual(manager_routes.decide_task(task.id, "cancel", "", user=self.b).status_code, 404)
         self.assertEqual(manager_routes.cancel_task(task.id, user=self.b).status_code, 404)
-        self.assertEqual(agents.get_task(self.a.id, task.id).stage, "coding")
+        self.assertEqual(agents.list_tasks(self.a.id, self.project.id)[0].stage, "coding")
         self.assertEqual([q.text for q in questions.open_questions(self.a.id, self.project.id)], ["Secret question of A?"])
 
     def test_b_cannot_see_use_or_move_the_folders_of_a(self):
@@ -369,7 +369,7 @@ class IsolationTest(unittest.TestCase):
         files.FILES_DIR = Path(self.tmp.name) / "files"
         files.free_bytes = lambda: 10 * 1024 ** 3
         secret = files.start_upload(self.a.id, self.project.id, "secret-plan.md", 6)
-        files.append_chunk(self.a.id, secret.id, 0, b"SECRET")
+        upload_part(self.a.id, secret.id, 0, b"SECRET")
         files.finish_upload(self.a.id, secret.id)
         self.assertTrue(memory.save_memory(self.a.id, self.project.id, "# Status\nSECRET MEMORY OF A"))
         before = snapshot()
@@ -386,7 +386,8 @@ class IsolationTest(unittest.TestCase):
         self.assertIn("(there is no such file in this project)", text)
         self.assertNotIn("SECRET", text)
         with db.connect() as conn:
-            self.assertEqual(memory.read_memory(conn, self.b.id, self.project.id), None)  # A's memory, B asks
+            self.assertNotIn("SECRET", memory.inline(conn, self.b.id, self.project.id, only=(memory.MEMORY_NAME,),
+                                                    budget=memory.MAX_MEMORY) or "")  # A's memory, B asks
             self.assertIn("no such file", memory.contents(conn, self.b.id, self.project.id, ["secret-plan.md"]))
             self.assertEqual(memory.listing(conn, self.b.id, self.project.id), "")
             self.assertEqual(memory.inline(conn, self.b.id, self.project.id), "")         # nor A's memory files
@@ -489,7 +490,6 @@ class IsolationTest(unittest.TestCase):
         self.assertFalse(projects.delete_project(self.b.id, self.project.id))
         for call in (
             lambda: board.create_item(self.b.id, self.project.id, "bug", "planted"),
-            lambda: board.create_suggestion(self.b.id, self.project.id, "bug", "planted by an agent"),
             lambda: projects.move(self.b.id, self.project.id, 1, 0),
             lambda: board.reorder(self.b.id, "bug", [self.open.id]),
             lambda: board.reorder(self.b.id, "bug", [self.mine_item.id, self.open.id]),  # one own, one foreign

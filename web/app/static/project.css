@@ -64,7 +64,6 @@ a.station:not(.active):hover { color: var(--text); }
    two pills on their own line below; it can not be dragged until it is accepted. */
 .card.proposed, .card.proposed-like { flex-wrap: wrap; }
 .card-choice { flex: 1 0 100%; display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
-.card-task .loading-dots { margin-left: 6px; color: var(--accent); }
 /* Who put a card there and the context behind the bullet (19.11.2026): a quiet line, the context folded under it. */
 .card-title .card-from { display: block; font-size: 0.74rem; font-weight: 600; color: var(--muted); }
 .card-title.has-details { cursor: pointer; }
@@ -83,7 +82,6 @@ a.station:not(.active):hover { color: var(--text); }
 .card.proposed { align-items: center; cursor: default; }
 .card-actions { display: flex; flex: none; gap: 10px; }
 /* An item with the agents (15.11.2026): its stage under the title, the report behind the "i" (ui.info_dot). */
-.card-task { display: flex; align-items: center; gap: 4px; margin-top: 3px; font-size: 0.8rem; font-weight: 500; color: var(--muted); }
 .card-btn.quiet.start:hover { color: var(--go); }
 .card-btn.go, .card-btn.stop { width: 34px; height: 34px; min-width: 34px; min-height: 34px; border-color: rgba(255, 255, 255, 0.35); }
 .card-btn.go svg, .card-btn.stop svg { width: 18px; height: 18px; stroke-width: 2.4; }

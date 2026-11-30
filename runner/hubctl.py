@@ -95,15 +95,6 @@ class Paths:
         return self.jobs / "restore"
 
 
-# --- small helpers -------------------------------------------------------------------------------------------------
-def _sha256(path: Path) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as source:
-        for block in iter(lambda: source.read(CHUNK), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def _walk(folder: Path):
     """Every regular file below `folder` (sorted, no links followed: a link could point anywhere on the server)."""
     if not folder.is_dir():

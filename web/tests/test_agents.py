@@ -33,7 +33,7 @@ class ClaudeLinkTest(Base):
         self.assertTrue(claude_link.set_login_url(self.a.id, "https://claude.ai/oauth/authorize?x=1"))
         self.assertEqual(claude_link.login_url(self.a.id), "https://claude.ai/oauth/authorize?x=1")
         self.assertTrue(claude_link.complete(self.a.id, True))
-        self.assertTrue(claude_link.is_connected(self.a.id))
+        self.assertTrue(claude_link.status(self.a.id) in ("connected", "expiring"))
         self.assertIsNone(claude_link.login_url(self.a.id))
         self.assertFalse(claude_link.begin(self.a.id))            # connected already
         self.assertTrue(claude_link.mark_expired(self.a.id))
@@ -102,7 +102,7 @@ class ClaudeLinkTest(Base):
         self.connect(self.a)
         self.assertTrue(claude_link.disconnect(self.a.id))
         self.assertEqual(claude_link.status(self.a.id), "none")        # for the user it is over at once
-        self.assertFalse(claude_link.is_connected(self.a.id))
+        self.assertFalse(claude_link.status(self.a.id) in ("connected", "expiring"))
         self.assertEqual(claude_link.pending_wipes(), [self.a.id])     # the runner deletes the folder
         self.assertFalse(claude_link.mark_expired(self.a.id))
         self.assertTrue(claude_link.wiped(self.a.id))
@@ -121,11 +121,11 @@ class ClaudeLinkTest(Base):
         users.delete_user(owner, self.a.id)
         self.assertEqual(claude_link.status(self.a.id), "none")        # row gone with the account ...
         self.assertEqual(claude_link.pending_wipes(), [self.a.id])     # ... but the folder is still to be deleted
-        self.assertTrue(claude_link.is_connected(self.b.id))           # nobody else is touched
+        self.assertTrue(claude_link.status(self.b.id) in ("connected", "expiring"))           # nobody else is touched
         self.assertTrue(claude_link.wiped(self.a.id))
         self.assertEqual(claude_link.pending_wipes(), [])
         self.assertFalse(claude_link.wiped(self.a.id))
-        self.assertTrue(claude_link.is_connected(self.b.id))
+        self.assertTrue(claude_link.status(self.b.id) in ("connected", "expiring"))
 
     def test_deleting_the_user_removes_the_connection(self):
         self.connect(self.a)
@@ -141,9 +141,9 @@ class ChainTest(Base):
     """The chain as Janis describes it (KONZEPT-AGENTEN.md 10): the board is the queue, the item leaves it when the
     programmer takes it, programmer -> tests -> tester -> reviewer until all agree, then merge and documentation."""
 
-    def run_stage(self, result, report="", change=True, can_mac=True, **kw):
+    def run_stage(self, result, report="", change=True, **kw):
         """Claim the next run and finish it; a programmer's run changes something unless `change` is False."""
-        job = agents.claim_next(can_mac=can_mac, **{k: v for k, v in kw.items() if k == "now"})
+        job = agents.claim_next(**{k: v for k, v in kw.items() if k == "now"})
         self.assertIsNotNone(job)
         extra = {k: v for k, v in kw.items() if k != "now"}
         if job.role == "programmer" and job.purpose == "work" and change:
@@ -161,14 +161,14 @@ class ChainTest(Base):
     def test_the_item_leaves_the_board_and_the_whole_chain_runs(self):
         self.connect(self.a)
         job = self.run_stage("done", "coded")
-        self.assertEqual((job.role, job.purpose, job.sync), ("programmer", "work", True))
+        self.assertEqual((job.role, job.purpose), ("programmer", "work"))
         self.assertEqual(self.item_status(self.item.id), "working")          # off the board while it is worked on
         self.assertIn("RESULT: question", job.prompt)                        # the role knows how to ask
         self.assertEqual(self.run_stage("pass", "works").role, "tester")
         self.assertEqual(self.run_stage("ok", "fine").role, "reviewer")
         task = self.task()
         self.assertEqual((task.stage, task.hold), ("merging", ""))            # no approval: the reviewer's ok merges
-        self.assertIsNone(agents.claim_next(can_mac=True))                    # the runner merges first
+        self.assertIsNone(agents.claim_next())                    # the runner merges first
         self.assertEqual([m["task_id"] for m in agents.pending_merges()], [task.id])
         self.assertTrue(agents.merge_done(task.id, True))
         job = self.run_stage("done", "documented")
@@ -189,16 +189,16 @@ class ChainTest(Base):
         self.assertEqual(self.run_stage("pass").role, "tester")             # the tester again, then the reviewer
         self.run_stage("objections", "unsafe input")
         self.assertEqual(self.task().returns, 2)
-        self.assertEqual(agents.claim_next(can_mac=True).role, "programmer")
+        self.assertEqual(agents.claim_next().role, "programmer")
 
     def test_the_projects_tests_decide_before_the_tester(self):
         self.connect(self.a)
         self.run_stage("done", tests=(1, "FAIL: test_add"))
         self.assertEqual((self.task().stage, self.task().returns), ("coding", 1))   # red: back without an AI tester
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         self.assertIn("hub-test.sh: exit 1", "\n".join(r for _, r in job.reports))
         agents.finish_run(job.run_id, "done", change=CHANGE, committed=True, tests=(0, "OK"))
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         self.assertEqual(job.role, "tester")                                 # green: the tester checks the behaviour
         self.assertIn("hub-test.sh passed", job.prompt)
 
@@ -221,17 +221,17 @@ class ChainTest(Base):
 
     def test_nothing_starts_without_the_users_own_ai_or_while_paused(self):
         self.connect(self.b)                                                 # somebody else's AI does not help
-        self.assertIsNone(agents.claim_next(can_mac=True))
+        self.assertIsNone(agents.claim_next())
         self.assertEqual(agents.list_tasks(self.a.id, self.project.id), [])
         self.connect(self.a)
         agents.set_paused(self.a.id, True)
-        self.assertIsNone(agents.claim_next(can_mac=True))
+        self.assertIsNone(agents.claim_next())
         agents.set_paused(self.a.id, False)
-        self.assertEqual(agents.claim_next(can_mac=True).user_id, self.a.id)
+        self.assertEqual(agents.claim_next().user_id, self.a.id)
 
     def test_pausing_freezes_a_running_run_and_frees_its_place(self):
         self.connect(self.a)
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         self.assertEqual(agents.alive(job.run_id, "thinking ..."), "run")
         with db.connect() as conn:
             self.assertFalse(agents.slot_free(conn))
@@ -247,11 +247,11 @@ class ChainTest(Base):
 
     def test_the_next_run_is_told_which_files_are_already_changed(self):
         self.connect(self.a)
-        first = agents.claim_next(can_mac=True)
+        first = agents.claim_next()
         stat = " style.css | 29 +++\n sw.js    |  2 +-\n 2 files changed, 31 insertions(+), 0 deletions(-)\n"
         self.assertTrue(agents.finish_run(first.run_id, "stopped", "Ended: the AI wrote nothing for 15 minutes.",
                                           change=(stat, "diff --git a/style.css b/style.css\n")))
-        second = agents.claim_next(can_mac=True)
+        second = agents.claim_next()
         self.assertIn("style.css | 29", second.prompt)                       # what is done is named
         self.assertIn("sw.js", second.prompt)
         self.assertIn("do not do again what is already there", second.prompt)
@@ -260,8 +260,8 @@ class ChainTest(Base):
 
     def test_a_stopped_or_lost_run_goes_on_once_then_the_user_decides(self):
         self.connect(self.a)
-        first = agents.claim_next(can_mac=True, now=1000)
-        second = agents.claim_next(can_mac=True, now=1000 + agents.DEAD_SECONDS + 1)   # the runner lost it
+        first = agents.claim_next(now=1000)
+        second = agents.claim_next(now=1000 + agents.DEAD_SECONDS + 1)   # the runner lost it
         self.assertNotEqual(first.run_id, second.run_id)
         self.assertEqual(second.role, "programmer")
         self.assertIn("<where-it-stands>", second.prompt)                    # told that its work is saved
@@ -269,42 +269,42 @@ class ChainTest(Base):
         self.assertTrue(agents.finish_run(second.run_id, "stopped", "Ended: the AI wrote nothing for 15 minutes."))
         task = self.task()
         self.assertEqual((task.hold, task.hold_why), ("decision", "failed"))
-        explain = agents.claim_next(can_mac=True)
+        explain = agents.claim_next()
         self.assertEqual((explain.role, explain.purpose), ("chef", "explain"))
         self.assertTrue(agents.finish_run(explain.run_id, "done",
                                           '<stuck recommend="again">Der Lauf hing zweimal.</stuck>'))
         task = self.task()
         self.assertEqual((task.advice, task.advice_pick), ("Der Lauf hing zweimal.", "again"))
         self.assertTrue(agents.decide(self.a.id, task.id, "again", "Kleiner anfangen"))
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         self.assertEqual(job.role, "programmer")
         self.assertIn("Kleiner anfangen", job.prompt)                        # the user's hint
         self.assertEqual(self.task().hold, "")
 
     def test_a_missing_result_line_is_asked_for_once(self):
         self.connect(self.a)
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         agents.finish_run(job.run_id, "none", "Alles gebaut, 42 Tests grün.", change=CHANGE, committed=True)
-        fix = agents.claim_next(can_mac=True)
+        fix = agents.claim_next()
         self.assertEqual((fix.purpose, fix.mode, fix.provider), ("result", "brief", job.provider))
         self.assertIn("42 Tests", fix.prompt)
         self.assertTrue(agents.finish_run(fix.run_id, "done"))
         self.assertEqual(self.task().stage, "testing")                      # the line counts for the report asked about
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         agents.finish_run(job.run_id, "none", "hm")
-        fix = agents.claim_next(can_mac=True)
+        fix = agents.claim_next()
         agents.finish_run(fix.run_id, "none", "still nothing")
         self.assertEqual((self.task().hold, self.task().hold_why), ("decision", "format"))
 
     def test_a_question_goes_to_the_manager_who_asks_the_user_in_plain_words(self):
         from app import questions
         self.connect(self.a)
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         agents.finish_run(job.run_id, "question", 'Stuck.\n<ask kind="choice">SQLite oder JSON?<option>SQLite</option>'
                           '<option>JSON</option></ask>', change=CHANGE, committed=True)
         self.assertEqual(self.task().hold, "question")
         self.assertEqual(questions.open_questions(self.a.id, self.project.id), [])   # first the manager
-        decide = agents.claim_next(can_mac=True)
+        decide = agents.claim_next()
         self.assertEqual((decide.role, decide.purpose, decide.mode), ("chef", "decide", "brief"))
         self.assertIn("SQLite oder JSON?", decide.prompt)
         agents.finish_run(decide.run_id, "done", '<ask kind="choice">Sollen die Daten in einer Datei liegen?'
@@ -315,7 +315,7 @@ class ChainTest(Base):
         self.assertEqual(questions.open_questions(self.b.id, self.project.id), [])
         self.assertFalse(agents.answer_question(self.b.id, asked[0].id, "Ja"))   # not his
         self.assertTrue(agents.answer_question(self.a.id, asked[0].id, "Ja, eine Datei"))
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         self.assertEqual((job.role, self.task().hold), ("programmer", ""))
         self.assertIn("Ja, eine Datei", job.prompt)                          # the answer, never via the chat
         with db.connect() as conn:
@@ -324,17 +324,17 @@ class ChainTest(Base):
     def test_the_manager_decides_small_questions_himself_unless_told_not_to(self):
         from app import questions
         self.connect(self.a)
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         agents.finish_run(job.run_id, "question", '<ask kind="text">Knöpfe links oder rechts?</ask>', change=CHANGE,
                           committed=True)
-        decide = agents.claim_next(can_mac=True)
+        decide = agents.claim_next()
         agents.finish_run(decide.run_id, "done", "<decide>Rechts, wie in RULES.md.</decide>")
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         self.assertEqual(job.role, "programmer")
         self.assertIn("Rechts, wie in RULES.md.", job.prompt)
         agents.configure(self.a.id, autonomy="all")                          # asks for everything: never decides
         agents.finish_run(job.run_id, "question", '<ask kind="text">Welche Farbe?</ask>', change=CHANGE, committed=True)
-        decide = agents.claim_next(can_mac=True)
+        decide = agents.claim_next()
         agents.finish_run(decide.run_id, "done", "<decide>Blau.</decide>")
         self.assertEqual([q.text for q in questions.open_questions(self.a.id, self.project.id)], ["Welche Farbe?"])
         self.assertEqual(self.task().hold, "question")
@@ -342,16 +342,16 @@ class ChainTest(Base):
     def test_what_only_the_user_can_do_goes_to_for_you(self):
         from app import todos
         self.connect(self.a)
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         agents.finish_run(job.run_id, "blocked", "<env>skizze.png hochladen, für das Aussehen</env>", change=CHANGE,
                           committed=True)
         self.assertEqual(self.task().hold, "todo")
         entry = todos.list_todos(self.a.id, self.project.id)[0]
         self.assertEqual((entry.source, entry.task_id), ("programmer", self.task().id))
-        self.assertIsNone(agents.claim_next(can_mac=True))                   # waits for the user
+        self.assertIsNone(agents.claim_next())                   # waits for the user
         todos.finish(self.a.id, entry.id, "liegt unter Medien")
         agents.check_todos(self.a.id)
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         self.assertEqual(job.role, "programmer")
         self.assertIn("liegt unter Medien", job.prompt)
         agents.finish_run(job.run_id, "done", "<env>Echte CSV fehlt noch</env>", change=CHANGE, committed=True)
@@ -366,22 +366,16 @@ class ChainTest(Base):
         self.assertTrue(self.task().manual_check)
         self.assertIn("Relais einschalten", todos.list_todos(self.a.id, self.project.id)[0].text)
 
-    def test_unchanged_or_stuck_work_and_markers(self):
+    def test_unchanged_or_stuck_work(self):
         self.connect(self.a)
         self.run_stage("done", change=False)
         self.assertEqual(self.task().hold_why, "nothing")
         agents.decide(self.a.id, self.task().id, "again")
         self.run_stage("done")
         self.run_stage("fail", "still broken")
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         agents.finish_run(job.run_id, "done", change=CHANGE, committed=False)   # sent back, changed nothing
         self.assertEqual(self.task().hold_why, "stuck")
-        agents.decide(self.a.id, self.task().id, "again")
-        job = agents.claim_next(can_mac=True)
-        agents.finish_run(job.run_id, "done", change=CHANGE, committed=True, markers=["app.py"])
-        task = self.task()
-        self.assertEqual((task.stage, task.returns), ("coding", 1))
-        self.assertIn("app.py", agents.claim_next(can_mac=True).prompt)      # told which files still conflict
 
     def test_too_many_returns_then_accept_or_cancel(self):
         self.connect(self.a)
@@ -404,7 +398,7 @@ class ChainTest(Base):
 
     def test_cancelling_stops_a_running_run(self):
         self.connect(self.a)
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         self.assertFalse(agents.cancel(self.b.id, self.task().id))
         self.assertTrue(agents.cancel(self.a.id, self.task().id))
         self.assertEqual(agents.alive(job.run_id), "stop")                   # the runner ends the container
@@ -413,32 +407,21 @@ class ChainTest(Base):
 
     def test_a_restarted_runner_gets_its_runs_again(self):
         self.connect(self.a)
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         self.assertEqual(agents.requeue_running(), 1)
-        self.assertEqual(agents.claim_next(can_mac=True).run_id, job.run_id)
+        self.assertEqual(agents.claim_next().run_id, job.run_id)
 
-    def test_a_merge_conflict_goes_back_to_the_programmer(self):
+    def test_a_merge_the_server_could_not_do_waits_for_the_user_and_can_be_tried_again(self):
         self.connect(self.a)
         for result in ("done", "pass", "ok"):
             self.run_stage(result)
         self.assertTrue(agents.merge_done(self.task().id, False))
         task = self.task()
-        self.assertEqual((task.stage, task.hold, task.returns), ("coding", "", 1))
-        job = agents.claim_next(can_mac=True)
-        self.assertTrue(job.sync)                                           # main comes into the branch first
-        self.assertIn("main changed", job.prompt)
-
-    def test_mac_tasks_wait_for_a_mac_for_coding_and_testing(self):
-        self.connect(self.a)
-        board.discard(self.a.id, self.item.id)
-        with db.connect() as conn:
-            board.add_from_ai(conn, self.project.id, "major", "iOS app", approved=True, source="manager", needs="mac")
-        self.assertIsNone(agents.claim_next(can_mac=False))
-        self.assertEqual(agents.where(self.a.id, self.project.id)[1], "mac")
-        self.run_stage("done", can_mac=True)
-        self.assertIsNone(agents.claim_next(can_mac=False))                  # the tester needs it too
-        self.run_stage("pass", can_mac=True)
-        self.assertEqual(self.run_stage("ok", can_mac=False).role, "reviewer")   # the reviewer runs on the server
+        self.assertEqual((task.stage, task.hold, task.hold_why), ("merging", "decision", "merge"))
+        self.assertEqual(agents.pending_merges(), [])
+        self.assertEqual(self.run_stage("done", "Der Server konnte nicht übernehmen.").purpose, "explain")
+        self.assertTrue(agents.decide(self.a.id, task.id, "again"))
+        self.assertEqual([m["task_id"] for m in agents.pending_merges()], [task.id])
 
     def test_the_reviewer_looks_at_what_the_project_says(self):
         self.connect(self.a)
@@ -447,11 +430,11 @@ class ChainTest(Base):
         self.assertFalse(agents.set_review_focus(self.b.id, self.project.id, "x"))
         self.assertEqual(agents.review_focus(self.a.id, self.project.id),
                          "# Prüfen\n\n- Sicherheit der Eingaben\n- keine Zugangsdaten im Code")   # Markdown kept, cleaned
-        programmer = agents.claim_next(can_mac=True)
+        programmer = agents.claim_next()
         self.assertNotIn("Sicherheit der Eingaben", programmer.prompt)            # only the reviewer gets it
         agents.finish_run(programmer.run_id, "done", change=CHANGE, committed=True)
         self.run_stage("pass")
-        reviewer = agents.claim_next(can_mac=True)
+        reviewer = agents.claim_next()
         self.assertIn("<review-focus>\n# Prüfen\n\n- Sicherheit der Eingaben", reviewer.prompt)
 
     def test_the_review_focus_downloads_as_markdown(self):
@@ -479,7 +462,7 @@ class ChainTest(Base):
         self.assertEqual((roles["programmer"]["net"], roles["chef"]["net"], roles["tester"]["net"]),
                          ("apart", "together", "apart"))
         self.assertEqual(agents.settings(self.b.id)["roles"]["programmer"]["net"], "together")   # per user
-        self.assertEqual(agents.claim_next(can_mac=True).net, "apart")        # the run learns the switch of its role
+        self.assertEqual(agents.claim_next().net, "apart")        # the run learns the switch of its role
         for call in (lambda: agents.configure(self.a.id, "tester", net="open"),
                      lambda: agents.configure(self.a.id, None, net="apart")):
             with self.assertRaises(ValueError):
@@ -487,7 +470,7 @@ class ChainTest(Base):
 
     def test_a_result_that_does_not_fit_the_role_waits_for_a_decision(self):
         self.connect(self.a)
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         self.assertTrue(agents.finish_run(job.run_id, "pass", change=CHANGE, committed=True))
         self.assertEqual((self.task().hold, self.task().hold_why), ("decision", "format"))
         self.assertFalse(agents.finish_run(job.run_id, "done"))              # a run ends only once

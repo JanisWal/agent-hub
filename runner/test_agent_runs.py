@@ -18,19 +18,25 @@ CLAUDE = "sk-ant-oat01-" + "t" * 80
 TICKET = "hubrun-" + "x" * 43
 
 
+def lookup(*args, **kwargs):
+    """The credential behind a ticket, as the gateway reads it (tokens.lookup_route)."""
+    found = tokens.lookup_route(*args, **kwargs)
+    return None if found is None else found[0]
+
+
 class TicketTest(unittest.TestCase):
     def test_a_ticket_only_works_at_the_gateway_of_its_ai(self):
         with tempfile.TemporaryDirectory() as folder:
             tickets = tokens.Tickets(folder)
             ticket = tickets.issue(KEY, "mistral")
-            self.assertEqual(tokens.lookup(folder, ticket, provider="mistral"), KEY)
-            self.assertIsNone(tokens.lookup(folder, ticket))                  # not at Claude's gateway
+            self.assertEqual(lookup(folder, ticket, provider="mistral"), KEY)
+            self.assertIsNone(lookup(folder, ticket))                  # not at Claude's gateway
             claude = tickets.issue(CLAUDE)
-            self.assertEqual(tokens.lookup(folder, claude), CLAUDE)
-            self.assertIsNone(tokens.lookup(folder, claude, provider="mistral"))
+            self.assertEqual(lookup(folder, claude), CLAUDE)
+            self.assertIsNone(lookup(folder, claude, provider="mistral"))
             bare = "hubrun-" + "o" * 43                                       # a file that does not name its AI
             (Path(folder) / tokens.ticket_name(bare)).write_text(CLAUDE)
-            self.assertIsNone(tokens.lookup(folder, bare))
+            self.assertIsNone(lookup(folder, bare))
             with self.assertRaises(ValueError):
                 tickets.issue("not a key!", "mistral")                         # not a Mistral key
             with self.assertRaises(ValueError):
@@ -141,7 +147,7 @@ class WorkspaceTest(unittest.TestCase):
         self.tmp.cleanup()
 
     def test_a_task_from_its_folder_to_main(self):
-        tree = self.work.prepare(7, 1, "agent/task-7")[0]
+        tree = self.work.prepare(7, 1, "agent/task-7")
         self.assertFalse((tree / ".git").exists())                            # the run never sees git
         (tree / "relay.py").write_text("ON = True\n")
         self.assertTrue(self.work.commit(7, "agent/task-7", "Task 7: programmer"))
@@ -149,13 +155,13 @@ class WorkspaceTest(unittest.TestCase):
         repo = self.work.repo(1)
         self.assertIn("relay.py", git(f"--git-dir={repo}", "ls-tree", "--name-only", "agent/task-7"))
         self.assertNotIn("relay.py", git(f"--git-dir={repo}", "ls-tree", "--name-only", "main"))
-        self.assertTrue(self.work.merge(7, 1, "agent/task-7"))
+        self.assertTrue(self.work.merge(1, "agent/task-7"))
         self.assertIn("relay.py", git(f"--git-dir={repo}", "ls-tree", "--name-only", "main"))
         self.work.remove(7)
         self.assertFalse(tree.exists() or self.work.gitdir(7).exists())
 
     def test_caches_of_running_the_code_are_not_committed(self):
-        tree = self.work.prepare(9, 1, "agent/task-9")[0]
+        tree = self.work.prepare(9, 1, "agent/task-9")
         (tree / "__pycache__").mkdir()
         (tree / "__pycache__" / "a.cpython-313.pyc").write_bytes(b"x")
         (tree / "a.py").write_text("A = 1\n")
@@ -169,7 +175,7 @@ class WorkspaceTest(unittest.TestCase):
         import zipfile
         self.work.ensure_repo(1)
         self.assertTrue(self.work.archive(1, "main").startswith(b"PK"))           # an empty project: an empty ZIP
-        tree = self.work.prepare(11, 1, "agent/task-11")[0]
+        tree = self.work.prepare(11, 1, "agent/task-11")
         (tree / "calc.js").write_text("export const add = (a, b) => a + b;\n")
         self.work.commit(11, "agent/task-11", "Task 11")
         names = zipfile.ZipFile(io.BytesIO(self.work.archive(1, "agent/task-11"))).namelist()
@@ -189,7 +195,7 @@ class WorkspaceTest(unittest.TestCase):
         git("add", "-A", "-f", cwd=seed)
         git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "old", cwd=seed)
         git("push", "-q", "-f", str(repo), "main", cwd=seed)
-        tree = self.work.prepare(10, 1, "agent/task-10")[0]
+        tree = self.work.prepare(10, 1, "agent/task-10")
         (tree / "b.py").write_text("B = 1\n")
         self.work.commit(10, "agent/task-10", "Task 10")
         names = git(f"--git-dir={repo}", "ls-tree", "-r", "--name-only", "agent/task-10")
@@ -199,7 +205,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertTrue((tree / "__pycache__" / "old.pyc").exists())        # the file itself stays in the folder
 
     def test_hooks_and_settings_in_the_folder_do_nothing(self):
-        tree = self.work.prepare(8, 1, "agent/task-8")[0]
+        tree = self.work.prepare(8, 1, "agent/task-8")
         (tree / ".git").mkdir()                                               # a run plants a fake git folder
         (tree / ".git" / "config").write_text("[core]\n\tfsmonitor = touch /tmp/pwned-by-run\n")
         (tree / "a.txt").write_text("a")
@@ -208,7 +214,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertNotIn(".git", git(f"--git-dir={self.work.repo(1)}", "ls-tree", "-r", "--name-only", "agent/task-8"))
 
     def test_a_copy_for_a_run_keeps_nothing_and_follows_no_link(self):
-        tree = self.work.prepare(11, 1, "agent/task-11")[0]
+        tree = self.work.prepare(11, 1, "agent/task-11")
         (tree / "a.txt").write_text("the programmer's")
         (tree / ".hub-shots").mkdir()
         (tree / ".hub-shots" / "note.png").write_text("left for the next one")
@@ -230,7 +236,7 @@ class WorkspaceTest(unittest.TestCase):
         self.assertEqual(secret.read_text(), "of the server")
 
     def test_a_repository_inside_the_folder_runs_nothing(self):
-        tree = self.work.prepare(9, 1, "agent/task-9")[0]
+        tree = self.work.prepare(9, 1, "agent/task-9")
         marker = Path(tree).parents[1] / "ran-by-the-runner"
         sub = tree / "lib"
         sub.mkdir()
@@ -251,69 +257,20 @@ class WorkspaceTest(unittest.TestCase):
         self.assertFalse((sub / ".git").exists())
         self.assertIn("lib/a.txt", git(f"--git-dir={self.work.repo(1)}", "ls-tree", "-r", "--name-only", "agent/task-9"))
 
-    def test_main_moved_on_and_a_conflict(self):
-        one, two = self.work.prepare(1, 1, "agent/task-1")[0], self.work.prepare(2, 1, "agent/task-2")[0]
+    def test_main_only_moves_forward(self):
+        one, two = self.work.prepare(1, 1, "agent/task-1"), self.work.prepare(2, 1, "agent/task-2")
         (one / "a.txt").write_text("one\n")
         (two / "b.txt").write_text("two\n")
         self.work.commit(1, "agent/task-1", "1")
         self.work.commit(2, "agent/task-2", "2")
-        self.assertTrue(self.work.merge(1, 1, "agent/task-1"))
-        self.assertTrue(self.work.merge(2, 1, "agent/task-2"))                # main moved: merged, both files there
-        names = git(f"--git-dir={self.work.repo(1)}", "ls-tree", "--name-only", "main")
-        self.assertIn("a.txt", names)
-        self.assertIn("b.txt", names)
-        three, four = self.work.prepare(3, 1, "agent/task-3")[0], self.work.prepare(4, 1, "agent/task-4")[0]
-        (three / "a.txt").write_text("three\n")
-        (four / "a.txt").write_text("four\n")
-        self.work.commit(3, "agent/task-3", "3")
-        self.work.commit(4, "agent/task-4", "4")
-        self.assertTrue(self.work.merge(3, 1, "agent/task-3"))
+        self.assertTrue(self.work.merge(1, "agent/task-1"))
         before = git(f"--git-dir={self.work.repo(1)}", "rev-parse", "main")
-        self.assertFalse(self.work.merge(4, 1, "agent/task-4"))               # a conflict: nothing changes
+        self.assertFalse(self.work.merge(1, "agent/task-2"))                 # not ahead of main: nothing changes
         self.assertEqual(git(f"--git-dir={self.work.repo(1)}", "rev-parse", "main"), before)
-
-
-    def test_main_comes_into_the_branch_and_a_conflict_waits_for_the_programmer(self):
-        one = self.work.prepare(1, 1, "agent/task-1")[0]
-        (one / "a.txt").write_text("base\n")
-        self.work.commit(1, "agent/task-1", "1")
-        self.work.merge(1, 1, "agent/task-1")
-        two = self.work.prepare(2, 1, "agent/task-2")[0]                      # from main with a.txt
-        three = self.work.prepare(3, 1, "agent/task-3")[0]
-        (two / "a.txt").write_text("two\n")
-        (three / "a.txt").write_text("three\n")
-        (three / "c.txt").write_text("c\n")
-        self.work.commit(2, "agent/task-2", "2")
-        self.work.commit(3, "agent/task-3", "3")
-        self.assertTrue(self.work.merge(2, 1, "agent/task-2"))               # main moved on
-        tree, conflicts = self.work.prepare(3, 1, "agent/task-3", sync=True)
-        self.assertEqual(conflicts, ["a.txt"])                               # left in the files for the programmer
-        self.assertIn("<<<<<<<", (tree / "a.txt").read_text())
-        self.assertEqual(self.work.markers(3, conflicts), ["a.txt"])
-        self.assertEqual(self.work.prepare(3, 1, "agent/task-3", sync=True)[1], ["a.txt"])   # still open: the same
-        (tree / "a.txt").write_text("two and three\n")                       # the programmer resolved it
-        self.assertEqual(self.work.markers(3, conflicts), [])
-        self.assertTrue(self.work.commit(3, "agent/task-3", "resolved"))     # concludes the merge
-        self.assertEqual(self.work.conflicts(3), [])
-        self.assertTrue(self.work.merge(3, 1, "agent/task-3"))               # now a fast-forward
-        names = git(f"--git-dir={self.work.repo(1)}", "ls-tree", "--name-only", "main")
-        self.assertIn("c.txt", names)
-        self.assertEqual(self.work.markers(3, ["../../etc/passwd", "missing.txt"]), [])   # only files in the folder
-
-    def test_a_branch_behind_main_without_conflicts_is_merged_quietly(self):
-        one = self.work.prepare(1, 1, "agent/task-1")[0]
-        two = self.work.prepare(2, 1, "agent/task-2")[0]
-        (one / "a.txt").write_text("a\n")
-        (two / "b.txt").write_text("b\n")
-        self.work.commit(1, "agent/task-1", "1")
-        self.work.commit(2, "agent/task-2", "2")
-        self.work.merge(1, 1, "agent/task-1")
-        tree, conflicts = self.work.prepare(2, 1, "agent/task-2", sync=True)
-        self.assertEqual(conflicts, [])
-        self.assertTrue((tree / "a.txt").exists())                           # main's work is in the branch now
+        self.assertTrue(self.work.merge(1, "agent/task-9"))                  # no branch: nothing was committed
 
     def test_the_change_against_main_and_back_to_the_commit(self):
-        tree = self.work.prepare(11, 1, "agent/task-11")[0]
+        tree = self.work.prepare(11, 1, "agent/task-11")
         (tree / "calc.js").write_text("export const add = (a, b) => a + b;\n")
         self.work.commit(11, "agent/task-11", "11")
         stat, patch = self.work.diff(11)
@@ -397,8 +354,7 @@ class RunTest(unittest.TestCase):
     def job(self, role="programmer"):
         return {"run_id": 3, "user_id": 5, "project_id": 1, "task_id": 7, "role": role, "model": "mistral-small-2603",
                 "branch": "agent/task-7", "net": "together", "effort": "none", "provider": "mistral",
-                "prompt": "The package", "purpose": "work", "sync": role == "programmer",
-                "conflict_note": "<conflicts>{files}</conflicts>"}
+                "prompt": "The package", "purpose": "work"}
 
     def test_a_run_sees_the_users_files_read_only_and_they_are_gone_afterwards(self):
         source = Path(self.tmp.name) / "storage" / "1"
@@ -529,7 +485,7 @@ class RunTest(unittest.TestCase):
         self.assertEqual(len(hub.posted("/runner/keys/5/mistral/expired")), 1)
 
     def test_merges_and_cleanups(self):
-        tree = self.work.prepare(7, 1, "agent/task-7")[0]
+        tree = self.work.prepare(7, 1, "agent/task-7")
         (tree / "x.txt").write_text("x")
         self.work.commit(7, "agent/task-7", "7")
         hub = FakeHub(merges=[{"task_id": 7, "project_id": 1, "user_id": 5, "branch": "agent/task-7"}], cleanups=[7])
@@ -540,8 +496,8 @@ class RunTest(unittest.TestCase):
         self.assertFalse(tree.exists())
 
     def test_the_folders_of_a_deleted_project_go_and_are_reported(self):
-        tree = self.work.prepare(7, 1, "agent/task-7")[0]
-        other = self.work.prepare(8, 2, "agent/task-8")[0]
+        tree = self.work.prepare(7, 1, "agent/task-7")
+        other = self.work.prepare(8, 2, "agent/task-8")
         hub = FakeHub(wipes=[{"kind": "task", "ref": 7}, {"kind": "project", "ref": 1}, {"kind": "disk", "ref": 1},
                              {"kind": "project", "ref": 0}])
         self.runner(hub).handle_cleanups()

@@ -29,7 +29,6 @@ from . import usage as ledger   # the module; usage() below is this module's vie
 
 # Models and effort levels come from catalog.py (Janis, 14.11.2026), kept per role AND per AI ("model.<role>.<provider>"),
 # so switching the standard AI and back finds them again. A role without a choice gets its AI's start for the role.
-NEEDS = ("any", "mac")
 # How freely the manager decides (Janis, 07.11.2026): fully on its own, asks for big decisions, asks for small ones too.
 AUTONOMY = ("auto", "major", "all")
 DEFAULT_AUTONOMY = "major"
@@ -38,8 +37,6 @@ NET_MODES = ("together", "apart")
 DEFAULT_NET = "together"
 # Tester and reviewer check what is in /work and need no internet (20.11.2026): code they run can send nothing out.
 ROLE_NET = {"tester": "apart", "reviewer": "apart"}
-PURPOSES = ("work", "result", "decide", "explain", "doc")
-MAC_ROLES = ("programmer", "tester")     # a task that needs a Mac runs these only on a runner that has one
 MAX_REPORT = 20000                       # characters of a report that are kept
 MAX_THOUGHTS = 20000                     # characters of a run's thoughts that are kept (the newest)
 FOUND_MAX = 3                            # items a run may put on the board (prompts.FOUND)
@@ -60,7 +57,6 @@ class Task:
     item_id: int | None
     title: str
     kind: str
-    needs: str
     stage: str
     hold: str
     hold_why: str
@@ -109,8 +105,6 @@ class Job:
     purpose: str = "work"
     prompt: str = ""                # the package for the AI (prompts.py)
     mode: str = ""                  # "brief": one answer without tools and without /work
-    sync: bool = False              # the runner brings main into the task's branch first (the programmer's runs)
-    conflict_note: str = ""         # what the runner adds when main brought conflicts ({files}: their names)
     route: dict = field(default_factory=dict)   # a further AI: its address and model name (ai_link.route_in)
     hub_tools: list = field(default_factory=list)   # the hub's tools this AI gets (toolcheck.hub_tools)
     credential: str = "plan"        # the user's plan or his API key (credentials.py)
@@ -121,7 +115,7 @@ class Job:
 
 
 def _task(row: sqlite3.Row) -> Task:
-    return Task(row["id"], row["project_id"], row["item_id"], row["title"], row["kind"], row["needs"], row["stage"],
+    return Task(row["id"], row["project_id"], row["item_id"], row["title"], row["kind"], row["stage"],
                 row["hold"], row["hold_why"], row["advice"], row["advice_pick"], row["returns"],
                 bool(row["manual_check"]), row["hint"], row["created_at"], row["finished_at"], row["held_since"])
 
@@ -367,10 +361,9 @@ def take_next(conn: sqlite3.Connection, now: int) -> int:
             continue
         # never the number of a deleted task whose work folder the runner has not deleted yet
         task_id = db.fresh_id(conn, "agent_tasks", "SELECT MAX(ref) FROM work_wipes WHERE kind = 'task'")
-        needs = item["needs"] if item["needs"] in NEEDS else "any"
-        conn.execute("INSERT INTO agent_tasks (id, project_id, item_id, title, kind, needs, stage, created_at)"
-                     " VALUES (?, ?, ?, ?, ?, ?, 'coding', ?)",
-                     (task_id, row["project_id"], item["id"], item["title"], item["kind"], needs, now))
+        conn.execute("INSERT INTO agent_tasks (id, project_id, item_id, title, kind, stage, created_at)"
+                     " VALUES (?, ?, ?, ?, ?, 'coding', ?)",
+                     (task_id, row["project_id"], item["id"], item["title"], item["kind"], now))
         conn.execute("UPDATE board_items SET status = 'working' WHERE id = ?", (item["id"],))
         _queue(conn, row["user_id"], task_id, "programmer", "work", now)
         started += 1
@@ -465,11 +458,31 @@ def _sweep_dead(conn: sqlite3.Connection, now: int) -> None:
         _finish(conn, row["id"], "stopped", "The run stopped answering (the server lost it).", now=now)
 
 
-def claim_next(can_mac: bool, now: int | None = None) -> Job | None:
+def _pick_ai(conn: sqlite3.Connection, user_id: int, run) -> tuple[str, str, str, str] | None:
+    """Who takes this queued run now: (AI, model, effort, "plan" or "api"), None while it has to wait. If the AI of the
+    run is not connected any more or rests after a used-up quota, the user's next AI takes it; one that rests still
+    answers through the API key when the run is on it already."""
+    provider, model, effort = run["provider"], run["model"], run["effort"]
+    if not aichoice.connected_in(conn, user_id, provider) or aichoice.resting(conn, user_id, provider):
+        tried = set(run["tried"].split(",")) - {""}
+        order = [p for p in aichoice.order_in(conn, user_id) if p not in tried] or aichoice.order_in(conn, user_id)
+        if not order or not aichoice.connected_in(conn, user_id, order[0]):
+            return None                                    # none of his AIs
+        if order[0] != provider:
+            provider = order[0]
+            model, effort = _choice(conn, user_id, run["role"], provider)
+        api = run["credential"] == "api" and credentials.api_usable(conn, user_id, provider, "run")
+        if aichoice.resting(conn, user_id, provider) and not api:
+            return None                                    # all of his AIs are used up
+    way = (run["credential"] if run["credential"] == "api" and credentials.api_usable(conn, user_id, provider, "run")
+           else credentials.first(conn, user_id, provider, "run"))
+    return provider, model, effort, way
+
+
+def claim_next(now: int | None = None) -> Job | None:
     """Runner: take the oldest run that may start now, or None. Only as many AI containers as the owner allows.
 
-    A run waits while its user's agents are paused, none of his AIs is connected, or it needs a Mac and `can_mac` is
-    False. If the AI of the run is not connected any more or rests after a used-up quota, his next AI takes it."""
+    A run waits while its user's agents are paused or none of his AIs is connected. If the AI of the run is not connected any more or rests after a used-up quota, his next AI takes it."""
     now = int(now if now is not None else time.time())
     with db.connect() as conn:
         _sweep_dead(conn, now)
@@ -477,7 +490,7 @@ def claim_next(can_mac: bool, now: int | None = None) -> Job | None:
         if not slot_free(conn):
             return None
         for run in conn.execute(
-            "SELECT r.*, t.needs, t.project_id, t.hold, t.stage, t.title, t.kind FROM agent_runs r"
+            "SELECT r.*, t.project_id, t.hold, t.stage, t.title, t.kind FROM agent_runs r"
             " JOIN agent_tasks t ON t.id = r.task_id WHERE r.status = 'queued'"
             # the manager's short jobs first: they are small and what they bring (an answer) is wanted by the next run
             " ORDER BY r.purpose IN ('decide', 'explain') DESC, r.created_at, r.id"
@@ -485,22 +498,10 @@ def claim_next(can_mac: bool, now: int | None = None) -> Job | None:
             user_id = _owner(conn, run["task_id"])
             if paused_in(conn, user_id):
                 continue
-            if run["purpose"] == "work" and run["needs"] == "mac" and run["role"] in MAC_ROLES and not can_mac:
+            picked = _pick_ai(conn, user_id, run)
+            if picked is None:
                 continue
-            provider, model, effort = run["provider"], run["model"], run["effort"]
-            if not aichoice.connected_in(conn, user_id, provider) or aichoice.resting(conn, user_id, provider):
-                tried = set(run["tried"].split(",")) - {""}
-                order = [p for p in aichoice.order_in(conn, user_id) if p not in tried] or aichoice.order_in(conn, user_id)
-                if not order or not aichoice.connected_in(conn, user_id, order[0]):
-                    continue                               # none of his AIs: the run waits
-                if order[0] != provider:
-                    provider = order[0]
-                    model, effort = _choice(conn, user_id, run["role"], provider)
-                api = run["credential"] == "api" and credentials.api_usable(conn, user_id, provider, "run")
-                if aichoice.resting(conn, user_id, provider) and not api:
-                    continue                               # all of his AIs are used up: it waits until one rested
-            way = (run["credential"] if run["credential"] == "api" and credentials.api_usable(conn, user_id, provider, "run")
-                   else credentials.first(conn, user_id, provider, "run"))
+            provider, model, effort, way = picked
             conn.execute("UPDATE agent_runs SET status = 'running', started_at = ?, alive_at = ?, provider = ?,"
                          " model = ?, effort = ?, credential = ?, thoughts = '' WHERE id = ?",
                          (now, now, provider, model, effort, way, run["id"]))
@@ -518,9 +519,6 @@ def claim_next(can_mac: bool, now: int | None = None) -> Job | None:
                 brief = prompts.brief_run(conn, job)
                 job.mode = "brief" if brief else ""
                 job.prompt = prompts.run(conn, job, brief=brief)
-                job.sync = run["role"] == "programmer"
-                job.conflict_note = prompts.CONFLICTS if job.sync else ""
-                conn.execute("UPDATE agent_tasks SET resume = '' WHERE id = ?", (run["task_id"],))   # it is in the package
             else:
                 job.mode = "brief"
                 job.prompt = _brief_prompt(conn, job, run)
@@ -597,14 +595,18 @@ def _try_again(conn: sqlite3.Connection, run: sqlite3.Row, user_id: int, report:
     return True
 
 
-def _wait_for_an_ai(conn: sqlite3.Connection, run: sqlite3.Row, report: str, tokens_in: int, tokens_out: int) -> bool:
-    """Every AI of the user is used up (it rests, aichoice.rest) or signed out: the run waits in the queue until one can
-    again, instead of failing the task (KONZEPT-AGENTEN.md 10.2). Only when resting really makes it wait."""
-    kind = failures.kind(report)
-    if not (kind == "auth" or (kind == "limit" and serversettings.ai_rest() > 0)):
+def _wait_for_an_ai(conn: sqlite3.Connection, run: sqlite3.Row, user_id: int, report: str, tokens_in: int,
+                    tokens_out: int) -> bool:
+    """Every AI of the user is used up (it rests, aichoice.rest) or signed out: the run waits in the queue, back on the
+    normal way (the plan first, as the user set it), until one can again, instead of failing the task
+    (KONZEPT-AGENTEN.md 10.2). Only when it really has to wait: if one of the AIs would take it at once, the failure
+    counts like any other, else the same run would start over and over."""
+    if failures.kind(report) not in ("auth", "limit"):
+        return False
+    if _pick_ai(conn, user_id, dict(run, tried="", credential="plan")) is not None:
         return False
     conn.execute("UPDATE agent_runs SET status = 'queued', started_at = NULL, alive_at = NULL, tried = '',"
-                 " tokens_in = tokens_in + ?, tokens_out = tokens_out + ? WHERE id = ?",
+                 " credential = 'plan', tokens_in = tokens_in + ?, tokens_out = tokens_out + ? WHERE id = ?",
                  (max(0, int(tokens_in)), max(0, int(tokens_out)), run["id"]))
     return True
 
@@ -612,18 +614,17 @@ def _wait_for_an_ai(conn: sqlite3.Connection, run: sqlite3.Row, report: str, tok
 def finish_run(run_id: int, result: str, report: str = "", tokens_in: int = 0, tokens_out: int = 0,
                seconds: int = 0, now: int | None = None, change: tuple[str, str] | None = None,
                tests: tuple[int, str] | None = None, committed: bool | None = None,
-               markers: list[str] | None = None, cache: tuple[int, int] = (0, 0), partial: bool = False) -> bool:
+               cache: tuple[int, int] = (0, 0), partial: bool = False) -> bool:
     """Runner: a run is over. `result`: the value of its RESULT line, "none" (the answer had none), "failed" (the AI or
     its program failed; the report says why) or "stopped" (the runner ended it: no output for too long, or the longest
     time). `change` (stat, diff): what the task changed so far, after a run that commits; `committed`: that run's commit
-    changed something; `tests` (exit code, output): the project's tests the hub ran after the programmer; `markers`:
-    files that still have conflict markers. `cache` (read, written): the part of the input from the provider's cache;
+    changed something; `tests` (exit code, output): the project's tests the hub ran after the programmer. `cache` (read, written): the part of the input from the provider's cache;
     `partial`: the runner ended the run and counted what it saw. Every run goes into the usage ledger (usage.py), also a
     failed one before the next try. False if the run is not running any more (cancelled, given up)."""
     now = int(now if now is not None else time.time())
     with db.connect() as conn:
         done = _finish(conn, run_id, result, report or "", tokens_in, tokens_out, seconds, now, change, tests,
-                       committed, markers or [], cache, partial)
+                       committed, cache, partial)
     if isinstance(done, tuple):   # the manager's memory notes, after the transaction (files.py opens its own)
         owner, project_id, notes, edits, the_run = done
         for name, body in notes.items():
@@ -646,7 +647,7 @@ def _close(conn: sqlite3.Connection, run_id: int, result: str, report: str, toke
 
 
 def _finish(conn: sqlite3.Connection, run_id: int, result: str, report: str, tokens_in: int = 0, tokens_out: int = 0,
-            seconds: int = 0, now: int = 0, change=None, tests=None, committed=None, markers=(), cache=(0, 0),
+            seconds: int = 0, now: int = 0, change=None, tests=None, committed=None, cache=(0, 0),
             partial: bool = False):
     run = conn.execute("SELECT * FROM agent_runs WHERE id = ?", (run_id,)).fetchone()
     if run is None or (run["status"] != "running" and not (tokens_in or tokens_out)):
@@ -662,7 +663,7 @@ def _finish(conn: sqlite3.Connection, run_id: int, result: str, report: str, tok
         return False
     if result == "failed" and _try_again(conn, run, user_id, report, tokens_in, tokens_out):
         return True
-    if result == "failed" and _wait_for_an_ai(conn, run, report, tokens_in, tokens_out):
+    if result == "failed" and _wait_for_an_ai(conn, run, user_id, report, tokens_in, tokens_out):
         return True
     _close(conn, run_id, result, report, tokens_in, tokens_out, seconds, now)
     if task["stage"] in workflow.ENDS:
@@ -677,15 +678,16 @@ def _finish(conn: sqlite3.Connection, run_id: int, result: str, report: str, tok
     elif purpose == "result":
         _finish_result(conn, run, task, user_id, result, report, now)
     else:
-        _finish_work(conn, run, task, user_id, result, report, now, change, tests, committed, markers)
+        _finish_work(conn, run, task, user_id, result, report, now, change, tests, committed)
     return True
 
 
 def _again_or_decide(conn: sqlite3.Connection, task: sqlite3.Row, user_id: int, why: str, resume: str, now: int) -> None:
     """A run of the stage failed or was stopped: the stage runs once more, told where it stands (its work is saved);
     the second time the user decides (Janis, 22.11.2026: do not end early, but not forever either)."""
+    conn.execute("UPDATE agent_tasks SET resume = ? WHERE id = ?", (resume[:2000], task["id"]))
     if not task["retried"]:
-        conn.execute("UPDATE agent_tasks SET retried = 1, resume = ? WHERE id = ?", (resume[:2000], task["id"]))
+        conn.execute("UPDATE agent_tasks SET retried = 1 WHERE id = ?", (task["id"],))
         _queue_stage(conn, user_id, task, now)
         return
     _enter(conn, user_id, task["id"], workflow.decision(task["stage"], task["returns"], bool(task["manual_check"]),
@@ -693,7 +695,7 @@ def _again_or_decide(conn: sqlite3.Connection, task: sqlite3.Row, user_id: int, 
 
 
 def _finish_work(conn: sqlite3.Connection, run: sqlite3.Row, task: sqlite3.Row, user_id: int, result: str, report: str,
-                 now: int, change, tests, committed, markers) -> None:
+                 now: int, change, tests, committed) -> None:
     if workflow.STAGE_ROLE.get(task["stage"]) != run["role"] or task["hold"]:
         return                                        # the task moved on meanwhile (cancelled, decided)
     if change is not None:
@@ -713,15 +715,16 @@ def _finish_work(conn: sqlite3.Connection, run: sqlite3.Row, task: sqlite3.Row, 
         _again_or_decide(conn, task, user_id, "failed",
                          prompts.resume_note("was ended" if result == "stopped" else "failed", report, stat), now)
         return
+    conn.execute("UPDATE agent_tasks SET resume = '' WHERE id = ?", (task["id"],))   # this run went through with it
     if result == "none":                              # ask the same AI once for the line its answer lacked
         _queue(conn, user_id, task["id"], run["role"], "result", now, ref=run["id"], provider=run["provider"])
         return
-    _apply(conn, run["role"], task, user_id, result, report, now, committed=committed, markers=markers,
+    _apply(conn, run["role"], task, user_id, result, report, now, committed=committed,
            tests_exit=None if tests is None else int(tests[0]), run_id=run["id"])
 
 
 def _apply(conn: sqlite3.Connection, role: str, task: sqlite3.Row, user_id: int, result: str, report: str, now: int,
-           committed: bool | None = None, markers=(), tests_exit: int | None = None, run_id: int | None = None) -> None:
+           committed: bool | None = None, tests_exit: int | None = None, run_id: int | None = None) -> None:
     """A role's valid answer moves the task: what it noticed goes on the board, into "For you" or to the manager, and
     the task goes on (workflow.after_run)."""
     if result not in workflow.RESULTS.get(role, ()):
@@ -735,7 +738,7 @@ def _apply(conn: sqlite3.Connection, role: str, task: sqlite3.Row, user_id: int,
     # "minor" is part of the task and is done in it (Janis, 21.11.2026: 29 improvements for one calculator).
     for item in [t for t in found.tasks if t.kind in ("bug", "major")][:FOUND_MAX]:
         board.add_from_ai(conn, task["project_id"], item.kind, item.title, item.body, approved=item.kind == "bug",
-                          source="agent", needs=item.needs)
+                          source="agent")
     for need in found.envs:                          # only the user can do it: "For you", never the board or a question
         todos.add_from_role(conn, task["project_id"], role, need, task["id"])
     if result == "not_testable":                     # the tester's steps to check it by hand
@@ -743,19 +746,15 @@ def _apply(conn: sqlite3.Connection, role: str, task: sqlite3.Row, user_id: int,
     blocking = result == "question"
     asked = [questions.add(conn, task["project_id"], role, ask, task["id"], blocks=blocking) for ask in found.asks]
     asked = [q for q in asked if q is not None]
+    # A task never stands still with nothing to wait for (no question or entry given, or the list is full).
     if blocking and not questions.open_blocking(conn, task["id"]):
-        result = "format" if not found.asks else result     # a question result without a question: nothing to wait for
-    if result == "blocked" and not found.envs and not todos.open_for_task(conn, task["id"]):
+        result = "format"
+    if result == "blocked" and not todos.open_for_task(conn, task["id"]):
         result = "format"
     if result == "format":
         step = workflow.decision(task["stage"], task["returns"], bool(task["manual_check"]), "format")
     elif blocking and task["asks"] + 1 > workflow.MAX_ASKS:
         step = workflow.decision(task["stage"], task["returns"], bool(task["manual_check"]), "asks")
-    elif markers:                                     # conflicts with main left in the files: once more
-        conn.execute("UPDATE agent_tasks SET resume = ? WHERE id = ?",
-                     ("These files still have git conflict markers (<<<<<<<, =======, >>>>>>>): resolve them, keeping "
-                      "what both sides need: " + ", ".join(markers)[:1500], task["id"]))
-        step = workflow.back(task["returns"], bool(task["manual_check"]))
     else:
         diff = conn.execute("SELECT diff FROM agent_tasks WHERE id = ?", (task["id"],)).fetchone()["diff"]
         step = workflow.after_run(task["stage"], result, task["returns"], bool(task["manual_check"]),
@@ -908,12 +907,6 @@ def list_tasks(user_id: int, project_id: int) -> list[Task]:
     return [_task(r) for r in rows]
 
 
-def get_task(user_id: int, task_id: int) -> Task | None:
-    with db.connect() as conn:
-        row = _owned_task(conn, user_id, task_id)
-    return None if row is None else _task(row)
-
-
 def task_runs(user_id: int, task_id: int) -> list[Run]:
     """All runs of a task in order; empty if the task is not the user's."""
     with db.connect() as conn:
@@ -937,7 +930,7 @@ def current_task(user_id: int, project_id: int) -> tuple[Task, str] | None:
 
 def where(user_id: int, project_id: int) -> tuple[Task, str] | None:
     """How the project's task stands, for the line above the board and the roles' tabs: (task, state) with state one of
-    working (a role works now), queued (its run waits for a free place), paused, no_ai, mac (waits for a Mac), merging,
+    working (a role works now), queued (its run waits for a free place), paused, no_ai, merging,
     question, todo, decision; None when nothing is on its way."""
     current = current_task(user_id, project_id)
     if current is None:
@@ -956,8 +949,6 @@ def where(user_id: int, project_id: int) -> tuple[Task, str] | None:
         return task, "merging"
     if row is not None and row["status"] == "running":
         return task, "working"
-    if task.needs == "mac" and workflow.STAGE_ROLE.get(task.stage) in MAC_ROLES:
-        return task, "mac"
     return task, "queued"
 
 
@@ -1025,8 +1016,7 @@ def pending_merges() -> list[dict]:
 
 
 def merge_done(task_id: int, ok: bool, now: int | None = None) -> bool:
-    """Runner: the merge went through (on to the documentation), or main had moved and conflicts (back to the
-    programmer, whose next run brings main into the branch first)."""
+    """Runner: the merge went through (on to the documentation), or it did not (the user decides, workflow.after_merge)."""
     now = int(now if now is not None else time.time())
     with db.connect() as conn:
         task = conn.execute("SELECT * FROM agent_tasks WHERE id = ? AND stage = 'merging' AND hold = ''",
@@ -1034,10 +1024,6 @@ def merge_done(task_id: int, ok: bool, now: int | None = None) -> bool:
         if task is None:
             return False
         user_id = _owner(conn, task_id)
-        if not ok:
-            conn.execute("UPDATE agent_tasks SET resume = ? WHERE id = ?",
-                         ("The project's main changed while you worked; the hub brings it into your branch now. "
-                          "Resolve any conflict markers and check that everything still works.", task_id))
         _enter(conn, user_id, task_id, workflow.after_merge(ok, task["returns"], bool(task["manual_check"])), now)
     return True
 

@@ -15,6 +15,7 @@ try:
 except ImportError:
     pass
 from app import db, files, projects, users  # noqa: E402
+from tests.helpers import upload_part
 
 db.DB_PATH = os.environ["HUB_DB"]
 
@@ -30,7 +31,7 @@ def png(rgb: bytes, size: int = 64) -> bytes:
 
 def put(user, project, name, data, folder=None):
     item = files.start_upload(user.id, project.id, name, len(data), folder_id=folder)
-    files.append_chunk(user.id, item.id, 0, data)
+    upload_part(user.id, item.id, 0, data)
     return files.finish_upload(user.id, item.id)
 
 

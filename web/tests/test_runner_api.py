@@ -70,20 +70,19 @@ class RunnerApiTest(unittest.TestCase):
     def test_job_and_result_flow(self):
         claude_link.begin(self.a.id)
         claude_link.complete(self.a.id, True)
-        job = runner.claim(can_mac="1")["job"]                          # the programmer takes the item himself
-        self.assertEqual((job["user_id"], job["role"], job["model"], job["purpose"], job["sync"]),
-                         (self.a.id, "programmer", "sonnet", "work", True))
+        job = runner.claim()["job"]                          # the programmer takes the item himself
+        self.assertEqual((job["user_id"], job["role"], job["model"], job["purpose"]),
+                         (self.a.id, "programmer", "sonnet", "work"))
         self.assertEqual(sorted(job), sorted([
             "run_id", "user_id", "project_id", "task_id", "role", "model", "branch", "title", "kind", "reports", "net",
-            "effort", "provider", "purpose", "prompt", "mode", "sync", "conflict_note", "route", "hub_tools", "files",
+            "effort", "provider", "purpose", "prompt", "mode", "route", "hub_tools", "files",
             "links", "images", "credential", "limits"]))
         self.assertEqual(job["effort"], "high")                         # Sonnet's default level
-        self.assertIn("{files}", job["conflict_note"])                  # the runner adds only the names
-        self.assertIsNone(runner.claim(can_mac="1")["job"])             # one run at a time
+        self.assertIsNone(runner.claim()["job"])             # one run at a time
         self.assertEqual(runner.run_alive(job["run_id"], "denkt nach")["state"], "run")
-        plain = dict(diff_stat=None, diff=None, tests_exit=-1, tests="", committed="", markers="", cache_read=0,
+        plain = dict(diff_stat=None, diff=None, tests_exit=-1, tests="", committed="", cache_read=0,
                      cache_write=0, partial="")
-        self.assertEqual(runner.finish(job["run_id"], "done", "ok", 5, 6, 7, "a.py | 1 +", "+x", 0, "ok", "1", "", 4, 0, ""),
+        self.assertEqual(runner.finish(job["run_id"], "done", "ok", 5, 6, 7, "a.py | 1 +", "+x", 0, "ok", "1", 4, 0, ""),
                          {"ok": True})
         self.assertEqual(agents.usage(self.a.id)["cache_read"], 4)          # into the usage ledger, cache part apart
         self.assertEqual(runner.finish(job["run_id"], "done", "", 0, 0, 0, **plain).status_code, 409)   # only once
@@ -98,9 +97,9 @@ class RunnerApiTest(unittest.TestCase):
     def test_a_restarted_runner_says_hello_and_gets_its_jobs_again(self):
         claude_link.begin(self.a.id)
         claude_link.complete(self.a.id, True)
-        job = runner.claim(can_mac="0")["job"]
+        job = runner.claim()["job"]
         self.assertEqual(runner.hello(), {"ok": True, "runs": 1, "chats": 0})
-        self.assertEqual(runner.claim(can_mac="0")["job"]["run_id"], job["run_id"])
+        self.assertEqual(runner.claim()["job"]["run_id"], job["run_id"])
 
     def test_login_channel(self):
         claude_link.begin(self.a.id)
@@ -113,7 +112,7 @@ class RunnerApiTest(unittest.TestCase):
         self.assertEqual(runner.login_code(self.a.id)["code"], "code-123")
         self.assertIsNone(runner.login_code(self.a.id)["code"])     # handed over once
         self.assertEqual(runner.login_done(self.a.id, "1"), {"ok": True})
-        self.assertTrue(claude_link.is_connected(self.a.id))
+        self.assertTrue(claude_link.status(self.a.id) in ("connected", "expiring"))
         self.assertEqual(runner.logins()["logins"], [])
         self.assertEqual(runner.login_expired(self.a.id), {"ok": True})
         self.assertEqual(claude_link.status(self.a.id), "expired")
@@ -165,7 +164,7 @@ class CleanupTest(unittest.TestCase):
         board.create_item(self.a.id, self.project.id, "bug", "x")
         claude_link.begin(self.a.id)
         claude_link.complete(self.a.id, True)
-        agents.claim_next(can_mac=False)                                # the programmer took it: a task with a folder
+        agents.claim_next()                                # the programmer took it: a task with a folder
         self.task = agents.list_tasks(self.a.id, self.project.id)[0]
 
     def tearDown(self):

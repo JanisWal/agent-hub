@@ -47,12 +47,12 @@ class UsageTest(unittest.TestCase):
 
     def test_every_run_counts_also_one_that_failed_for_its_ai_or_was_cancelled(self):
         board.create_item(self.a.id, self.pa.id, "minor", "Addieren")
-        job = agents.claim_next(can_mac=False)
+        job = agents.claim_next()
         agents.finish_run(job.run_id, "failed", "You've hit your usage limit", 800, 20)   # it waits for a rested AI
         self.assertEqual(len(self.rows()), 1)
         with db.connect() as conn:
             conn.execute("DELETE FROM agent_settings WHERE key LIKE 'ai.rest.%'")
-        job = agents.claim_next(can_mac=False)
+        job = agents.claim_next()
         agents.alive(job.run_id)
         agents.cancel(self.a.id, agents.list_tasks(self.a.id, self.pa.id)[0].id)
         self.assertFalse(agents.finish_run(job.run_id, "stopped", "Cancelled.", 300, 10, partial=True))

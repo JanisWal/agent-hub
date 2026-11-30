@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest import mock
 
 from app import catalog, chat, db, files, i18n, memory, projects, prompts
+from tests.helpers import upload_part
 from app.routes import chat as chat_routes
 from tests.test_chat import Base
 
@@ -39,7 +40,7 @@ class MemoryBase(Base):
     def put(self, user, project, name, data=b"x"):
         item = files.start_upload(user.id, project.id, name, len(data))
         if data:
-            files.append_chunk(user.id, item.id, 0, data)
+            upload_part(user.id, item.id, 0, data)
         return files.finish_upload(user.id, item.id)
 
     def ask(self, text="Question?"):

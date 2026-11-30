@@ -26,7 +26,6 @@ import urllib.request
 
 CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"       # Codex's own OAuth client (from Codex 0.167.2)
 AUTH_BASE = "https://auth.openai.com"
-API_BASE = "https://chatgpt.com/backend-api"
 VERSION = "0.167.2"                              # = runner/Dockerfile.codex
 REFRESH_BEFORE = 600                             # seconds before the access token runs out
 REFRESH_AFTER = 7 * 86400                        # refresh at least this often (Codex itself does after about 8 days)
@@ -38,10 +37,6 @@ _JWT = re.compile(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]*")
 
 class Refused(Exception):
     """OpenAI refused the tokens (signed out, revoked, refresh token used up): the user signs in again."""
-
-
-class NoCodex(Exception):
-    """The account's plan does not include Codex."""
 
 
 def login_prompt(screen: str) -> tuple[str, str] | None:

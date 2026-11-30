@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from app import db, files, i18n, managerpage, memory, projects, users
+from tests.helpers import upload_part
 from app.routes import files as file_routes
 
 
@@ -30,7 +31,7 @@ class FilesTest(unittest.TestCase):
         user, project = user or self.user, project or self.project
         item = files.start_upload(user.id, project.id, name, len(data))
         for offset in range(0, len(data), files.BLOCK_SIZE):
-            files.append_chunk(user.id, item.id, offset, data[offset:offset + files.BLOCK_SIZE])
+            upload_part(user.id, item.id, offset, data[offset:offset + files.BLOCK_SIZE])
         return files.finish_upload(user.id, item.id)
 
     # --- the folder is tied to the database: a test can never reach the real files
@@ -61,7 +62,7 @@ class FilesTest(unittest.TestCase):
             files.create_folder(self.user.id, self.project.id, "backgrounds")                     # case does not matter
         self.assertEqual(files.create_folder(self.user.id, self.project.id, "Backgrounds", reuse=True).id, top.id)
         item = files.start_upload(self.user.id, self.project.id, "notes.md", 2, folder_id=dark.id)
-        files.append_chunk(self.user.id, item.id, 0, b"hi")
+        upload_part(self.user.id, item.id, 0, b"hi")
         item = files.finish_upload(self.user.id, item.id)
         self.assertEqual((item.category, item.parent_id), ("memory", dark.id))   # the label of its ending, in the folder
         self.upload("notes.md", b"top")                                          # the same name elsewhere is fine
@@ -198,7 +199,7 @@ class FilesTest(unittest.TestCase):
 
     def test_an_unfinished_upload_is_not_listed_and_cannot_be_opened(self):
         item = files.start_upload(self.user.id, self.project.id, "a.bin", 3)
-        files.append_chunk(self.user.id, item.id, 0, b"abc")
+        upload_part(self.user.id, item.id, 0, b"abc")
         self.assertEqual(files.list_files(self.user.id, self.project.id), [])
         self.assertIsNone(files.open_file(self.user.id, item.id))
 
@@ -206,13 +207,13 @@ class FilesTest(unittest.TestCase):
         data = b"0123456789ab"                        # 12 bytes = 3 chunks of 4
         uid = self.user.id
         item = files.start_upload(uid, self.project.id, "a.bin", 12)
-        self.assertEqual(files.append_chunk(uid, item.id, 8, data[8:]), 1)
-        self.assertEqual(files.append_chunk(uid, item.id, 0, data[:4]), 2)
-        self.assertEqual(files.append_chunk(uid, item.id, 0, data[:4]), 2)      # sent again: nothing changes
+        self.assertEqual(upload_part(uid, item.id, 8, data[8:]), 1)
+        self.assertEqual(upload_part(uid, item.id, 0, data[:4]), 2)
+        self.assertEqual(upload_part(uid, item.id, 0, data[:4]), 2)      # sent again: nothing changes
         with self.assertRaises(files.FileError) as caught:
             files.finish_upload(uid, item.id)                                    # the middle chunk is missing
         self.assertEqual(caught.exception.code, "incomplete")
-        files.append_chunk(uid, item.id, 4, data[4:8])
+        upload_part(uid, item.id, 4, data[4:8])
         done = files.finish_upload(uid, item.id)
         self.assertEqual(done.size, 12)
         self.assertEqual(files.open_file(uid, done.id)[0].read_bytes(), data)
@@ -221,16 +222,16 @@ class FilesTest(unittest.TestCase):
         item = files.start_upload(self.user.id, self.project.id, "a.bin", 10)    # blocks of 4, 4 and 2
         for offset, data in ((1, b"abcd"), (4, b"ab"), (8, b"abcd"), (12, b"ab"), (-4, b"abcd"), (0, b"abc"), (0, b"")):
             with self.assertRaises(files.FileError, msg=(offset, data)) as caught:
-                files.append_chunk(self.user.id, item.id, offset, data)
+                upload_part(self.user.id, item.id, offset, data)
             self.assertEqual(caught.exception.code, "bad_offset")
 
     def test_a_request_may_carry_any_run_of_blocks_and_runs_may_overlap(self):
         data = bytes(range(10))
         uid = self.user.id
         item = files.start_upload(uid, self.project.id, "a.bin", 10)             # blocks of 4, 4 and 2
-        self.assertEqual(files.append_chunk(uid, item.id, 4, data[4:10]), 2)      # two blocks at once, the tail among them
-        self.assertEqual(files.append_chunk(uid, item.id, 0, data[0:8]), 3)       # overlaps what is in, cut differently
-        self.assertEqual(files.append_chunk(uid, item.id, 0, data[0:4]), 3)       # sent again
+        self.assertEqual(upload_part(uid, item.id, 4, data[4:10]), 2)      # two blocks at once, the tail among them
+        self.assertEqual(upload_part(uid, item.id, 0, data[0:8]), 3)       # overlaps what is in, cut differently
+        self.assertEqual(upload_part(uid, item.id, 0, data[0:4]), 3)       # sent again
         done = files.finish_upload(uid, item.id)
         self.assertEqual(files.open_file(uid, done.id)[0].read_bytes(), data)
     def test_chunks_sent_at_the_same_time_are_all_counted(self):
@@ -241,7 +242,7 @@ class FilesTest(unittest.TestCase):
 
         def send(offset):
             try:
-                files.append_chunk(self.user.id, item.id, offset, data[offset:offset + 4])
+                upload_part(self.user.id, item.id, offset, data[offset:offset + 4])
             except Exception as problem:                                        # noqa: BLE001
                 problems.append(problem)
 
@@ -257,12 +258,12 @@ class FilesTest(unittest.TestCase):
         uid = self.user.id
         item = files.start_upload(uid, self.project.id, "a.bin", 10, now=1000)    # blocks of 4, 4 and 2
         self.assertEqual(files.upload_progress(uid, item.id, now=1000 + files.STALE - 5), (10, "000"))
-        files.append_chunk(uid, item.id, 4, b"abcd")
+        upload_part(uid, item.id, 4, b"abcd")
         self.assertEqual(files.upload_progress(uid, item.id, now=1000 + files.STALE - 5), (10, "010"))
         files.start_upload(uid, self.project.id, "b.bin", 1, now=1000 + files.STALE + 100)   # a later start drops stale uploads
         self.assertEqual(files.upload_progress(uid, item.id), (10, "010"))        # asking had kept it alive
-        files.append_chunk(uid, item.id, 0, b"abcd")
-        files.append_chunk(uid, item.id, 8, b"ab")
+        upload_part(uid, item.id, 0, b"abcd")
+        upload_part(uid, item.id, 8, b"ab")
         files.finish_upload(uid, item.id)
         self.assertIsNone(files.upload_progress(uid, item.id))                    # finished: nothing to resume
         self.assertIsNone(files.upload_progress(uid, 9999))
@@ -277,7 +278,7 @@ class FilesTest(unittest.TestCase):
     def test_a_chunk_over_the_limit_is_refused(self):
         item = files.start_upload(self.user.id, self.project.id, "big.bin", 1)
         with self.assertRaises(files.FileError) as caught:
-            files.append_chunk(self.user.id, item.id, 0, b"x" * (files.MAX_REQUEST + 1))
+            upload_part(self.user.id, item.id, 0, b"x" * (files.MAX_REQUEST + 1))
         self.assertEqual(caught.exception.code, "too_big")
 
     def test_a_broken_request_keeps_the_whole_blocks_that_arrived(self):
@@ -404,19 +405,19 @@ class FilesTest(unittest.TestCase):
         item = files.start_upload(self.user.id, self.project.id, "ok.bin", 4)
         self.free = files.MIN_FREE + 1          # it filled up in the meantime
         with self.assertRaises(files.FileError) as caught:
-            files.append_chunk(self.user.id, item.id, 0, b"abcd")
+            upload_part(self.user.id, item.id, 0, b"abcd")
         self.assertEqual(caught.exception.code, "disk_full")
         self.assertEqual(files.path_of(self.project.id, item.id).read_bytes(), b"\0\0\0\0")      # nothing was written
 
     def test_old_unfinished_uploads_are_thrown_away(self):
         old = files.start_upload(self.user.id, self.project.id, "old.bin", 1, now=1000)
-        files.append_chunk(self.user.id, old.id, 0, b"x")
+        upload_part(self.user.id, old.id, 0, b"x")
         recent = files.start_upload(self.user.id, self.project.id, "recent.bin", 1, now=1500)   # keeps the next id apart
         files.start_upload(self.user.id, self.project.id, "new.bin", 1, now=1000 + files.STALE + 1)
         self.assertFalse(files.path_of(self.project.id, old.id).exists())
         self.assertTrue(files.path_of(self.project.id, recent.id).exists())
         with self.assertRaises(files.FileError):
-            files.append_chunk(self.user.id, old.id, 0, b"y")
+            upload_part(self.user.id, old.id, 0, b"y")
 
     # --- names
     def test_names_are_cleaned_and_cannot_reach_a_path(self):

@@ -18,7 +18,6 @@ from urllib.parse import urlparse
 
 from . import db
 
-STATUSES = ("none", "connecting", "connected", "expiring", "expired")
 TOKEN_DAYS = 365       # claude setup-token makes a token for one year
 RENEW_DAYS = 30        # from this many days before the end the menu offers "renew"
 CONNECT_TIMEOUT = 600  # seconds the user has to confirm the login before it is given up
@@ -62,10 +61,6 @@ def status(user_id: int, now: int | None = None) -> str:
     """none, connecting, connected, expiring or expired."""
     with db.connect() as conn:
         return status_in(conn, user_id, now)
-
-
-def is_connected(user_id: int) -> bool:
-    return status(user_id) in ("connected", "expiring")
 
 
 def login_url(user_id: int) -> str | None:

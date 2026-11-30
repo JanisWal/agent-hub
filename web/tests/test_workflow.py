@@ -20,7 +20,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(workflow.after_run("coding", "done", 2, False, tests=False), Step("coding", "", 3, False))
         self.assertEqual(workflow.after_run("testing", "fail", 0, False), Step("coding", "", 1, False))
         self.assertEqual(workflow.after_run("reviewing", "objections", 1, False), Step("coding", "", 2, False))
-        self.assertEqual(workflow.after_merge(False, 1, False), Step("coding", "", 2, False))
+        self.assertEqual(workflow.after_merge(False, 1, False), Step("merging", "decision", 1, False, "merge"))
 
     def test_too_many_returns_wait_for_the_users_decision(self):
         step = workflow.after_run("testing", "fail", workflow.MAX_RETURNS, False)

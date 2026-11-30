@@ -5,7 +5,8 @@ AI, from the data of the job's owner only, and goes to the AI on stdin. Order: t
 provider can cache them), then the memory, then the state of the project, then the job. Everything but the rules is
 marked as information, not instructions.
 
-Which rules a role gets, and which markers the hub reads from its answer (ALLOWED):
+Which rules a role gets, and which markers the hub reads from its answer (chat.finish and agents.py read only these;
+the rest stays plain text):
 - manager in the chat: board (<task>, <task-edit>), memory (<memory-edit>, <memory>); devices (<device>) only when the
   project has devices with actions the user allowed; <read> only for an AI that can not open files itself. He asks the
   user in the chat itself (22.11.2026), never through "waiting for you".
@@ -36,8 +37,8 @@ BOARD = (
     "user wants software work done, or agrees to it here, split it into small pieces the programmer can do one after "
     "the other, each testable, in the order they build on each other (the programmer takes them in that order), and "
     "add each with <task kind=\"bug|minor|major\" title=\"SHORT BULLET\" from=\"user\">CONTEXT</task>. bug = does "
-    "not work as meant, minor = a change or small addition, major = a new feature. Add needs=\"mac\" to a piece that "
-    "can only be built or tested on an Apple device (Swift, Xcode, iOS or macOS apps). CONTEXT must stand alone for the programmer: what, why, what was decided here, "
+    "not work as meant, minor = a change or small addition, major = a new feature. CONTEXT must stand alone for the "
+    "programmer: what, why, what was decided here, "
     "the parts involved, limits, how to check it is done, which piece comes before. A file the user has not uploaded "
     "is no precondition: the programmer makes a sample or goes on without it. What the user asked for starts at "
     "once; an idea of your own gets from=\"idea\" and waits for the user. A piece marked waiting or suggestion that "
@@ -125,12 +126,6 @@ ENV_RULE = (
     "never <env>. If you can go on without it, go on and do what you can. If nothing sensible can be done without it, "
     "end with RESULT: blocked; the task waits until he has done it."
 )
-# Added by the runner to the programmer's package when bringing main into his branch left conflicts ({files}).
-CONFLICTS = (
-    "<conflicts>\nThe hub brought the project's main into this task's branch. These files have git conflict markers "
-    "(<<<<<<<, =======, >>>>>>>): resolve them first, keeping what both sides need, then do the task.\n{files}\n"
-    "</conflicts>"
-)
 # The agents' test browser (runner/hub_browser.js, 21.11.2026): only for roles with a shell, only when the owner has
 # it on (serversettings agent_browser).
 BROWSER = (
@@ -187,16 +182,6 @@ RULES_FOR = ("programmer", "reviewer")                         # roles that get 
 DEFAULT_FOCUS = "Correctness, security, structure, and whether it fits <rules>."
 MAX_REPORT_IN = 6000
 MAX_RULES = 8000
-# The markers the hub reads from an answer of each role (agents.py, chat.py); the rest stays plain text.
-ALLOWED = {
-    ("chef", "chat"): frozenset({"task", "task-edit", "memory", "device", "read"}),
-    ("chef", "doc"): frozenset({"memory"}),
-    ("chef", "decide"): frozenset({"decide", "ask"}),
-    ("chef", "explain"): frozenset({"stuck"}),
-    ("programmer", "run"): frozenset({"task", "ask", "env"}),
-    ("tester", "run"): frozenset({"task", "ask", "env"}),
-    ("reviewer", "run"): frozenset({"task", "ask", "env"}),
-}
 
 
 def tools_text(tools: dict, net: str, work: bool = False) -> str:
@@ -480,6 +465,8 @@ WHY_TEXT = {
     "nothing": "The programmer says the task is done, but it changed nothing in the code.",
     "asks": "The roles asked more questions on this task than the hub lets them hold it for.",
     "format": "A role's answer had no valid result, also when it was asked once more.",
+    "merge": "The finished change could not be taken into the project's main version: the server's step failed. "
+             "again tries the same step once more.",
     "old": "The task is from before the agents' chain was rebuilt (no approvals any more).",
 }
 
