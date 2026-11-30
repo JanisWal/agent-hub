@@ -13,7 +13,8 @@ connection and forgets it after.
 
 Rules it keeps itself (a second wall behind the web service):
 - Targets: never loopback, link-local, multicast, the Docker networks it is in or their gateway (the server's own
-  services); private addresses (home network) only for devices the owner approved (`lan_ok`). The address is resolved
+  services); private addresses (home network) and Tailscale addresses only for the owner's devices (`lan_ok`): the
+  server may be part of the owner's Tailscale network, where nobody else may knock. The address is resolved
   once and that address is connected to, so DNS can not switch it in between. A device with a pinned address whose
   name now resolves elsewhere is refused (`address_changed`).
 - Host keys: no connection without the trusted host key of the device; `hostkey` only reads the key so the user can
@@ -52,7 +53,7 @@ SHELL_IDLE = 15 * 60                 # a shell without input is closed after thi
 MAX_SHELLS = 4
 ERRORS = ("token", "bad", "target", "address_changed", "unreachable", "refused", "timeout", "auth", "host_key_unknown",
           "host_key_changed", "secret", "unsupported", "sudo", "busy", "not_allowed", "failed", "missing", "exists")
-CGNAT = ipaddress.ip_network("100.64.0.0/10")   # Tailscale addresses count as public here
+CGNAT = ipaddress.ip_network("100.64.0.0/10")   # Tailscale's addresses: closed like the home network
 HUMAN_ONLY = ("shell", "ls", "get", "put", "rename", "delete", "mkdir", "read", "write", "logs", "keygen", "test",
               "browser_key", "reseal")
 
@@ -128,9 +129,7 @@ def allowed(address: str, lan_ok: bool, networks: list | None = None) -> bool:
     for net in networks if networks is not None else own_networks():
         if ip.version == net.version and ip in net:
             return False
-    if ip.version == 4 and ip in CGNAT:
-        return True
-    if ip.is_private:
+    if ip.is_private or (ip.version == 4 and ip in CGNAT):
         return bool(lan_ok)
     return ip.is_global
 

@@ -211,7 +211,8 @@ class RulesTest(unittest.TestCase):
         self.assertFalse(allowed("224.0.0.1", True))
         self.assertFalse(allowed("192.168.178.20"))              # home network without the owner's approval
         self.assertTrue(allowed("192.168.178.20", True))
-        self.assertTrue(allowed("100.101.1.2"))                  # Tailscale
+        self.assertFalse(allowed("100.101.1.2"))                 # Tailscale: the owner's network, closed to others
+        self.assertTrue(allowed("100.101.1.2", True))
         self.assertTrue(allowed("8.8.8.8"))
         self.assertFalse(allowed("::ffff:127.0.0.1", True))
         self.assertFalse(allowed("not an ip", True))
