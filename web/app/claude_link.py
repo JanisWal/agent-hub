@@ -7,7 +7,8 @@ owner). Runs only get a ticket for it.
 
 States: none -> connecting -> connected -> (expiring: less than RENEW_DAYS left) -> expired -> connecting ...
 `expires_at` is when the token runs out (a year after the sign-in); "expiring" works like "connected" and offers
-"renew", which signs in again while the old token keeps working until the new one is there.
+"renew", which signs in again while the old token keeps working until the new one is there (`connected_in`). Closing
+the dialog ends only that new sign-in (`complete` with failure); only "disconnect" removes the token.
 The runner does the real login (Claude Code prints a link, the user confirms it at Claude and
 gets a code); it reports back with `set_login_url`, `complete` and `mark_expired`. The user is
 always taken from the database, never from a parameter a browser could send.
@@ -42,10 +43,13 @@ def _effective(row: sqlite3.Row | None, now: int) -> str:
 
 
 def _fallback(row: sqlite3.Row, now: int) -> str:
-    """Where a sign-in that did not work leaves the user: a renewal keeps the token that still works."""
-    if row["expires_at"] and row["expires_at"] > now:
-        return "expiring" if row["expires_at"] - now < RENEW_DAYS * 86400 else "connected"
-    return "none"
+    """Where a sign-in that did not work leaves the user: a renewal keeps the token that still works; a saved one that
+    ran out or was refused meanwhile counts as expired (the runner deletes it)."""
+    if not row["expires_at"]:
+        return "none"
+    if row["expires_at"] <= now:
+        return "expired"
+    return "expiring" if row["expires_at"] - now < RENEW_DAYS * 86400 else "connected"
 
 
 def status_in(conn: sqlite3.Connection, user_id: int, now: int | None = None) -> str:
@@ -53,8 +57,14 @@ def status_in(conn: sqlite3.Connection, user_id: int, now: int | None = None) ->
 
 
 def connected_in(conn: sqlite3.Connection, user_id: int) -> bool:
-    """For code that already holds a connection (the job queue): is this user's Claude usable?"""
-    return status_in(conn, user_id) in ("connected", "expiring")
+    """For code that already holds a connection (the job queue): is this user's Claude usable? Also while it is being
+    renewed: the saved token works until the new one is there."""
+    now = int(time.time())
+    row = _row(conn, user_id)
+    state = _effective(row, now)
+    if state == "connecting":
+        state = _fallback(row, now)
+    return state in ("connected", "expiring")
 
 
 def status(user_id: int, now: int | None = None) -> str:
@@ -110,8 +120,9 @@ def set_login_url(user_id: int, url: str, now: int | None = None) -> bool:
 
 
 def complete(user_id: int, ok: bool, now: int | None = None) -> bool:
-    """Runner: the login finished. Success means connected with a new token for TOKEN_DAYS; failure goes back to
-    none, or to the old token if it still works (a renewal that did not go through)."""
+    """The login ended: the runner reports how, or the user closed the dialog (failure). Success means connected with a
+    new token for TOKEN_DAYS; failure goes back to where the user was: the old token if it still works, "expired" if
+    it does not any more, else none."""
     now = int(now if now is not None else time.time())
     with db.connect() as conn:
         if status_in(conn, user_id, now) != "connecting":
@@ -120,7 +131,7 @@ def complete(user_id: int, ok: bool, now: int | None = None) -> bool:
             _save(conn, user_id, "connected", None, now, expires_at=now + TOKEN_DAYS * 86400)
         else:
             back = _fallback(_row(conn, user_id), now)
-            _save(conn, user_id, "connected" if back != "none" else "none", None, now, keep_expiry=back != "none")
+            _save(conn, user_id, "connected" if back == "expiring" else back, None, now, keep_expiry=back != "none")
     _codes.pop(user_id, None)
     return True
 
@@ -164,22 +175,26 @@ def take_code(user_id: int, now: int | None = None) -> str | None:
 
 def mark_expired(user_id: int) -> bool:
     """Runner: Claude says the token is no longer valid (or there is no token). Tasks of this user now wait."""
+    now = int(time.time())
     with db.connect() as conn:
-        if status_in(conn, user_id) not in ("connected", "expiring"):
+        if not connected_in(conn, user_id):
             return False
-        _save(conn, user_id, "expired", None, int(time.time()), keep_expiry=False)
+        if _row(conn, user_id)["status"] == "connecting":   # a renewal is running: it goes on, the old token is out
+            conn.execute("UPDATE claude_connections SET expires_at = ? WHERE user_id = ?", (now, user_id))
+        else:
+            _save(conn, user_id, "expired", None, now, keep_expiry=False)
     return True
 
 
 def disconnect(user_id: int, now: int | None = None) -> bool:
-    """The user removes his connection (or cancels a login). For the user it is `none` at once; the
+    """The user removes his connection. For the user it is `none` at once; the
     row stays as "wipe" until the runner has deleted the user's folder (`wiped`). The web
     container cannot reach that folder itself, and the saved login must not be left behind."""
     now = int(now if now is not None else time.time())
     with db.connect() as conn:
         if _row(conn, user_id) is None:
             return False
-        _save(conn, user_id, "wipe", None, now)
+        _save(conn, user_id, "wipe", None, now, keep_expiry=False)   # a sign-in right after never brings it back
     _codes.pop(user_id, None)
     return True
 

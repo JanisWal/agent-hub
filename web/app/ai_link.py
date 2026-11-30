@@ -72,8 +72,8 @@ def custom_rows(conn: sqlite3.Connection, user_id: int, now: int | None = None) 
 
 
 def custom_connected(conn: sqlite3.Connection, user_id: int) -> list[int]:
-    """The slots of the user's further AIs that are connected."""
-    return [r["slot"] for r in custom_rows(conn, user_id) if r["state"] == "connected"]
+    """The slots of the user's further AIs that are usable now (connected_in)."""
+    return [r["slot"] for r in custom_rows(conn, user_id) if connected_in(conn, user_id, r["name"])]
 
 
 def free_slot(conn: sqlite3.Connection, user_id: int) -> str | None:
@@ -105,7 +105,11 @@ def status_in(conn: sqlite3.Connection, user_id: int, provider: str, now: int | 
 
 
 def connected_in(conn: sqlite3.Connection, user_id: int, provider: str) -> bool:
-    return status_in(conn, user_id, provider) == "connected"
+    """Usable now: connected, or a new key is being checked while the saved one keeps working."""
+    state = status_in(conn, user_id, provider)
+    if state == "connecting":
+        state = _row(conn, user_id, provider)["previous"]
+    return state == "connected"
 
 
 def status(user_id: int, provider: str, now: int | None = None) -> str:
@@ -278,9 +282,13 @@ def mark_expired(user_id: int, provider: str) -> bool:
     """Runner: the provider refused the saved key during a question (revoked, no credit). The runner deletes it."""
     _check_provider(provider)
     with db.connect() as conn:
-        if status_in(conn, user_id, provider) != "connected":
+        if not connected_in(conn, user_id, provider):
             return False
-        _save(conn, user_id, provider, "expired", int(time.time()))
+        if status_in(conn, user_id, provider) == "connecting":   # a new key is being checked: the old one is out
+            conn.execute("UPDATE ai_connections SET previous = 'expired' WHERE user_id = ? AND provider = ?",
+                         (user_id, provider))
+        else:
+            _save(conn, user_id, provider, "expired", int(time.time()))
     return True
 
 

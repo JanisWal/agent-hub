@@ -147,7 +147,7 @@
   // Closed in any way (button, Escape): stop asking, and cancel a login that is still waiting.
   dialog.addEventListener("close", function () {
     stop();
-    if (started && !finished) { finished = true; post("/claude/disconnect"); }
+    if (started && !finished) { finished = true; post("/claude/cancel"); }
     if (changed || dialog.dataset.apiChanged) { delete dialog.dataset.apiChanged; window.AgentHub.reload(); }
   });
 })();
