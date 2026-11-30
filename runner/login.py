@@ -65,7 +65,8 @@ def redacted_tail(raw: str, size: int = 700) -> str:
 class LoginSession:
     """A running `docker run ... claude setup-token` with its terminal."""
 
-    def __init__(self, command: list[str], container: str, docker: str = "docker"):
+    def __init__(self, command: list[str], container: str, docker: str = "docker", on_close=None):
+        self.on_close = on_close
         self.container = container
         self.docker = docker
         self.output = ""
@@ -134,3 +135,6 @@ class LoginSession:
             os.close(self.master)
         except OSError:
             pass
+        if self.on_close is not None:
+            done, self.on_close = self.on_close, None
+            done()

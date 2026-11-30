@@ -107,10 +107,9 @@ services:
       HUB_TICKETS_DIR: /tickets
     volumes:
       - tickets:/tickets:ro
+    # The runner connects this service to the network of each job (runner/jobnet.py), as "egress".
     networks:
       default: {}
-      agents:
-        aliases: [egress]
     depends_on:
       - runner
     restart: unless-stopped
@@ -203,11 +202,3 @@ networks:
     external: true
   devices:                         # web <-> broker only; the broker's way to the devices (17.11.2026)
     name: agent-hub-devices
-  agents:                          # the network of the agent containers: no route anywhere except to "egress"
-    name: agent-hub-agents
-    internal: true
-    # "internal" alone still lets a container reach the server itself at the network's gateway address (SSH, any port
-    # the server listens on). "isolated" gives the server no address in this network at all. Needs Docker 28 or newer
-    # (deploy/steps/20-docker.sh checks it, 50-build.sh makes an older network anew).
-    driver_opts:
-      com.docker.network.bridge.gateway_mode_ipv4: isolated

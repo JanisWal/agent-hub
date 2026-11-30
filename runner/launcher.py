@@ -22,10 +22,10 @@ _MODEL = re.compile(r"[a-z][a-z0-9.-]{0,47}")
 _EFFORT = re.compile(r"[a-z]{1,12}")
 IMAGE = "agent-hub-agent"         # built from runner/Dockerfile
 VIBE_IMAGE = "agent-hub-vibe"     # built from runner/Dockerfile.vibe (Mistral Vibe)
-NETWORK = "agent-hub-agents"      # separate from the "web" network: a run cannot reach the hub
+NETWORK = "agent-hub-job"         # placeholder: jobnet.py gives every container a network of its own; none has this name
 UID_BASE = 10000                  # run user = UID_BASE + user_id, never root
 MAX_REPORT = 100000   # characters of an answer or report handed to the hub (30 board items with context fit)
-# The agent network has no route to the outside: everything goes through the egress proxy (runner/egress.py).
+# A job's network has no route to the outside: everything goes through the egress proxy (runner/egress.py).
 WEB_PROXY = "http://egress:3128"   # any public host on 443, never the home network or the Pi itself
 API_PROXY = "http://egress:3129"   # only Anthropic (sign-ins)
 GATEWAY = "http://egress:3130"     # the Claude API with the user's token put in by the proxy (runner/egress.py)

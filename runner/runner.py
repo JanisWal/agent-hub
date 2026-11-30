@@ -33,8 +33,9 @@ import urllib.request
 from pathlib import Path
 
 import threading
+from contextlib import contextmanager
 
-from . import adapters, apikeys, codex, custom, launcher, login, mistral, models, tokens, view, workspace
+from . import adapters, apikeys, codex, custom, jobnet, launcher, login, mistral, models, tokens, view, workspace
 
 LOGIN_TIMEOUT_AFTER_CODE = 90   # seconds Claude Code gets to accept the code
 LINK_TIMEOUT = 30               # seconds until the sign-in prints its link
@@ -228,8 +229,11 @@ class Watch:
 class Runner:
     def __init__(self, api, claude_base: str, vault=None, tickets=None, start_session=None,
                  clock=time.time, run_chat=None, run_power=None, keys=None, verifiers=None, work=None,
-                 run_agent=None, background: bool = True, views=None, docker=None, ooms=None):
+                 run_agent=None, background: bool = True, views=None, docker=None, ooms=None, networks=None):
         self.api = api
+        # Every container of a job runs on a network of its own (jobnet.py); main() passes the real one. Without it a
+        # command keeps the placeholder network, which does not exist, so no container could start on a shared one.
+        self.networks = networks or jobnet.Unchanged()
         self.ooms = ooms or OomWatch()   # started in main(); tests feed it by hand
         self.claude_base = Path(claude_base)
         self.vault = vault or tokens.Vault(claude_base, os.environ.get("HUB_TOKEN_KEY"))
@@ -257,6 +261,15 @@ class Runner:
         self.docker = docker or self._docker      # a docker command (pause, unpause, rm -f) -> exit code
         self.greeted = False                      # the hub heard that this runner started (handle_hello)
 
+    @contextmanager
+    def _networked(self, command: list[str]):
+        """The command on its own network for as long as the block runs."""
+        command, release = self.networks.attach(command)
+        try:
+            yield command
+        finally:
+            release()
+
     @staticmethod
     def _docker(args: list[str]) -> int:
         return subprocess.run(["docker", *args], capture_output=True).returncode
@@ -273,12 +286,18 @@ class Runner:
                 subprocess.run(["docker", "rm", "-f", *names], capture_output=True)
         except OSError as error:   # no docker here (tests): nothing of before to remove
             print(f"runner: could not list old containers: {type(error).__name__}", file=sys.stderr, flush=True)
+        self.networks.sweep()           # their networks ...
+        self.work.clear_scratch()       # ... and the copies the testers and reviewers worked on
         self.api.call("POST", "/runner/hello")
         self.greeted = True
 
     def _docker_session(self, user_id: int) -> login.LoginSession:
-        command = launcher.build_login_command(user_id=user_id)
-        return login.LoginSession(command, f"agent-login-{int(user_id)}")
+        command, release = self.networks.attach(launcher.build_login_command(user_id=user_id))
+        try:
+            return login.LoginSession(command, f"agent-login-{int(user_id)}", on_close=release)
+        except BaseException:
+            release()
+            raise
 
     def _end(self, user_id: int) -> None:
         session = self.sessions.pop(user_id, None)
@@ -569,7 +588,8 @@ class Runner:
                                            route=job.get("route"), hub_tools=job.get("hub_tools") or [],
                                            credential=job.get("credential") or "plan")
             command = launcher.apply_limits(command, self._limits(job))
-            done = self.run_chat(command, job["prompt"], thoughts.line)
+            with self._networked(command) as command:
+                done = self.run_chat(command, job["prompt"], thoughts.line)
             thoughts.flush()
             ok, text, tokens_in, tokens_out, login_problem = adapter.parse_chat(done.stdout)
             used = launcher.usage_of(done.stdout)
@@ -644,9 +664,11 @@ class Runner:
             return -1, ""
         try:
             limits = self._limits()
-            done = self.run_tests(launcher.apply_limits(launcher.build_test_command(
+            command = launcher.apply_limits(launcher.build_test_command(
                 run_id=run_id, user_id=user_id, work_dir=str(folder), net=net, test_seconds=limits["test_seconds"]),
-                limits))
+                limits)
+            with self._networked(command) as command:
+                done = self.run_tests(command)
             code, output = done.returncode, (done.stdout or "") + (done.stderr or "")
         except subprocess.TimeoutExpired:
             subprocess.run(["docker", "rm", "-f", f"agent-test-{run_id}"], capture_output=True)
@@ -680,6 +702,12 @@ class Runner:
         return STOPPED[reason].format(minutes=seconds // 60, mb=limits["memory_mb"])
 
     def do_run(self, job: dict) -> None:
+        try:
+            self._do_run(job)
+        finally:
+            self.work.drop_scratch(int(job["run_id"]))
+
+    def _do_run(self, job: dict) -> None:
         run_id, user_id, task_id = int(job["run_id"]), int(job["user_id"]), int(job["task_id"])
         role, provider = job["role"], job.get("provider") or "claude"
         adapter = adapters.ADAPTERS.get(provider)
@@ -694,6 +722,8 @@ class Runner:
             return self._brief_run(job, adapter, secret)
         try:
             folder, conflicts = self.work.prepare(task_id, int(job["project_id"]), job["branch"], sync=job.get("sync") is True)
+            if role != "programmer":   # everybody else works on a copy that is thrown away with the run
+                folder = self.work.scratch(task_id, run_id)
             launcher.prepare_folder(str(folder), user_id, recursive=True)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             print(f"runner: work folder of task {task_id}: {type(error).__name__}", file=sys.stderr, flush=True)
@@ -713,7 +743,8 @@ class Runner:
                                           hub_tools=job.get("hub_tools") or [], credential=way)
             command = launcher.apply_limits(command, limits)
             watch = Watch(self, run_id, ticket, adapter, f"agent-run-{run_id}", limits)
-            output, code, stopped = self.run_agent(command, prompt, watch)
+            with self._networked(command) as command:
+                output, code, stopped = self.run_agent(command, prompt, watch)
             ok, text, tokens_in, tokens_out, login_problem = adapter.parse_run(output)
             used = launcher.usage_of(output)
         finally:
@@ -730,7 +761,7 @@ class Runner:
         else:
             result, report = launcher.result_of(text, failed=not ok)
         extra = {}
-        if role in ("programmer", "tester"):   # the runner commits from outside: the run never sees .git
+        if role == "programmer":   # only his work is kept; the runner commits from outside: the run never sees .git
             try:
                 committed = self.work.commit(task_id, job["branch"], f"Task {task_id}: {role} (run {run_id})")
                 extra["committed"] = "1" if committed else "0"
@@ -760,7 +791,8 @@ class Runner:
                                             effort=job.get("effort") or "", route=job.get("route"), credential=way)
             command = launcher.apply_limits(command, limits)
             watch = Watch(self, run_id, ticket, adapter, f"agent-run-{run_id}", limits)
-            output, code, stopped = self.run_agent(command, job["prompt"], watch)
+            with self._networked(command) as command:
+                output, code, stopped = self.run_agent(command, job["prompt"], watch)
             ok, text, tokens_in, tokens_out, login_problem = adapter.parse_chat(output)
             used = launcher.usage_of(output)
         finally:
@@ -815,7 +847,8 @@ class Runner:
                 if found and not told:
                     told.append(found)
                     self._report(f"/runner/device-logins/{user_id}/chatgpt/url", url=found[0], code=found[1])
-            self.run_login(launcher.build_codex_login_command(user_id=user_id, folder=str(folder)), on_line)
+            with self._networked(launcher.build_codex_login_command(user_id=user_id, folder=str(folder))) as command:
+                self.run_login(command, on_line)
             auth = folder / "auth.json"
             if auth.is_file() and not auth.is_symlink():
                 kept = codex.read_auth(auth.read_text())
@@ -860,7 +893,8 @@ class Runner:
         try:
             command = launcher.build_codex_command(name=f"agent-chat-{900000000 + user_id}", user_id=user_id, model="",
                                                    effort="", auth=adapter._auth(ticket, user_id), job="models")
-            done = subprocess.run(command, input="", capture_output=True, text=True, timeout=180)
+            with self._networked(command) as command:
+                done = subprocess.run(command, input="", capture_output=True, text=True, timeout=180)
         finally:
             self.tickets.revoke(ticket)
         line = (done.stdout or "").strip().splitlines()[-1:] or ["{}"]
@@ -1000,7 +1034,7 @@ def main() -> None:
     work = os.environ.get("HUB_WORK_DIR", "/opt/agent-hub/work")
     Path(work).mkdir(parents=True, exist_ok=True)
     os.chmod(work, 0o700)   # the projects' code and the tasks' folders: only root (and the run of each task)
-    runner = Runner(Api(os.environ["HUB_URL"], os.environ["RUNNER_TOKEN"]), base)
+    runner = Runner(Api(os.environ["HUB_URL"], os.environ["RUNNER_TOKEN"]), base, networks=jobnet.JobNetworks())
     runner.ooms.start()
     runner.views.clear()   # views of jobs that were going when the runner stopped
     runner.tickets.sweep(max_age=0)   # no run is going yet: tickets from before a restart are void
