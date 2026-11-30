@@ -32,13 +32,13 @@ ACCOUNT = """<div class="admin-wrap one acc-wrap">
         </div>
       </form>
       <div class="sys-row acc-chat" data-url="/account/chat-start">
-        <span class="acc-chat-label">%t.account_chat_start%</span>
+        <span class="sys-name">%t.account_chat_start%</span>
         <div class="seg acc-seg" role="tablist" aria-label="%t.account_chat_start%" style="--seg-n:2">
           <span class="seg-thumb" aria-hidden="true"></span>
           <button type="button" role="tab" data-seg data-value="1" aria-selected="%CHAT_NOW%">%t.account_chat_now%</button>
           <button type="button" role="tab" data-seg data-value="0" aria-selected="%CHAT_ASK%">%t.account_chat_ask%</button>
         </div>
-        <p class="error acc-chat-error" role="alert" hidden>%t.err_network%</p>
+        <p class="error" role="alert" hidden>%t.err_network%</p>
       </div>
       <form class="sys-row sys-action" method="get" action="/password">
         <button type="submit" class="sys-btn">%t.change_password%</button>

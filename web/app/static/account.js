@@ -14,7 +14,7 @@
   var chat = root.querySelector(".acc-chat");
   var box = chat.querySelector(".seg");
   var tabs = Array.prototype.slice.call(box.querySelectorAll("[role=tab]"));
-  var chatError = chat.querySelector(".acc-chat-error");
+  var chatError = chat.querySelector(".error");
   function chosen() { return tabs.filter(function (t) { return t.getAttribute("aria-selected") === "true"; })[0]; }
   var slider = Segment.attach(box, {
     thumb: box.querySelector(".seg-thumb"), items: function () { return tabs; }, current: chosen,
