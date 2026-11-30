@@ -196,7 +196,7 @@ class ProjectPageTest(unittest.TestCase):
         waiting = page[page.index('class="mtile glass m-waiting"'):]
         self.assertIn('id="manager-autonomy"', waiting[:waiting.index("</header>")])        # at "waiting for you"
         script = css_of("manager.js")
-        self.assertIn("fetch(area.dataset.settingsUrl", script)                  # one script for every agent's area
+        self.assertIn("AgentHub.send(area.dataset.settingsUrl", script)                  # one script for every agent's area
         self.assertIn('data-settings-url="/manager/settings"', page)
         self.assertIn("manager.js", page)
         self.assertIn("Decides alone", self.html("en"))
