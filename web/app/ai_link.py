@@ -13,8 +13,9 @@ The user always comes from the session or the database, never from a parameter a
 
 The user's own AI ("custom", 20.11.2026): besides the key (optional: a local model may need none) the address of an
 API in the OpenAI chat format and the model name there. They are no secret and stay in the row (`endpoint`,
-`remote_model`), taken over only once the runner checked them. Plain http and addresses in the home network only for the
-owner's own AI (`route_in`: lan); the gateway and the runner check the address again (runner/egress.py, runner/custom.py).
+`remote_model`), taken over only once the runner checked them. Plain http and addresses in the server's network only
+where the owner listed them (netaddresses.py; `route_in`: lan); the gateway and the runner check the address again
+(runner/egress.py, runner/custom.py).
 """
 import re
 import sqlite3
@@ -43,8 +44,8 @@ NO_KEY = "-"                                        # the own AI needs no key (r
 ENDPOINT = re.compile(r"https?://[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~/-]{0,200})?")   # = tokens.ENDPOINT
 REMOTE_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}")                                   # = launcher._REMOTE_MODEL
 
-# (user, provider) -> (key, forget at, endpoint, model); memory of this process only
-_keys: dict[tuple[int, str], tuple[str, int, str, str]] = {}
+# (user, provider) -> (key, forget at, endpoint, model, name); memory of this process only
+_keys: dict[tuple[int, str], tuple[str, int, str, str, str]] = {}
 
 
 def _check_provider(provider: str) -> None:
@@ -72,8 +73,8 @@ def custom_rows(conn: sqlite3.Connection, user_id: int, now: int | None = None) 
 
 
 def custom_connected(conn: sqlite3.Connection, user_id: int) -> list[int]:
-    """The slots of the user's further AIs that are connected."""
-    return [r["slot"] for r in custom_rows(conn, user_id) if r["state"] == "connected"]
+    """The slots of the user's further AIs that are usable now (connected_in)."""
+    return [r["slot"] for r in custom_rows(conn, user_id) if connected_in(conn, user_id, r["name"])]
 
 
 def free_slot(conn: sqlite3.Connection, user_id: int) -> str | None:
@@ -105,7 +106,11 @@ def status_in(conn: sqlite3.Connection, user_id: int, provider: str, now: int | 
 
 
 def connected_in(conn: sqlite3.Connection, user_id: int, provider: str) -> bool:
-    return status_in(conn, user_id, provider) == "connected"
+    """Usable now: connected, or a new key is being checked while the saved one keeps working."""
+    state = status_in(conn, user_id, provider)
+    if state == "connecting":
+        state = _row(conn, user_id, provider)["previous"]
+    return state == "connected"
 
 
 def status(user_id: int, provider: str, now: int | None = None) -> str:
@@ -278,9 +283,13 @@ def mark_expired(user_id: int, provider: str) -> bool:
     """Runner: the provider refused the saved key during a question (revoked, no credit). The runner deletes it."""
     _check_provider(provider)
     with db.connect() as conn:
-        if status_in(conn, user_id, provider) != "connected":
+        if not connected_in(conn, user_id, provider):
             return False
-        _save(conn, user_id, provider, "expired", int(time.time()))
+        if status_in(conn, user_id, provider) == "connecting":   # a new key is being checked: the old one is out
+            conn.execute("UPDATE ai_connections SET previous = 'expired' WHERE user_id = ? AND provider = ?",
+                         (user_id, provider))
+        else:
+            _save(conn, user_id, provider, "expired", int(time.time()))
     return True
 
 

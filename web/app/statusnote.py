@@ -212,8 +212,8 @@ def _urgent_since(conn: sqlite3.Connection, project_id: int, since: int) -> bool
 
 
 def _queue(conn: sqlite3.Connection, user_id: int, project_id: int, now: int) -> bool:
-    provider = aichoice.default_in(conn, user_id)
-    if not aichoice.connected_in(conn, user_id, provider):
+    provider = next(iter(aichoice.able_in(conn, user_id, "chat")), None)
+    if provider is None:
         return False
     model, effort = catalog.light(provider)
     conn.execute(
@@ -265,7 +265,7 @@ def scan(conn: sqlite3.Connection, now: int | None = None, force: bool = False) 
         if queued >= PER_SCAN:
             break
         pid, uid = row["id"], row["user_id"]
-        if _waiting(conn, pid) or not aichoice.connected_list(conn, uid):
+        if _waiting(conn, pid) or not aichoice.connected_list(conn, uid, "chat"):
             continue
         a = statusmod.assess(uid, pid, now)
         if a is None or (a.total == 0 and a.last_activity is None and not a.todos_open):

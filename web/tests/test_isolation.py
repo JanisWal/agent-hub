@@ -120,6 +120,14 @@ class IsolationTest(unittest.TestCase):
         self.assertEqual(mine["reviewer"]["effort"], "high")                  # still the default of A
 
     # --- agents and the Claude connection
+    def test_b_closing_his_dialog_never_ends_the_sign_in_of_a(self):
+        from app import claude_link
+        from app.routes import claude as claude_routes
+        claude_link.begin(self.a.id)
+        self.assertEqual(claude_routes.cancel(user=self.b), {"ok": True})
+        self.assertEqual(claude_link.status(self.a.id), "connecting")
+        self.assertEqual(claude_link.status(self.b.id), "none")
+
     def test_b_cannot_touch_the_agents_of_a(self):
         from pathlib import Path
         from app import agents, claude_link

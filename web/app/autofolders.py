@@ -167,7 +167,7 @@ def request(user_id: int, project_id: int, contents: bool = False, now: int | No
             return "wait"
         if not any(not _fixed(f) for f in _rows(conn, project_id)):
             return "empty"
-        provider = next((p for p in aichoice.order_in(conn, user_id) if aichoice.connected_in(conn, user_id, p)), None)
+        provider = next(iter(aichoice.able_in(conn, user_id, "chat")), None)
         if provider is None:
             return "none"
         model, effort = agents._choice(conn, user_id, "chef", provider)   # the manager's model and level

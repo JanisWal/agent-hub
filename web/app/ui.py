@@ -130,12 +130,12 @@ def model_picker(lang: str, prefix: str, model: str, effort: str, *, label_model
 # Claude has its own row with a real state, the AIs the runner keeps (ai_link.PROVIDERS: Mistral, ChatGPT, the own AI)
 # have a row each in the folded list.
 KEY_PAGES = {"mistral": "https://console.mistral.ai/api-keys"}   # where the user makes a key (fixed, never from a request)
-# Row of an AI with a key: style class of the dot, status text, link text.
+# Row of an AI with a key: style class of the dot, status text.
 KEY_STATES = {
-    "connected": ("ok", "connected", "claude_disconnect"),
-    "connecting": ("pending", "key_checking", "connect"),
-    "expired": ("expired", "key_refused", "claude_renew"),
-    "noplan": ("expired", "plan_missing", "claude_renew"),
+    "connected": ("ok", "connected"),
+    "connecting": ("pending", "key_checking"),
+    "expired": ("expired", "key_refused"),
+    "noplan": ("expired", "plan_missing"),
 }
 
 # The further AIs (ai_link.SLOTS, 21.11.2026): one dialog for all of them, the same steps as KEY_DIALOG (ailink.js), with
@@ -363,12 +363,12 @@ CLAUDE_DIALOG = """<dialog class="dialog wide" id="claude-dialog">
   </div>
 </dialog>"""
 
-# Claude row: status text, the style class that colours the dot, and the text of the link.
+# Claude row: the style class that colours the dot, and the status text.
 CLAUDE_STATES = {
-    "connected": ("ok", "connected", "claude_disconnect"),
-    "connecting": ("pending", "claude_pending", "claude_continue"),
-    "expiring": ("pending", "claude_expiring", "claude_renew"),
-    "expired": ("expired", "claude_expired", "claude_renew"),
+    "connected": ("ok", "connected"),
+    "connecting": ("pending", "claude_pending"),
+    "expiring": ("pending", "claude_expiring"),
+    "expired": ("expired", "claude_expired"),
 }
 
 
@@ -417,7 +417,7 @@ def _claude_row(lang: str, state: str, first: bool = True, as_default: bool = Fa
                 api_on: bool = False) -> str:
     """The Claude block: state and the link of its dialog (claude.js), or "make standard" (`as_default`)."""
     shown = _shown(state, api_on)
-    style, text_key, _ = CLAUDE_STATES.get(shown, ("", "not_connected", "connect"))
+    style, text_key = CLAUDE_STATES.get(shown, ("", "not_connected"))
     corner = _toggle(lang) if first else (_make_default(lang, "claude") if as_default and shown == "connected" else "")
     status = _status(lang, text_key, f'id="claude-open" data-status="{esc(shown)}"', "claude" if shown == "connected" else "", state)
     return (
@@ -435,7 +435,7 @@ def _key_row(lang: str, provider: str, state: str, first: bool = False, as_defau
     A further AI ("custom-3") shows the name the user gave it; its tools and its standard are those of "custom"."""
     kind = "custom" if ai_link.is_custom(provider) else provider
     plan, state = state, _shown(state, api_on)
-    style, text_key, _ = KEY_STATES.get(state, ("", "not_connected", "connect"))
+    style, text_key = KEY_STATES.get(state, ("", "not_connected"))
     label = f' data-label="{esc(name)}"' if name else ""
     attrs = f'data-key-open="{provider}" data-status="{esc(state)}"{label}'
     corner = _toggle(lang) if first else (_make_default(lang, kind) if as_default and state == "connected" else "")

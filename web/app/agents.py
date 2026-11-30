@@ -354,7 +354,7 @@ def take_next(conn: sqlite3.Connection, now: int) -> int:
     for row in projects:
         if _open_task(conn, row["project_id"]) is not None:
             continue
-        if not aichoice.connected_list(conn, row["user_id"]) or paused_in(conn, row["user_id"]):
+        if not aichoice.connected_list(conn, row["user_id"], "run") or paused_in(conn, row["user_id"]):
             continue
         item = next_item(conn, row["project_id"])
         if item is None:
@@ -378,7 +378,7 @@ def _run_provider(conn: sqlite3.Connection, user_id: int, task_id: int, role: st
     picked = role_provider_in(conn, user_id, role, chosen_only=True)
     if picked:
         return picked
-    order = aichoice.order_in(conn, user_id)
+    order = aichoice.able_in(conn, user_id, "run")
     if role == "reviewer" and len(order) > 1:
         row = conn.execute("SELECT provider FROM agent_runs WHERE task_id = ? AND role = 'programmer'"
                            " ORDER BY id DESC LIMIT 1", (task_id,)).fetchone()
@@ -463,11 +463,12 @@ def _pick_ai(conn: sqlite3.Connection, user_id: int, run) -> tuple[str, str, str
     run is not connected any more or rests after a used-up quota, the user's next AI takes it; one that rests still
     answers through the API key when the run is on it already."""
     provider, model, effort = run["provider"], run["model"], run["effort"]
-    if not aichoice.connected_in(conn, user_id, provider) or aichoice.resting(conn, user_id, provider):
+    if not aichoice.connected_in(conn, user_id, provider, "run") or aichoice.resting(conn, user_id, provider):
         tried = set(run["tried"].split(",")) - {""}
-        order = [p for p in aichoice.order_in(conn, user_id) if p not in tried] or aichoice.order_in(conn, user_id)
-        if not order or not aichoice.connected_in(conn, user_id, order[0]):
-            return None                                    # none of his AIs
+        able = aichoice.able_in(conn, user_id, "run")
+        order = [p for p in able if p not in tried] or able
+        if not order:
+            return None                                    # none of his AIs may take a run
         if order[0] != provider:
             provider = order[0]
             model, effort = _choice(conn, user_id, run["role"], provider)
@@ -584,8 +585,7 @@ def _try_again(conn: sqlite3.Connection, run: sqlite3.Row, user_id: int, report:
                          " tokens_out = tokens_out + ? WHERE id = ?", (other, *used, run["id"]))
             return True
     tried = [p for p in run["tried"].split(",") if p] + [run["provider"]]
-    nxt = next((p for p in aichoice.order_in(conn, user_id)
-                if p not in tried and aichoice.connected_in(conn, user_id, p)), None)
+    nxt = next((p for p in aichoice.able_in(conn, user_id, "run") if p not in tried), None)
     if nxt is None:
         return False
     model, effort = _choice(conn, user_id, run["role"], nxt)
@@ -941,7 +941,7 @@ def where(user_id: int, project_id: int) -> tuple[Task, str] | None:
     with db.connect() as conn:
         if paused_in(conn, user_id):
             return task, "paused"
-        if not aichoice.connected_list(conn, user_id):
+        if not aichoice.connected_list(conn, user_id, "run"):
             return task, "no_ai"
         row = conn.execute("SELECT status FROM agent_runs WHERE task_id = ? AND status IN ('queued', 'running')"
                            " ORDER BY status = 'running' DESC, id LIMIT 1", (task.id,)).fetchone()

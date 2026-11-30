@@ -39,8 +39,15 @@ def code(code: str = Form(""), user: users.User = Depends(api_user)):
     return ok() if accepted else fail(409)
 
 
+@router.post("/cancel")
+def cancel(user: users.User = Depends(api_user)):
+    """The dialog closed while a login was waiting: only that login ends; a token that still works stays."""
+    claude_link.complete(user.id, False)
+    return ok()
+
+
 @router.post("/disconnect")
 def disconnect(user: users.User = Depends(api_user)):
-    """Cancel a running login or remove the connection (the runner deletes the saved login)."""
+    """Remove the connection (the runner deletes the saved login)."""
     claude_link.disconnect(user.id)
     return ok()
