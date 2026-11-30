@@ -13,8 +13,9 @@ The user always comes from the session or the database, never from a parameter a
 
 The user's own AI ("custom", 20.11.2026): besides the key (optional: a local model may need none) the address of an
 API in the OpenAI chat format and the model name there. They are no secret and stay in the row (`endpoint`,
-`remote_model`), taken over only once the runner checked them. Plain http and addresses in the home network only for the
-owner's own AI (`route_in`: lan); the gateway and the runner check the address again (runner/egress.py, runner/custom.py).
+`remote_model`), taken over only once the runner checked them. Plain http and addresses in the server's network only
+where the owner listed them (netaddresses.py; `route_in`: lan); the gateway and the runner check the address again
+(runner/egress.py, runner/custom.py).
 """
 import re
 import sqlite3
@@ -43,8 +44,8 @@ NO_KEY = "-"                                        # the own AI needs no key (r
 ENDPOINT = re.compile(r"https?://[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~/-]{0,200})?")   # = tokens.ENDPOINT
 REMOTE_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}")                                   # = launcher._REMOTE_MODEL
 
-# (user, provider) -> (key, forget at, endpoint, model); memory of this process only
-_keys: dict[tuple[int, str], tuple[str, int, str, str]] = {}
+# (user, provider) -> (key, forget at, endpoint, model, name); memory of this process only
+_keys: dict[tuple[int, str], tuple[str, int, str, str, str]] = {}
 
 
 def _check_provider(provider: str) -> None:

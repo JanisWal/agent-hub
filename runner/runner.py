@@ -315,7 +315,7 @@ class Runner:
                 if url is None:
                     self._begin(user_id)
                 else:                       # a link from before a restart of this runner cannot be resumed
-                    self.api.call("POST", f"/runner/logins/{user_id}/done", success="0")
+                    self._report(f"/runner/logins/{user_id}/done", success="0")
                 continue
             self._continue(user_id, session)
 
@@ -324,7 +324,7 @@ class Runner:
         link = session.url(LINK_TIMEOUT)
         if link is None or not self.api.call("POST", f"/runner/logins/{user_id}/url", url=link).get("ok"):
             session.close()
-            self.api.call("POST", f"/runner/logins/{user_id}/done", success="0")
+            self._report(f"/runner/logins/{user_id}/done", success="0")
             return
         self.sessions[user_id] = session
 
@@ -350,7 +350,7 @@ class Runner:
             print(f"runner: sign-in of user {user_id} failed (exit {exit_code}); screen: "
                   f"{login.redacted_tail(session.output)}", file=sys.stderr, flush=True)
         self._end(user_id)
-        self.api.call("POST", f"/runner/logins/{user_id}/done", success="1" if success else "0")
+        self._report(f"/runner/logins/{user_id}/done", success="1" if success else "0")
 
     # --- disconnected users: delete their saved login
     def handle_wipes(self) -> None:
@@ -421,7 +421,7 @@ class Runner:
                 else:
                     print(f"runner: {provider} key of user {user_id} not taken ({result})", file=sys.stderr, flush=True)
             api_key = None
-            self.api.call("POST", f"/runner/keys/{user_id}/{provider}/done", success="1" if success else "0")
+            self._report(f"/runner/keys/{user_id}/{provider}/done", success="1" if success else "0")
 
     def handle_key_wipes(self) -> None:
         for item in self.api.call("GET", "/runner/keys/wipes").get("wipes", []):
@@ -850,7 +850,7 @@ class Runner:
                 success = True
             else:
                 print(f"runner: ChatGPT sign-in of user {user_id} ended without tokens", file=sys.stderr, flush=True)
-        except (OSError, ValueError, subprocess.SubprocessError) as error:
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:   # RuntimeError: no token key
             print(f"runner: ChatGPT sign-in of user {user_id}: {type(error).__name__}", file=sys.stderr, flush=True)
         finally:
             shutil.rmtree(folder, ignore_errors=True)   # the plain tokens never stay on the card

@@ -108,7 +108,7 @@ def connect(provider: str, key: str = Form(""), endpoint: str = Form(""), model:
 @router.post("/{provider}/disconnect")
 def disconnect(provider: str, user: users.User = Depends(api_user)):
     """Remove the connection (the runner deletes the saved key)."""
-    if not _provider(provider):
+    if not _provider(provider) or provider == "custom":
         return fail(404)
     ai_link.disconnect(user.id, provider)
     return ok()
