@@ -3,10 +3,12 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from .deps import ApiLoginRequired, LoginRequired, PasswordChangeRequired, cross_site, fail, is_https, redirect
+from . import i18n
+from .deps import (ApiLoginRequired, LoginRequired, PasswordChangeRequired, cross_site, fail, is_https,
+                   plain_from_outside, redirect)
 from .routes import (account, accounts, admin, ai, auth, backup, board, chat, checks, claude, devices, exports, files,
                      manager, memory, projects, resets, roles, runner, setup, system, todos, update)
 
@@ -56,7 +58,13 @@ CONTENT_POLICY = "; ".join((
 
 @app.middleware("http")
 async def safety_headers(request: Request, call_next):
-    response = fail(403) if cross_site(request) else await call_next(request)
+    if plain_from_outside(request):
+        language = i18n.from_header(request.headers.get("accept-language"))
+        response = PlainTextResponse(i18n.t(language, "plain_refused"), status_code=403)
+    elif cross_site(request):
+        response = fail(403)
+    else:
+        response = await call_next(request)
     headers = response.headers
     headers.setdefault("Content-Security-Policy", CONTENT_POLICY)
     headers.setdefault("X-Content-Type-Options", "nosniff")
