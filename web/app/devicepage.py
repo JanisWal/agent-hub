@@ -196,6 +196,21 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
           <p class="error" role="alert" id="dw-conn-error" hidden></p>
         </div>
 
+        <div class="dw-card" id="dw-tailnet" hidden>
+          <header class="dw-card-head"><h3>%t.dev_ts_title%</h3>%TS_INFO%</header>
+          <p id="dw-ts-state" data-on="%t.dev_ts_on%" data-off="%t.dev_ts_off%" data-waiting="%t.dev_ts_waiting%"></p>
+          <div id="dw-ts-new" hidden>
+            <p class="muted">%t.dev_ts_run%</p>
+            <div class="dw-public copy-box"><code id="dw-ts-command" data-copy-text></code>%COPY_BUTTON%</div>
+          </div>
+          <div class="actions">
+            <button type="button" id="dw-ts-remove" hidden>%t.dev_ts_remove%</button>
+            <button type="button" id="dw-ts-start" data-again="%t.dev_ts_again%" data-first="%t.dev_ts_connect%"></button>
+            <button type="button" class="primary" id="dw-ts-check" hidden>%t.dev_ts_check%</button>
+          </div>
+          <p class="error" role="alert" id="dw-ts-error" hidden %TS_ERRS%></p>
+        </div>
+
         <div class="dw-card">
           <header class="dw-card-head"><h3>%t.dev_ai%</h3>%AI_INFO%</header>
           <div class="dw-ai" id="dw-ai">%AI_CHOICES%</div>
@@ -264,6 +279,7 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
 ERROR_CODES = ("off", "target", "address_changed", "unreachable", "refused", "timeout", "auth", "host_key_unknown",
                "host_key_changed", "secret", "unsupported", "sudo", "busy", "not_allowed", "failed", "missing", "exists",
                "grant", "too_big", "picture")
+TAILNET_ERRORS = ("off", "limit", "wait", "missing", "exists", "tailnet_auth", "failed")
 FIELD_ERRORS = ("name", "kind", "ip", "hostname", "description", "key", "duplicate", "limit", "vault", "user", "port",
                 "mac", "auth", "other")
 HISTORY = ("trust", "forget_host", "test", "keygen", "secret", "shell", "file_get", "file_put", "file_rename",
@@ -314,6 +330,8 @@ def dialogs(lang: str) -> str:
                          for f in device_profiles.FAMILIES),
         XTERM=static_url("xterm.js"), XTERM_FIT=static_url("xterm-fit.js"), XTERM_CSS=static_url("xterm.css"),
         ACCESS_INFO=ui.info_dot(i18n.t(lang, "dev_access"), i18n.t(lang, "dev_login_info")),
+        TS_INFO=ui.info_dot(i18n.t(lang, "dev_ts_title"), i18n.t(lang, "dev_ts_info")),
+        TS_ERRS=" ".join(f'data-e-{c.replace("_", "-")}="{esc(i18n.t(lang, "dev_ts_e_" + c))}"' for c in TAILNET_ERRORS),
         AI_INFO=ui.info_dot(i18n.t(lang, "dev_ai"), i18n.t(lang, "dev_ai_info")),
         SHELL_INFO=ui.info_dot(i18n.t(lang, "dev_work"), i18n.t(lang, "dev_shell_info")))
 

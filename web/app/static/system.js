@@ -128,6 +128,37 @@
     });
   }
 
+  // The owner's Tailscale network (tailnet.py, only the owner): the client is tried out before it is kept.
+  var tnDialog = document.getElementById("tailnet-dialog");
+  var tnOpen = root.querySelector("[data-tailnet]");
+  if (tnDialog && tnOpen) {
+    var tnForm = tnDialog.querySelector("form");
+    var tnError = tnForm.querySelector("[data-error]");
+    var tnSend = function (url, body) {
+      tnError.hidden = true;
+      return fetch(url, { method: "POST", body: body })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (data.ok) { AgentHub.reload(); return; }
+          tnError.textContent = data.message || tnForm.dataset.failed;
+          tnError.hidden = false;
+        })
+        .catch(function () { tnError.textContent = tnForm.dataset.failed; tnError.hidden = false; });
+    };
+    tnOpen.addEventListener("click", function () { tnDialog.showModal(); tnDialog.focus({ focusVisible: false }); });
+    tnDialog.addEventListener("close", function () { tnForm.reset(); AgentHub.clear(tnForm); tnError.hidden = true; });
+    tnForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (AgentHub.validate(tnForm)) tnSend("/system/tailnet", new FormData(tnForm));
+    });
+    var tnRemove = tnForm.querySelector("[data-tailnet-remove]");
+    if (tnRemove) tnRemove.addEventListener("click", function () {
+      var body = new FormData();
+      body.append("confirm", tnForm.elements.confirm.value);
+      tnSend("/system/tailnet/remove", body);
+    });
+  }
+
   // After a restart of the hub: wait until it has gone down and answers again, then load the page anew.
   function back(tries) {
     setTimeout(function () {

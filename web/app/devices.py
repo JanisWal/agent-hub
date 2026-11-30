@@ -90,6 +90,8 @@ class Device:
     picture: str = ""           # a picture the user dropped on the device (small data URL), wins over the pictogram
     icon_ai: str = ""           # the pictogram the AI chose from the fixed set
     has_password: bool = False  # a password for the human is stored (sealed); `has_key`: a key for the AI
+    ts_ip: str = ""             # its address in the owner's Tailscale network, if the hub brought it in
+    ts_waiting: bool = False    # a key was given out, the device has not been found yet
 
     @property
     def icon(self) -> str:
@@ -133,7 +135,8 @@ def _to_device(row: sqlite3.Row) -> Device:
                   None if row["sudo_ok"] is None else bool(row["sudo_ok"]), bool(row["home"]),
                   tuple(a for a in row["ai_actions"].split(",") if a in AI_CHOICES), bool(row["ai_password"]),
                   row["updates_found"], row["updates_at"], bool(row["reboot_needed"]), row["checked_at"], row["ip_hint"],
-                  row["mac"], row["picture"], row["icon_ai"], bool(row["pass_enc"]))
+                  row["mac"], row["picture"], row["icon_ai"], bool(row["pass_enc"]), row["ts_ip"],
+                  bool(row["ts_name"]) and not row["ts_ip"])
 
 
 def _clean(name: str, hostname: str, description: str, kind: str = "other", ip: str = "", ssh_user: str = "",
@@ -295,7 +298,67 @@ def payload(user_id: int, device_id: int, origin: str = "human") -> dict | None:
     return {"id": row["id"], "host": row["hostname"], "ip": row["ip"], "port": row["ssh_port"],
             "user": row["ssh_user"], "secret": row["key_enc"], "password": password, "host_key": row["host_key"],
             "pinned_ip": row["pinned_ip"], "lan_ok": bool(row["home"]), "family": row["os_family"],
-            "ai_password": bool(row["ai_password"])}
+            "ai_password": bool(row["ai_password"]), "ts_ip": row["ts_ip"]}
+
+
+# --- the owner's Tailscale network (tailnet.py): what a device carries of it. Only the hub writes these. --------------
+def ts_state(user_id: int, device_id: int) -> dict | None:
+    """{"name", "node", "ip"} of the user's device, or None if it is not his."""
+    with db.connect() as conn:
+        row = _owned(conn, user_id, device_id)
+    return None if row is None else {"name": row["ts_name"], "node": row["ts_node"], "ip": row["ts_ip"]}
+
+
+def ts_count(user_id: int, except_id: int = 0) -> int:
+    with db.connect() as conn:
+        return conn.execute("SELECT COUNT(*) FROM devices d JOIN projects p ON p.id = d.project_id WHERE p.user_id = ?"
+                            " AND d.ts_name != '' AND d.id != ?", (user_id, except_id)).fetchone()[0]
+
+
+def _ts_set(conn: sqlite3.Connection, row: sqlite3.Row, name: str, key_id: str, node: str, address: str) -> None:
+    """Write the Tailscale fields. The way to the device changes with them, so its trusted host key is asked anew."""
+    conn.execute("UPDATE devices SET ts_name = ?, ts_key_id = ?, ts_node = ?, ts_ip = ?, host_key = '', host_fp = '',"
+                 " pinned_ip = '' WHERE id = ?", (name, key_id, node, address, row["id"]))
+
+
+def _ts_leave(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
+    if row["ts_name"]:
+        conn.execute("INSERT INTO ts_wipes (node, name, key_id) VALUES (?, ?, ?)",
+                     (row["ts_node"], row["ts_name"], row["ts_key_id"]))
+
+
+def ts_begin(user_id: int, device_id: int, name: str, key_id: str) -> bool:
+    """A key was made for this device under this name. What it had in Tailscale before has to leave."""
+    with db.connect() as conn:
+        row = _owned(conn, user_id, device_id)
+        if row is None:
+            return False
+        _ts_leave(conn, row)
+        _ts_set(conn, row, name, key_id, "", "")
+    return True
+
+
+def ts_linked(user_id: int, device_id: int, name: str, node: str, address: str) -> bool:
+    """The device that joined under its name is this one. False if the name is not (or no longer) the one waited for,
+    or another device holds that node already."""
+    with db.connect() as conn:
+        row = _owned(conn, user_id, device_id)
+        if row is None or not name or row["ts_name"] != name:
+            return False
+        if conn.execute("SELECT 1 FROM devices WHERE ts_node = ? AND id != ?", (node, device_id)).fetchone():
+            return False
+        _ts_set(conn, row, name, row["ts_key_id"], node, address)
+    return True
+
+
+def ts_unlink(user_id: int, device_id: int) -> bool:
+    with db.connect() as conn:
+        row = _owned(conn, user_id, device_id)
+        if row is None:
+            return False
+        _ts_leave(conn, row)
+        _ts_set(conn, row, "", "", "", "")
+    return True
 
 
 def ai_may(user_id: int, device_id: int, action: str) -> bool:

@@ -77,6 +77,7 @@
     win.querySelectorAll('#dw-ai input[name="actions"]').forEach(function (box) { box.checked = d.ai_actions.indexOf(box.value) >= 0; });
     $("dw-ai-pass").checked = d.ai_password;
     show($("dw-ai-pass-box"), d.has_password);
+    tailnetFill();
     // the form (behind the pencil)
     ["name", "hostname", "ip", "description", "ssh_user", "ssh_port", "mac"].forEach(function (k) {
       if (form.elements[k]) form.elements[k].value = d[k] == null ? "" : d[k];
@@ -97,6 +98,8 @@
 
   function open(id) {
     closeShell();
+    $("dw-ts-command").textContent = "";
+    show($("dw-ts-new"), false);
     granted = false;
     load(id).then(function (d) {
       if (!d) return;
@@ -193,6 +196,45 @@
     if (window.DeviceSetup) window.DeviceSetup.open(current.id, function (id) { load(id); poll(); });
   }
   $("dw-setup").addEventListener("click", setupNow);
+
+  // --- over the owner's Tailscale network: a button gives the command, a second one looks for the device ------------
+  function tailnetFill() {
+    var d = current, state = $("dw-ts-state"), start = $("dw-ts-start");
+    show($("dw-tailnet"), !!(d.tailnet || d.ts_ip));
+    state.textContent = d.ts_ip ? state.dataset.on.replace("{ip}", d.ts_ip) : d.ts_waiting ? state.dataset.waiting : state.dataset.off;
+    start.textContent = d.ts_waiting ? start.dataset.again : start.dataset.first;
+    show(start, !d.ts_ip);
+    show($("dw-ts-check"), d.ts_waiting);
+    show($("dw-ts-remove"), !!(d.ts_ip || d.ts_waiting));
+    if (!d.ts_waiting) show($("dw-ts-new"), false);
+    show($("dw-ts-error"), false);
+  }
+  function tailnetSend(step, button) {
+    var id = current.id, error = $("dw-ts-error");
+    button.disabled = true;
+    show(error, false);
+    fetch(url("/tailnet/" + step), { method: "POST", credentials: "same-origin" })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        button.disabled = false;
+        if (!current || current.id !== id) return;
+        if (!data.ok) throw data.error || "failed";
+        if (data.command) {
+          $("dw-ts-command").textContent = data.command;   // only now: the page never gets this key again
+        } else {
+          $("dw-ts-command").textContent = "";
+        }
+        return load(id).then(function () { show($("dw-ts-new"), !!data.command); });
+      })
+      .catch(function (code) {
+        button.disabled = false;
+        error.textContent = error.getAttribute("data-e-" + String(code).replace(/_/g, "-")) || error.getAttribute("data-e-failed");
+        show(error, true);
+      });
+  }
+  [["dw-ts-start", "start"], ["dw-ts-check", "check"], ["dw-ts-remove", "remove"]].forEach(function (pair) {
+    $(pair[0]).addEventListener("click", function () { tailnetSend(pair[1], this); });
+  });
   $("dw-setup-again").addEventListener("click", setupNow);
   $("dw-test").addEventListener("click", function () {
     var b = this;

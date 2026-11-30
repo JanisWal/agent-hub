@@ -85,3 +85,6 @@
 .sys-meter[data-level="warn"] .sys-bar > i { background: var(--warn); }
 .sys-meter[data-level="high"] .sys-bar > i { background: var(--danger); }
 @media (prefers-reduced-motion: reduce) { .sys-bar > i { transition: none; } }
+/* Tailscale: the rules and the command to copy, inside the folded guide. */
+.tn-copy { margin: var(--space) 0; }
+.tn-copy pre { margin: 0; max-height: 220px; overflow: auto; font: 0.78rem/1.45 ui-monospace, "SF Mono", Menlo, monospace; white-space: pre; user-select: text; }

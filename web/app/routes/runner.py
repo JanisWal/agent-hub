@@ -16,9 +16,9 @@ import hmac
 import os
 import time
 
-from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request
 
-from .. import agents, ai_link, chat, claude_link, devices, exports, hostjobs, models, throttle, users
+from .. import agents, ai_link, chat, claude_link, devices, exports, hostjobs, models, tailnet, throttle, users
 from ..deps import fail, ok
 
 TOKEN_HASH_ENV = "HUB_RUNNER_TOKEN_HASH"
@@ -197,8 +197,11 @@ def wipe_done(user_id: int):
 
 
 @router.post("/wake/claim")
-def wake_claim():
-    """The MAC address of a device the user switched on (devices.request_wake), handed out once, or null."""
+def wake_claim(background: BackgroundTasks = None):
+    """The MAC address of a device the user switched on (devices.request_wake), handed out once, or null. The runner
+    asks all the time: also the moment to take deleted devices out of Tailscale (tailnet.flush, once a minute)."""
+    if background is not None:
+        background.add_task(tailnet.flush)
     return ok(mac=devices.claim_wake())
 
 

@@ -1,10 +1,10 @@
 """HTML of the owner's system page."""
 from html import escape as esc
 
-from . import backuppage, db, i18n, netaddresses, serversettings, sysstats, updates, users
+from . import backuppage, db, i18n, netaddresses, serversettings, sysstats, tailnet, updates, users
 from .icons import icon
 from .layout import fill
-from .ui import copy_button, info_dot
+from .ui import copy_button, fold, info_dot
 from .users import User
 
 
@@ -50,6 +50,7 @@ SYSTEM = """<section class="sys-wrap" data-network="%t.err_network%">
     </div>
     %LIMITS%
     %ADDRESSES%
+    %TAILNET%
     %SKINS%
     %REBOOT%
     %POWEROFF%
@@ -86,6 +87,7 @@ SYSTEM = """<section class="sys-wrap" data-network="%t.err_network%">
   </form>
 </dialog>
 %ADDRESS_DIALOG%
+%TAILNET_DIALOG%
 %BACKUP_DIALOG%
 %UPDATE_DIALOG%"""
 
@@ -240,6 +242,44 @@ UPDATE_DIALOG = """<dialog class="dialog" id="update-dialog">
 </dialog>"""
 
 
+TAILNET_DIALOG = """<dialog class="dialog wide" id="tailnet-dialog" tabindex="-1">
+  <form novalidate data-failed="%t.err_network%" data-msg-required="%t.msg_required%" data-msg-email="%t.msg_email%">
+    <h2>%t.tn_title%</h2>
+    <p class="muted">%t.tn_text%</p>
+    %GUIDE%
+    <label>%t.tn_client%<input name="client_id" maxlength="80" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <label>%t.tn_secret%<input type="password" name="client_secret" maxlength="300" required autocomplete="off" placeholder="%SECRET_HINT%"></label>
+    <label>%t.your_password%<input type="password" name="confirm" required autocomplete="current-password"></label>
+    <p class="error" role="alert" data-error hidden></p>
+    <div class="actions">
+      %REMOVE%
+      <button type="button" data-close>%t.close%</button>
+      <button class="primary" type="submit">%t.save%</button>
+    </div>
+  </form>
+</dialog>"""
+
+
+def _tailnet(user: User) -> tuple[str, str]:
+    """Row and dialog of the owner's Tailscale network (tailnet.py): only the owner, it is his."""
+    if user.role != "owner":
+        return "", ""
+    lang = user.language
+    t = lambda key: i18n.t(lang, key)   # noqa: E731
+
+    def copy(text: str) -> str:
+        return f'<div class="copy-box tn-copy"><pre data-copy-text>{esc(text)}</pre>{copy_button(lang)}</div>'
+
+    steps = (f'<ol><li>{esc(t("tn_step_rules"))}{copy(tailnet.RULES)}</li>'
+             f'<li>{esc(t("tn_step_server"))}{copy(tailnet.SERVER_COMMAND)}</li>'
+             f'<li>{esc(t("tn_step_client"))}</li></ol>')
+    done = tailnet.client() is not None
+    remove = f'<button type="button" class="danger-btn" data-tailnet-remove>{esc(t("tn_remove"))}</button>' if done else ""
+    dialog = fill(TAILNET_DIALOG, lang, GUIDE=fold(t("tn_guide"), steps, "setup-guide", open_wide=not done),
+                  SECRET_HINT=esc(t("tn_saved")) if done else "", REMOVE=remove)
+    return _action(lang, "tn_row_on" if done else "tn_row", "data-tailnet", info=False), dialog
+
+
 def _update(user: User) -> tuple[str, str, str]:
     """Row, failure note and dialog of the update: only the owner and only a hub that knows its source."""
     if user.role != "owner" or not updates.allowed():
@@ -262,10 +302,12 @@ def render(user: User) -> str:
                              serversettings.ai_parallel(), "", t("sys_ai_unlimited"))
     row, dialog = _addresses(user)
     update_row, update_log, update_dialog = _update(user)
+    tailnet_row, tailnet_dialog = _tailnet(user)
     return fill(SYSTEM, lang, STATS=_stats(lang), UPLOAD_FIELDS=fields, ADDRESSES=row, ADDRESS_DIALOG=dialog, LIMITS=_limit_rows(lang),
                 UPLOAD_INFO=info_dot(t("sys_upload"), upload_info),
                 AI_FIELD=ai_field, AI_INFO=info_dot(t("sys_ai"), t("sys_ai_info")),
                 UPDATE=update_row, UPDATE_LOG=update_log, UPDATE_DIALOG=update_dialog,
+                TAILNET=tailnet_row, TAILNET_DIALOG=tailnet_dialog,
                 BACKUP=_action(lang, "bk_open", "data-backup-open"),
                 BACKUP_DIALOG=backuppage.dialog(lang, user.role == "owner"),
                 SETUP=_action(lang, "setup_open", "data-setup-open", info=False) if user.role == "owner" else "",
