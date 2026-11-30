@@ -163,6 +163,21 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(keys.saved, {(5, "mistral"): KEY})
         self.assertEqual(hub.posted("/runner/keys/5/mistral/done"), [{"success": "1"}])
 
+    def test_the_result_is_told_again_when_the_hub_is_just_restarting(self):
+        hub, keys = FakeHub(keys=[{"user_id": 5, "provider": "mistral", "key": KEY}]), FakeKeys()
+        answer, gone = hub.call, ["once"]
+
+        def restarting(method, path, **form):
+            if path.endswith("/done") and gone:
+                gone.pop()
+                raise OSError("connection refused")
+            return answer(method, path, **form)
+        hub.call = restarting
+        r = make(hub, keys)
+        r.REPORT_WAIT = 0
+        r.handle_keys()
+        self.assertEqual(hub.posted("/runner/keys/5/mistral/done"), [{"success": "1"}])
+
     def test_a_refused_or_strange_key_is_not_saved(self):
         for verdict, key in (("refused", KEY), ("error", KEY), ("ok", "bad key with spaces")):
             hub, keys = FakeHub(keys=[{"user_id": 5, "provider": "mistral", "key": key}]), FakeKeys()
