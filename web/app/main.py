@@ -7,6 +7,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import i18n
+from .bodylimit import BodyLimit
 from .deps import (ApiLoginRequired, LoginRequired, PasswordChangeRequired, cross_site, fail, is_https,
                    plain_from_outside, redirect)
 from .routes import (account, accounts, admin, ai, auth, backup, board, chat, checks, claude, devices, exports, files,
@@ -75,6 +76,9 @@ async def safety_headers(request: Request, call_next):
     if is_https(request):  # we are served over HTTPS (not over the server's address in the home network)
         headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     return response
+
+
+app.add_middleware(BodyLimit)   # the outermost: nothing reads more than a request may bring (bodylimit.py)
 
 
 @app.get("/favicon.ico", include_in_schema=False)
