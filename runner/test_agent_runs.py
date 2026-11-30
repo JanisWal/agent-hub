@@ -18,19 +18,25 @@ CLAUDE = "sk-ant-oat01-" + "t" * 80
 TICKET = "hubrun-" + "x" * 43
 
 
+def lookup(*args, **kwargs):
+    """The credential behind a ticket, as the gateway reads it (tokens.lookup_route)."""
+    found = tokens.lookup_route(*args, **kwargs)
+    return None if found is None else found[0]
+
+
 class TicketTest(unittest.TestCase):
     def test_a_ticket_only_works_at_the_gateway_of_its_ai(self):
         with tempfile.TemporaryDirectory() as folder:
             tickets = tokens.Tickets(folder)
             ticket = tickets.issue(KEY, "mistral")
-            self.assertEqual(tokens.lookup(folder, ticket, provider="mistral"), KEY)
-            self.assertIsNone(tokens.lookup(folder, ticket))                  # not at Claude's gateway
+            self.assertEqual(lookup(folder, ticket, provider="mistral"), KEY)
+            self.assertIsNone(lookup(folder, ticket))                  # not at Claude's gateway
             claude = tickets.issue(CLAUDE)
-            self.assertEqual(tokens.lookup(folder, claude), CLAUDE)
-            self.assertIsNone(tokens.lookup(folder, claude, provider="mistral"))
+            self.assertEqual(lookup(folder, claude), CLAUDE)
+            self.assertIsNone(lookup(folder, claude, provider="mistral"))
             bare = "hubrun-" + "o" * 43                                       # a file that does not name its AI
             (Path(folder) / tokens.ticket_name(bare)).write_text(CLAUDE)
-            self.assertIsNone(tokens.lookup(folder, bare))
+            self.assertIsNone(lookup(folder, bare))
             with self.assertRaises(ValueError):
                 tickets.issue("not a key!", "mistral")                         # not a Mistral key
             with self.assertRaises(ValueError):

@@ -165,14 +165,6 @@ class Tickets:
                 pass
 
 
-def lookup(folder: str | Path, ticket: str, now: float | None = None, max_age: int = TICKET_AGE,
-           provider: str = "claude") -> str | None:
-    """For the proxy: the credential behind a ticket of this provider, or None (unknown, malformed, too old, or a
-    ticket of another AI)."""
-    found = lookup_route(folder, ticket, now, max_age, provider)
-    return None if found is None else found[0]
-
-
 def lookup_route(folder: str | Path, ticket: str, now: float | None = None, max_age: int = TICKET_AGE,
                  provider: str = "claude") -> tuple[str, str, bool] | None:
     """(credential, upstream, lan) behind a ticket of this provider, or None. upstream and lan only for "custom"."""

@@ -20,7 +20,6 @@ RECENT = 2 * DAY          # work this recently is "active"
 STALL = 7 * DAY           # open work with nothing for so long is "stalled"
 APPROVAL_WAIT = 3 * DAY   # a decision that waits so long is a problem
 BUSY_EVENTS = 6           # events in a week from which the project is "busy"
-RUNNING = ("coding", "testing", "reviewing", "documenting")
 LAMPS = ("none", "green", "rest", "yellow", "red")   # rest = orange: nothing to do, nothing stuck (Janis, 17.11.2026)
 ACTIVITIES = ("running", "busy", "active", "quiet", "stalled", "idle")
 

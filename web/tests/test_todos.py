@@ -25,7 +25,7 @@ class TodosTest(unittest.TestCase):
         todos.finish(self.user.id, a, "", now=10)
         todos.finish(self.user.id, c, "", now=20)
         self.assertEqual([t.id for t in todos.list_todos(self.user.id, self.project.id)], [b, d, c, a])
-        self.assertEqual(todos.open_count(self.user.id, self.project.id), 2)
+        self.assertEqual(len([t for t in todos.list_todos(self.user.id, self.project.id) if not t.done]), 2)
 
     def test_bad_input_is_refused(self):
         self.assertIsNone(self.make("   "))

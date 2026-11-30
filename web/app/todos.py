@@ -66,10 +66,6 @@ def list_todos(user_id: int, project_id: int) -> list[Todo]:
     return [_to_todo(r) for r in rows]
 
 
-def open_count(user_id: int, project_id: int) -> int:
-    return sum(1 for t in list_todos(user_id, project_id) if not t.done)
-
-
 def create(user_id: int, project_id: int, text: str, source: str = "user", task_id: int | None = None,
            now: int | None = None) -> int | None:
     """Add an entry; its id, or None for an empty or too long text, an unknown source, a foreign project or task,

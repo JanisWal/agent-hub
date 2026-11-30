@@ -5,7 +5,8 @@ AI, from the data of the job's owner only, and goes to the AI on stdin. Order: t
 provider can cache them), then the memory, then the state of the project, then the job. Everything but the rules is
 marked as information, not instructions.
 
-Which rules a role gets, and which markers the hub reads from its answer (ALLOWED):
+Which rules a role gets, and which markers the hub reads from its answer (chat.finish and agents.py read only these;
+the rest stays plain text):
 - manager in the chat: board (<task>, <task-edit>), memory (<memory-edit>, <memory>); devices (<device>) only when the
   project has devices with actions the user allowed; <read> only for an AI that can not open files itself. He asks the
   user in the chat itself (22.11.2026), never through "waiting for you".
@@ -181,16 +182,6 @@ RULES_FOR = ("programmer", "reviewer")                         # roles that get 
 DEFAULT_FOCUS = "Correctness, security, structure, and whether it fits <rules>."
 MAX_REPORT_IN = 6000
 MAX_RULES = 8000
-# The markers the hub reads from an answer of each role (agents.py, chat.py); the rest stays plain text.
-ALLOWED = {
-    ("chef", "chat"): frozenset({"task", "task-edit", "memory", "device", "read"}),
-    ("chef", "doc"): frozenset({"memory"}),
-    ("chef", "decide"): frozenset({"decide", "ask"}),
-    ("chef", "explain"): frozenset({"stuck"}),
-    ("programmer", "run"): frozenset({"task", "ask", "env"}),
-    ("tester", "run"): frozenset({"task", "ask", "env"}),
-    ("reviewer", "run"): frozenset({"task", "ask", "env"}),
-}
 
 
 def tools_text(tools: dict, net: str, work: bool = False) -> str:

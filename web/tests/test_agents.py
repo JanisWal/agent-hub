@@ -33,7 +33,7 @@ class ClaudeLinkTest(Base):
         self.assertTrue(claude_link.set_login_url(self.a.id, "https://claude.ai/oauth/authorize?x=1"))
         self.assertEqual(claude_link.login_url(self.a.id), "https://claude.ai/oauth/authorize?x=1")
         self.assertTrue(claude_link.complete(self.a.id, True))
-        self.assertTrue(claude_link.is_connected(self.a.id))
+        self.assertTrue(claude_link.status(self.a.id) in ("connected", "expiring"))
         self.assertIsNone(claude_link.login_url(self.a.id))
         self.assertFalse(claude_link.begin(self.a.id))            # connected already
         self.assertTrue(claude_link.mark_expired(self.a.id))
@@ -102,7 +102,7 @@ class ClaudeLinkTest(Base):
         self.connect(self.a)
         self.assertTrue(claude_link.disconnect(self.a.id))
         self.assertEqual(claude_link.status(self.a.id), "none")        # for the user it is over at once
-        self.assertFalse(claude_link.is_connected(self.a.id))
+        self.assertFalse(claude_link.status(self.a.id) in ("connected", "expiring"))
         self.assertEqual(claude_link.pending_wipes(), [self.a.id])     # the runner deletes the folder
         self.assertFalse(claude_link.mark_expired(self.a.id))
         self.assertTrue(claude_link.wiped(self.a.id))
@@ -121,11 +121,11 @@ class ClaudeLinkTest(Base):
         users.delete_user(owner, self.a.id)
         self.assertEqual(claude_link.status(self.a.id), "none")        # row gone with the account ...
         self.assertEqual(claude_link.pending_wipes(), [self.a.id])     # ... but the folder is still to be deleted
-        self.assertTrue(claude_link.is_connected(self.b.id))           # nobody else is touched
+        self.assertTrue(claude_link.status(self.b.id) in ("connected", "expiring"))           # nobody else is touched
         self.assertTrue(claude_link.wiped(self.a.id))
         self.assertEqual(claude_link.pending_wipes(), [])
         self.assertFalse(claude_link.wiped(self.a.id))
-        self.assertTrue(claude_link.is_connected(self.b.id))
+        self.assertTrue(claude_link.status(self.b.id) in ("connected", "expiring"))
 
     def test_deleting_the_user_removes_the_connection(self):
         self.connect(self.a)

@@ -35,7 +35,6 @@ class SimilarTest(unittest.TestCase):
         self.assertIn("RESULT: blocked", prompts.ENV_RULE)
         self.assertNotIn("minor", prompts.FOUND)
         self.assertIn("never plan a separate polish", prompts.BOARD)
-        self.assertIn("env", prompts.ALLOWED[("programmer", "run")])
 
     def test_missing_files_and_looks_are_never_work_for_the_user(self):
         # Janis 22.11.2026: the roles waited for a CSV nobody had and left browser checks to the user.
@@ -124,11 +123,11 @@ class LoopTest(unittest.TestCase):
             review = self.to_review(job)
             self.assertEqual(review.role, "reviewer")
             agents.finish_run(review.run_id, "ok", "Keine Einwände.")
-            self.assertEqual(agents.get_task(self.a.id, task.id).stage, "merging")
+            self.assertEqual(agents.list_tasks(self.a.id, self.pa.id)[0].stage, "merging")
             agents.merge_done(task.id, True)
             doc = agents.claim_next()
             agents.finish_run(doc.run_id, "done", "Doku.")
-            self.assertEqual(agents.get_task(self.a.id, task.id).stage, "done")
+            self.assertEqual(agents.list_tasks(self.a.id, self.pa.id)[0].stage, "done")
 
 
 class ViewerFocusTest(unittest.TestCase):
@@ -254,7 +253,7 @@ class PauseTest(LoopTest):
         agents.set_paused(self.a.id, False)
         self.assertEqual(runner_routes.run_alive(job.run_id, "")["state"], "run")    # and goes on where it stood
         self.assertTrue(agents.finish_run(job.run_id, "done", "fertig", change=DIFF, committed=True))
-        self.assertEqual(agents.get_task(self.a.id, task.id).stage, "testing")
+        self.assertEqual(agents.list_tasks(self.a.id, self.pa.id)[0].stage, "testing")
 
     def test_the_drawer_shows_the_switch_in_both_states(self):
         from app import ui

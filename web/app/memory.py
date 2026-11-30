@@ -64,7 +64,6 @@ READABLE = files.CODE | set("md txt csv tsv log json yaml yml toml ini cfg conf 
 _MEMORY_TAG = re.compile(r"<memory(?:\s+file=\"([^\"<>]{1,80})\")?>(.*?)</memory>", re.DOTALL)
 _MEMORY_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 _.\-]{0,60}\.md")   # what the manager may name a memory file
 MAX_INLINE = 8000           # characters of memory files given with a package besides MEMORY.md (`inline`)
-MEMORY_FILES = ("MEMORY.md", "PROJECT.md", "ROADMAP.md", "RULES.md", "ARCHIVE.md")   # the fixed ones (SKELETON)
 RULES_NAME = "RULES.md"
 MAX_NEW_FILES = 3           # memory files the manager may write in one answer
 MAX_EDIT_BLOCKS = 3         # <memory-edit> blocks taken from one answer
@@ -187,12 +186,6 @@ def _text_of(row: sqlite3.Row, limit: int, tail: bool = False) -> str | None:
     if len(text) <= limit:
         return text
     return "… " + text[-limit:].lstrip() if tail else text[:limit].rstrip() + " …"
-
-
-def read_memory(conn: sqlite3.Connection, user_id: int, project_id: int) -> str | None:
-    """The memory file of the project (cut to MAX_MEMORY), or None if there is none yet."""
-    row = _find(conn, user_id, project_id, MEMORY_NAME)
-    return None if row is None else _text_of(row, MAX_MEMORY) or ""
 
 
 def excerpt(conn: sqlite3.Connection, user_id: int, project_id: int, name: str, limit: int,

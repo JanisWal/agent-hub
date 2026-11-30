@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from app import board, db, projectpage, projects, ui, users
+from tests.helpers import suggest
 
 
 def css_of(name: str) -> str:
@@ -20,8 +21,8 @@ class ProjectPageTest(unittest.TestCase):
         self.project = projects.create_project(self.user.id, "My <b>project</b>")
         uid, pid = self.user.id, self.project.id
         self.bug = board.create_item(uid, pid, "bug", "A bug")
-        self.agent_bug = board.create_suggestion(uid, pid, "bug", "Found by Claude")
-        self.idea = board.create_suggestion(uid, pid, "minor", "An idea")
+        self.agent_bug = suggest(uid, pid, "bug", "Found by Claude")
+        self.idea = suggest(uid, pid, "minor", "An idea")
         self.done = board.create_item(uid, pid, "major", "Finished thing")
         board.archive(uid, self.done.id)
         self.thrown = board.create_item(uid, pid, "bug", "Thrown away")

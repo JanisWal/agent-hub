@@ -2,7 +2,6 @@
 switched to only from the plan and never back, counted per day, strictly the user's own."""
 import os
 import tempfile
-import time
 import unittest
 
 from app import agents, ai_link, aichoice, board, chat, claude_link, credentials, db, projects, statusnote, ui, usage, users

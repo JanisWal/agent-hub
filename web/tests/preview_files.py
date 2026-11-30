@@ -9,6 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, "/app")
 from app import db, files, projects, users  # noqa: E402
+from tests.helpers import upload_part
 from app.routes import projects as project_routes  # noqa: E402
 
 out = Path(sys.argv[1])
@@ -34,7 +35,7 @@ project = projects.create_project(user.id, "Roadster")
 
 def put(name, data):
     item = files.start_upload(user.id, project.id, name, len(data))
-    files.append_chunk(user.id, item.id, 0, data)
+    upload_part(user.id, item.id, 0, data)
     return files.finish_upload(user.id, item.id)
 
 

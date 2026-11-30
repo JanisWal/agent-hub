@@ -245,7 +245,7 @@ class AgentRunTest(Base):
         self.assertEqual((job.role, job.purpose), ("chef", "doc"))
         self.assertIn("the reviewer agreed and the hub merged it", job.prompt)
         agents.finish_run(job.run_id, "done", 'Noted.<memory file="ARCHIVE.md">- Verworfen: 24 V. Grund: Sicherheit</memory>')
-        self.assertEqual(agents.get_task(self.a.id, task.id).stage, "done")
+        self.assertEqual(agents.list_tasks(self.a.id, self.pa.id)[0].stage, "done")
         archive = next(f for f in files.list_files(self.a.id, self.pa.id) if f.name == "ARCHIVE.md")
         self.assertIn("24 V", files.read_text(self.a.id, archive.id))
         self.assertEqual(agents.finished_tasks(), [task.id])                  # its folder can go

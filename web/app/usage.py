@@ -42,7 +42,6 @@ def record(conn: sqlite3.Connection, *, user_id: int, project_id: int | None, pr
          seconds, int(bool(partial)), int(now if now is not None else time.time())))
 
 
-EMPTY = {"calls": 0, "tokens_in": 0, "tokens_out": 0, "cache_read": 0, "cache_write": 0, "seconds": 0}
 
 
 def totals(user_id: int, project_id: int | None = None, role: str | None = None, kind: str | None = None,

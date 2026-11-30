@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from app import board, chat, claude_link, db, projectpage, projects, prompts, users
+from tests.helpers import suggest
 from app.routes import chat as routes
 from app.routes import runner as runner_routes
 
@@ -294,7 +295,7 @@ class ChatQueueTest(Base):
         self.connect(self.a)
         projects.update_details(self.a.id, self.pa.id, "Roadster", "Heater control on an ESP32")
         board.create_item(self.a.id, self.pa.id, "bug", "Heater does not switch off")
-        board.create_suggestion(self.a.id, self.pa.id, "major", "Diagnosis page")
+        suggest(self.a.id, self.pa.id, "major", "Diagnosis page")
         done = board.create_item(self.a.id, self.pa.id, "minor", "Old finished thing")
         board.archive(self.a.id, done.id)
         chat.send(self.a.id, self.pa.id, "Which relay?")

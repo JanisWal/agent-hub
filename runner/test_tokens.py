@@ -18,6 +18,12 @@ def key():
     return Fernet.generate_key().decode()
 
 
+def lookup(*args, **kwargs):
+    """The credential behind a ticket, as the gateway reads it (tokens.lookup_route)."""
+    found = tokens.lookup_route(*args, **kwargs)
+    return None if found is None else found[0]
+
+
 class VaultTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -80,25 +86,25 @@ class TicketTest(unittest.TestCase):
         ticket = self.tickets.issue(TOKEN)
         self.assertRegex(ticket, tokens.TICKET)
         self.assertNotIn(TOKEN, ticket)
-        self.assertEqual(tokens.lookup(self.dir, ticket), TOKEN)
+        self.assertEqual(lookup(self.dir, ticket), TOKEN)
         self.assertNotIn(ticket, " ".join(os.listdir(self.dir)))             # the folder holds hashes, not tickets
         self.tickets.revoke(ticket)
-        self.assertIsNone(tokens.lookup(self.dir, ticket))
+        self.assertIsNone(lookup(self.dir, ticket))
 
     def test_every_ticket_is_new(self):
         self.assertNotEqual(self.tickets.issue(TOKEN), self.tickets.issue(TOKEN))
 
     def test_unknown_malformed_and_old_tickets_count_for_nothing(self):
         ticket = self.tickets.issue(TOKEN)
-        self.assertIsNone(tokens.lookup(self.dir, "hubrun-" + "Z" * 43))
+        self.assertIsNone(lookup(self.dir, "hubrun-" + "Z" * 43))
         for bad in ("", "Bearer x", TOKEN, ticket + "x", "../" + ticket, None):
-            self.assertIsNone(tokens.lookup(self.dir, bad), repr(bad))
-        self.assertIsNone(tokens.lookup(self.dir, ticket, now=time.time() + tokens.TICKET_AGE + 5))
+            self.assertIsNone(lookup(self.dir, bad), repr(bad))
+        self.assertIsNone(lookup(self.dir, ticket, now=time.time() + tokens.TICKET_AGE + 5))
 
     def test_sweep(self):
         ticket = self.tickets.issue(TOKEN)
         self.tickets.sweep()                                                  # young: stays
-        self.assertEqual(tokens.lookup(self.dir, ticket), TOKEN)
+        self.assertEqual(lookup(self.dir, ticket), TOKEN)
         self.tickets.sweep(max_age=0)                                         # at the start of the runner: all go
         self.assertEqual(os.listdir(self.dir), [])
 

@@ -37,7 +37,6 @@ NET_MODES = ("together", "apart")
 DEFAULT_NET = "together"
 # Tester and reviewer check what is in /work and need no internet (20.11.2026): code they run can send nothing out.
 ROLE_NET = {"tester": "apart", "reviewer": "apart"}
-PURPOSES = ("work", "result", "decide", "explain", "doc")
 MAX_REPORT = 20000                       # characters of a report that are kept
 MAX_THOUGHTS = 20000                     # characters of a run's thoughts that are kept (the newest)
 FOUND_MAX = 3                            # items a run may put on the board (prompts.FOUND)
@@ -906,12 +905,6 @@ def list_tasks(user_id: int, project_id: int) -> list[Task]:
         rows = conn.execute("SELECT t.* FROM agent_tasks t JOIN projects p ON p.id = t.project_id"
                             " WHERE t.project_id = ? AND p.user_id = ? ORDER BY t.id DESC", (project_id, user_id)).fetchall()
     return [_task(r) for r in rows]
-
-
-def get_task(user_id: int, task_id: int) -> Task | None:
-    with db.connect() as conn:
-        row = _owned_task(conn, user_id, task_id)
-    return None if row is None else _task(row)
 
 
 def task_runs(user_id: int, task_id: int) -> list[Run]:

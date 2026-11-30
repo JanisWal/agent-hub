@@ -3,6 +3,7 @@ import tempfile
 import unittest
 
 from app import board, db, projects, users
+from tests.helpers import suggest
 
 
 class BoardTest(unittest.TestCase):
@@ -46,7 +47,7 @@ class BoardTest(unittest.TestCase):
 
     def test_suggestion_accept_goes_below_agreed_items(self):
         self.add("Mine")
-        item = board.create_suggestion(self.me.id, self.project.id, "minor", "Idea")
+        item = suggest(self.me.id, self.project.id, "minor", "Idea")
         self.assertEqual(item.status, "proposed")
         mine = board.create_item(self.me.id, self.project.id, "minor", "Mine minor")
         self.assertTrue(board.accept(self.me.id, item.id))
@@ -55,7 +56,7 @@ class BoardTest(unittest.TestCase):
 
     def test_agent_bug_needs_no_approval(self):
         self.add("Mine")
-        bug = board.create_suggestion(self.me.id, self.project.id, "bug", "Found by Claude")
+        bug = suggest(self.me.id, self.project.id, "bug", "Found by Claude")
         self.assertEqual((bug.status, bug.source), ("open", "agent"))
         self.assertEqual(self.titles("open", "bug"), ["Found by Claude", "Mine"])   # on top
         self.assertEqual(self.titles("proposed"), [])
@@ -84,7 +85,7 @@ class BoardTest(unittest.TestCase):
         self.assertFalse(board.reject(self.me.id, item.id))
 
     def test_reject_restore_and_delete_flow(self):
-        item = board.create_suggestion(self.me.id, self.project.id, "minor", "Idea")
+        item = suggest(self.me.id, self.project.id, "minor", "Idea")
         self.assertTrue(board.reject(self.me.id, item.id))
         self.assertEqual(self.titles("trash"), ["Idea"])
         self.assertTrue(board.restore(self.me.id, item.id))
@@ -123,7 +124,7 @@ class BoardTest(unittest.TestCase):
 
     def test_reorder_rejects_foreign_proposed_and_duplicate_ids(self):
         mine = self.add("Mine")
-        suggestion = board.create_suggestion(self.me.id, self.project.id, "minor", "Idea")
+        suggestion = suggest(self.me.id, self.project.id, "minor", "Idea")
         theirs = board.create_item(self.other.id, self.foreign.id, "bug", "Theirs")
         for ids in ([mine.id, theirs.id], [mine.id, suggestion.id], [mine.id, mine.id]):
             with self.assertRaises(ValueError):

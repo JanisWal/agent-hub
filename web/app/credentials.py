@@ -13,18 +13,13 @@ which of the two, stands in the usage ledger, so the daily limit counts exactly 
 import sqlite3
 import time
 
-from . import ai_link, claude_link, failures
+from . import ai_link, claude_link
 
 API_FOR = {"claude": "claude-api", "chatgpt": "chatgpt-api"}   # the AIs with a plan and an optional key
 MODES = ("fallback", "always", "off")
 SCOPES = ("all", "runs", "chat")
 MAX_DAILY = 1_000_000                                           # thousand tokens a day at most (a typing error guard)
 DEFAULTS = {"mode": "fallback", "scope": "all", "daily": "0"}
-
-
-def exhausted(reason: str) -> bool:
-    """Did a run or answer fail for its quota or sign-in (failures.py)? Then the other way is tried first."""
-    return failures.kind(reason) in failures.EXHAUSTED
 
 
 def _setting(conn: sqlite3.Connection, user_id: int, provider: str, name: str) -> str:

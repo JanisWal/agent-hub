@@ -112,7 +112,7 @@ class RunnerApiTest(unittest.TestCase):
         self.assertEqual(runner.login_code(self.a.id)["code"], "code-123")
         self.assertIsNone(runner.login_code(self.a.id)["code"])     # handed over once
         self.assertEqual(runner.login_done(self.a.id, "1"), {"ok": True})
-        self.assertTrue(claude_link.is_connected(self.a.id))
+        self.assertTrue(claude_link.status(self.a.id) in ("connected", "expiring"))
         self.assertEqual(runner.logins()["logins"], [])
         self.assertEqual(runner.login_expired(self.a.id), {"ok": True})
         self.assertEqual(claude_link.status(self.a.id), "expired")
