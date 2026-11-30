@@ -250,16 +250,6 @@ class AgentRunTest(Base):
         self.assertIn("24 V", files.read_text(self.a.id, archive.id))
         self.assertEqual(agents.finished_tasks(), [task.id])                  # its folder can go
 
-    def test_a_merge_conflict_goes_back_to_the_programmer(self):
-        self.mistral(self.a)
-        self.stage("done")
-        self.stage("pass")
-        self.stage("ok")
-        task = agents.list_tasks(self.a.id, self.pa.id)[0]
-        self.assertTrue(agents.merge_done(task.id, False))
-        self.assertEqual(agents.get_task(self.a.id, task.id).stage, "coding")
-        self.assertEqual(agents.pending_merges(), [])
-
 
 class ParallelTest(Base):
     """Janis, 15.11.2026: how many AI runs go at once is the owner's setting (1 on a small server)."""

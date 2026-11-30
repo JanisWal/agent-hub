@@ -161,7 +161,7 @@ class ChainTest(Base):
     def test_the_item_leaves_the_board_and_the_whole_chain_runs(self):
         self.connect(self.a)
         job = self.run_stage("done", "coded")
-        self.assertEqual((job.role, job.purpose, job.sync), ("programmer", "work", True))
+        self.assertEqual((job.role, job.purpose), ("programmer", "work"))
         self.assertEqual(self.item_status(self.item.id), "working")          # off the board while it is worked on
         self.assertIn("RESULT: question", job.prompt)                        # the role knows how to ask
         self.assertEqual(self.run_stage("pass", "works").role, "tester")
@@ -366,7 +366,7 @@ class ChainTest(Base):
         self.assertTrue(self.task().manual_check)
         self.assertIn("Relais einschalten", todos.list_todos(self.a.id, self.project.id)[0].text)
 
-    def test_unchanged_or_stuck_work_and_markers(self):
+    def test_unchanged_or_stuck_work(self):
         self.connect(self.a)
         self.run_stage("done", change=False)
         self.assertEqual(self.task().hold_why, "nothing")
@@ -376,12 +376,6 @@ class ChainTest(Base):
         job = agents.claim_next()
         agents.finish_run(job.run_id, "done", change=CHANGE, committed=False)   # sent back, changed nothing
         self.assertEqual(self.task().hold_why, "stuck")
-        agents.decide(self.a.id, self.task().id, "again")
-        job = agents.claim_next()
-        agents.finish_run(job.run_id, "done", change=CHANGE, committed=True, markers=["app.py"])
-        task = self.task()
-        self.assertEqual((task.stage, task.returns), ("coding", 1))
-        self.assertIn("app.py", agents.claim_next().prompt)      # told which files still conflict
 
     def test_too_many_returns_then_accept_or_cancel(self):
         self.connect(self.a)
@@ -417,16 +411,17 @@ class ChainTest(Base):
         self.assertEqual(agents.requeue_running(), 1)
         self.assertEqual(agents.claim_next().run_id, job.run_id)
 
-    def test_a_merge_conflict_goes_back_to_the_programmer(self):
+    def test_a_merge_the_server_could_not_do_waits_for_the_user_and_can_be_tried_again(self):
         self.connect(self.a)
         for result in ("done", "pass", "ok"):
             self.run_stage(result)
         self.assertTrue(agents.merge_done(self.task().id, False))
         task = self.task()
-        self.assertEqual((task.stage, task.hold, task.returns), ("coding", "", 1))
-        job = agents.claim_next()
-        self.assertTrue(job.sync)                                           # main comes into the branch first
-        self.assertIn("main changed", job.prompt)
+        self.assertEqual((task.stage, task.hold, task.hold_why), ("merging", "decision", "merge"))
+        self.assertEqual(agents.pending_merges(), [])
+        self.assertEqual(self.run_stage("done", "Der Server konnte nicht übernehmen.").purpose, "explain")
+        self.assertTrue(agents.decide(self.a.id, task.id, "again"))
+        self.assertEqual([m["task_id"] for m in agents.pending_merges()], [task.id])
 
     def test_the_reviewer_looks_at_what_the_project_says(self):
         self.connect(self.a)

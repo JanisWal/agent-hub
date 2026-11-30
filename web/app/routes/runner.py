@@ -56,16 +56,14 @@ def claim():
 def finish(run_id: int, result: str = Form(""), report: str = Form(""), tokens_in: int = Form(0),
            tokens_out: int = Form(0), seconds: int = Form(0), diff_stat: str | None = Form(None),
            diff: str | None = Form(None), tests_exit: int = Form(-1), tests: str = Form(""),
-           committed: str = Form(""), markers: str = Form(""), cache_read: int = Form(0), cache_write: int = Form(0),
+           committed: str = Form(""), cache_read: int = Form(0), cache_write: int = Form(0),
            partial: str = Form("")):
-    """The end of a run (agents.finish_run). `committed`: "1"/"0" after a run that commits, "" otherwise; `markers`:
-    files that still have conflict markers, one per line; `cache_read`/`cache_write`: the cache part of the input;
+    """The end of a run (agents.finish_run). `committed`: "1"/"0" after a run that commits, "" otherwise; `cache_read`/`cache_write`: the cache part of the input;
     `partial`: "1" when the runner ended the run and counted what it saw in the stream."""
     done = agents.finish_run(run_id, result[:20], report, tokens_in, tokens_out, seconds,
                              change=None if diff is None else (diff_stat or "", diff),
                              tests=(tests_exit, tests) if tests_exit >= 0 else None,
                              committed=None if committed == "" else committed == "1",
-                             markers=[m for m in markers.split("\n") if m.strip()][:50],
                              cache=(cache_read, cache_write), partial=partial == "1")
     return ok() if done else fail(409)   # the run is over already
 

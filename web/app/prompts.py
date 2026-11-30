@@ -125,12 +125,6 @@ ENV_RULE = (
     "never <env>. If you can go on without it, go on and do what you can. If nothing sensible can be done without it, "
     "end with RESULT: blocked; the task waits until he has done it."
 )
-# Added by the runner to the programmer's package when bringing main into his branch left conflicts ({files}).
-CONFLICTS = (
-    "<conflicts>\nThe hub brought the project's main into this task's branch. These files have git conflict markers "
-    "(<<<<<<<, =======, >>>>>>>): resolve them first, keeping what both sides need, then do the task.\n{files}\n"
-    "</conflicts>"
-)
 # The agents' test browser (runner/hub_browser.js, 21.11.2026): only for roles with a shell, only when the owner has
 # it on (serversettings agent_browser).
 BROWSER = (
@@ -480,6 +474,8 @@ WHY_TEXT = {
     "nothing": "The programmer says the task is done, but it changed nothing in the code.",
     "asks": "The roles asked more questions on this task than the hub lets them hold it for.",
     "format": "A role's answer had no valid result, also when it was asked once more.",
+    "merge": "The finished change could not be taken into the project's main version: the server's step failed. "
+             "again tries the same step once more.",
     "old": "The task is from before the agents' chain was rebuilt (no approvals any more).",
 }
 

@@ -106,8 +106,6 @@ class Job:
     purpose: str = "work"
     prompt: str = ""                # the package for the AI (prompts.py)
     mode: str = ""                  # "brief": one answer without tools and without /work
-    sync: bool = False              # the runner brings main into the task's branch first (the programmer's runs)
-    conflict_note: str = ""         # what the runner adds when main brought conflicts ({files}: their names)
     route: dict = field(default_factory=dict)   # a further AI: its address and model name (ai_link.route_in)
     hub_tools: list = field(default_factory=list)   # the hub's tools this AI gets (toolcheck.hub_tools)
     credential: str = "plan"        # the user's plan or his API key (credentials.py)
@@ -522,8 +520,6 @@ def claim_next(now: int | None = None) -> Job | None:
                 brief = prompts.brief_run(conn, job)
                 job.mode = "brief" if brief else ""
                 job.prompt = prompts.run(conn, job, brief=brief)
-                job.sync = run["role"] == "programmer"
-                job.conflict_note = prompts.CONFLICTS if job.sync else ""
             else:
                 job.mode = "brief"
                 job.prompt = _brief_prompt(conn, job, run)
@@ -619,18 +615,17 @@ def _wait_for_an_ai(conn: sqlite3.Connection, run: sqlite3.Row, user_id: int, re
 def finish_run(run_id: int, result: str, report: str = "", tokens_in: int = 0, tokens_out: int = 0,
                seconds: int = 0, now: int | None = None, change: tuple[str, str] | None = None,
                tests: tuple[int, str] | None = None, committed: bool | None = None,
-               markers: list[str] | None = None, cache: tuple[int, int] = (0, 0), partial: bool = False) -> bool:
+               cache: tuple[int, int] = (0, 0), partial: bool = False) -> bool:
     """Runner: a run is over. `result`: the value of its RESULT line, "none" (the answer had none), "failed" (the AI or
     its program failed; the report says why) or "stopped" (the runner ended it: no output for too long, or the longest
     time). `change` (stat, diff): what the task changed so far, after a run that commits; `committed`: that run's commit
-    changed something; `tests` (exit code, output): the project's tests the hub ran after the programmer; `markers`:
-    files that still have conflict markers. `cache` (read, written): the part of the input from the provider's cache;
+    changed something; `tests` (exit code, output): the project's tests the hub ran after the programmer. `cache` (read, written): the part of the input from the provider's cache;
     `partial`: the runner ended the run and counted what it saw. Every run goes into the usage ledger (usage.py), also a
     failed one before the next try. False if the run is not running any more (cancelled, given up)."""
     now = int(now if now is not None else time.time())
     with db.connect() as conn:
         done = _finish(conn, run_id, result, report or "", tokens_in, tokens_out, seconds, now, change, tests,
-                       committed, markers or [], cache, partial)
+                       committed, cache, partial)
     if isinstance(done, tuple):   # the manager's memory notes, after the transaction (files.py opens its own)
         owner, project_id, notes, edits, the_run = done
         for name, body in notes.items():
@@ -653,7 +648,7 @@ def _close(conn: sqlite3.Connection, run_id: int, result: str, report: str, toke
 
 
 def _finish(conn: sqlite3.Connection, run_id: int, result: str, report: str, tokens_in: int = 0, tokens_out: int = 0,
-            seconds: int = 0, now: int = 0, change=None, tests=None, committed=None, markers=(), cache=(0, 0),
+            seconds: int = 0, now: int = 0, change=None, tests=None, committed=None, cache=(0, 0),
             partial: bool = False):
     run = conn.execute("SELECT * FROM agent_runs WHERE id = ?", (run_id,)).fetchone()
     if run is None or (run["status"] != "running" and not (tokens_in or tokens_out)):
@@ -684,7 +679,7 @@ def _finish(conn: sqlite3.Connection, run_id: int, result: str, report: str, tok
     elif purpose == "result":
         _finish_result(conn, run, task, user_id, result, report, now)
     else:
-        _finish_work(conn, run, task, user_id, result, report, now, change, tests, committed, markers)
+        _finish_work(conn, run, task, user_id, result, report, now, change, tests, committed)
     return True
 
 
@@ -701,7 +696,7 @@ def _again_or_decide(conn: sqlite3.Connection, task: sqlite3.Row, user_id: int, 
 
 
 def _finish_work(conn: sqlite3.Connection, run: sqlite3.Row, task: sqlite3.Row, user_id: int, result: str, report: str,
-                 now: int, change, tests, committed, markers) -> None:
+                 now: int, change, tests, committed) -> None:
     if workflow.STAGE_ROLE.get(task["stage"]) != run["role"] or task["hold"]:
         return                                        # the task moved on meanwhile (cancelled, decided)
     if change is not None:
@@ -725,12 +720,12 @@ def _finish_work(conn: sqlite3.Connection, run: sqlite3.Row, task: sqlite3.Row, 
     if result == "none":                              # ask the same AI once for the line its answer lacked
         _queue(conn, user_id, task["id"], run["role"], "result", now, ref=run["id"], provider=run["provider"])
         return
-    _apply(conn, run["role"], task, user_id, result, report, now, committed=committed, markers=markers,
+    _apply(conn, run["role"], task, user_id, result, report, now, committed=committed,
            tests_exit=None if tests is None else int(tests[0]), run_id=run["id"])
 
 
 def _apply(conn: sqlite3.Connection, role: str, task: sqlite3.Row, user_id: int, result: str, report: str, now: int,
-           committed: bool | None = None, markers=(), tests_exit: int | None = None, run_id: int | None = None) -> None:
+           committed: bool | None = None, tests_exit: int | None = None, run_id: int | None = None) -> None:
     """A role's valid answer moves the task: what it noticed goes on the board, into "For you" or to the manager, and
     the task goes on (workflow.after_run)."""
     if result not in workflow.RESULTS.get(role, ()):
@@ -761,11 +756,6 @@ def _apply(conn: sqlite3.Connection, role: str, task: sqlite3.Row, user_id: int,
         step = workflow.decision(task["stage"], task["returns"], bool(task["manual_check"]), "format")
     elif blocking and task["asks"] + 1 > workflow.MAX_ASKS:
         step = workflow.decision(task["stage"], task["returns"], bool(task["manual_check"]), "asks")
-    elif markers:                                     # conflicts with main left in the files: once more
-        conn.execute("UPDATE agent_tasks SET resume = ? WHERE id = ?",
-                     ("These files still have git conflict markers (<<<<<<<, =======, >>>>>>>): resolve them, keeping "
-                      "what both sides need: " + ", ".join(markers)[:1500], task["id"]))
-        step = workflow.back(task["returns"], bool(task["manual_check"]))
     else:
         diff = conn.execute("SELECT diff FROM agent_tasks WHERE id = ?", (task["id"],)).fetchone()["diff"]
         step = workflow.after_run(task["stage"], result, task["returns"], bool(task["manual_check"]),
@@ -1033,8 +1023,7 @@ def pending_merges() -> list[dict]:
 
 
 def merge_done(task_id: int, ok: bool, now: int | None = None) -> bool:
-    """Runner: the merge went through (on to the documentation), or main had moved and conflicts (back to the
-    programmer, whose next run brings main into the branch first)."""
+    """Runner: the merge went through (on to the documentation), or it did not (the user decides, workflow.after_merge)."""
     now = int(now if now is not None else time.time())
     with db.connect() as conn:
         task = conn.execute("SELECT * FROM agent_tasks WHERE id = ? AND stage = 'merging' AND hold = ''",
@@ -1042,10 +1031,6 @@ def merge_done(task_id: int, ok: bool, now: int | None = None) -> bool:
         if task is None:
             return False
         user_id = _owner(conn, task_id)
-        if not ok:
-            conn.execute("UPDATE agent_tasks SET resume = ? WHERE id = ?",
-                         ("The project's main changed while you worked; the hub brings it into your branch now. "
-                          "Resolve any conflict markers and check that everything still works.", task_id))
         _enter(conn, user_id, task_id, workflow.after_merge(ok, task["returns"], bool(task["manual_check"])), now)
     return True
 

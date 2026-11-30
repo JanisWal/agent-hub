@@ -33,6 +33,7 @@ WHY = ("returns",   # sent back MAX_RETURNS times
        "nothing",   # the programmer says done but the task changed nothing
        "asks",      # the roles asked more than MAX_ASKS questions that hold the task
        "format",    # a role's answer had no valid result, also when asked again
+       "merge",     # the finished change could not be taken into main
        "old")       # a task from before the rebuild (22.11.2026, db.py)
 MAX_RETURNS = 6
 MAX_ASKS = 3
@@ -104,11 +105,11 @@ def after_run(stage: str, result: str, returns: int, manual_check: bool, *,
 
 
 def after_merge(ok: bool, returns: int, manual_check: bool) -> Step:
-    """The runner merged the branch into main (on to the documentation), or main had moved and conflicts (back to the
-    programmer, who gets main into his branch first)."""
+    """The runner merged the branch into main (on to the documentation), or the server could not do it: then the user
+    decides ("again" tries the same step once more)."""
     if ok:
         return forward("merging", returns, manual_check)
-    return back(returns, manual_check)
+    return decision("merging", returns, manual_check, "merge")
 
 
 def after_decision(choice: str, stage: str, returns: int, manual_check: bool, changed: bool) -> Step:
