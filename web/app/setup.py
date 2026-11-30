@@ -46,6 +46,18 @@ def is_done() -> bool:
         return conn.execute("SELECT 1 FROM server_settings WHERE key = 'setup.done'").fetchone() is not None
 
 
+def started() -> bool:
+    """True once this hub was set up with the assistant (the owner was made there)."""
+    with db.connect() as conn:
+        return conn.execute("SELECT 1 FROM server_settings WHERE key = 'setup.started'").fetchone() is not None
+
+
+def first_run() -> bool:
+    """Is the very first set-up still going on: begun with the assistant and not finished or put off? A hub from before
+    the assistant never had one, so for it this is False although nothing says "done" (30.11.2026)."""
+    return started() and not is_done()
+
+
 def finish() -> None:
     with db.connect() as conn:
         conn.execute("INSERT OR IGNORE INTO server_settings (key, value) VALUES ('setup.done', '1')")

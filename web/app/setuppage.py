@@ -175,8 +175,8 @@ def _tls_fields(lang: str, saved_port: str) -> str:
 
 
 def _password_again(lang: str) -> str:
-    """After the first set-up, saving address or mail needs the owner's password (routes/setup.py)."""
-    return _field(i18n.t(lang, "your_password"), "confirm", "", "password") if setup.is_done() else ""
+    """Outside the first set-up, saving address or mail needs the owner's password (routes/setup.py)."""
+    return "" if setup.first_run() else _field(i18n.t(lang, "your_password"), "confirm", "", "password")
 
 
 def access_content(lang: str, here: str = "") -> str:
@@ -255,8 +255,8 @@ def owner_page(user: User, step: str, here: str = "") -> str:
                      aside=_guide(lang, "setup_done_g", 5, "setup_guide_next"))
     # A way out (Janis, 27.11.2026): opened again from the administration it leads back there; during the first set-up
     # it finishes the assistant for now (everything can be set later).
-    back = (f'<a class="link setup-back" href="/admin">{esc(t("setup_back"))}</a>' if setup.is_done() else
-            f'<button class="link setup-back" type="button" data-setup-finish data-url="/setup/finish">{esc(t("setup_later"))}</button>')
+    back = (f'<button class="link setup-back" type="button" data-setup-finish data-url="/setup/finish">{esc(t("setup_later"))}</button>'
+            if setup.first_run() else f'<a class="link setup-back" href="/admin">{esc(t("setup_back"))}</a>')
     body = body.replace('<ol class="setup-dots"', back + '<ol class="setup-dots"', 1)
     return logged_in_page(user, t("setup_title"), body, styles=("setup.css", "backup.css"),
                           scripts=("motion.js", "backup.js", "setup.js"))

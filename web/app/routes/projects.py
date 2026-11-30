@@ -10,8 +10,7 @@ router = APIRouter()
 
 @router.get("/", response_class=HTMLResponse)
 def index(page: str = "1", user: users.User = Depends(page_user)):
-    from . import setup as setup_routes
-    if user.role == "owner" and setup_routes.started() and not setup.is_done():
+    if user.role == "owner" and setup.first_run():
         return redirect("/setup")   # the assistant of a new hub is not finished yet (setup.py)
     pages = projects.layout(user.id)
     first_project = not user.had_project and not pages

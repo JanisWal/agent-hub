@@ -72,7 +72,7 @@ class SetupTest(unittest.TestCase):
         self.assertIn("session=", answer.headers["set-cookie"])
         owner = users.check_login("owner@example.com", "Own3r!pass12")
         self.assertEqual(owner.role, "owner")
-        self.assertTrue(routes.started())
+        self.assertTrue(setup.started())
         self.assertFalse(setup.open_for(request()))
         with self.assertRaises(HTTPException):
             self.make_owner()                                                  # a second owner never
@@ -173,7 +173,7 @@ class SetupTest(unittest.TestCase):
 
     def test_a_hub_from_before_the_assistant_is_never_sent_there(self):
         owner = users.create_user("owner@example.com", "Own3r!pass12", role="owner")
-        self.assertFalse(routes.started())
+        self.assertFalse(setup.started())
         self.assertIn("<!doctype html>", projects.index("1", owner))
 
     def test_the_kind_of_disk(self):
@@ -376,11 +376,26 @@ class AfterTheSetUpTest(unittest.TestCase):
         return routes.save_settings("mail", "", "", "", "Agent-Hub <noreply@example.de>", self.owner, request=request,
                                     confirm=password)
 
-    def test_address_and_mail_need_the_password_once_the_set_up_is_done(self):
+    def mark_started(self):
+        with db.connect() as conn:
+            conn.execute("INSERT OR IGNORE INTO server_settings (key, value) VALUES ('setup.started', '1')")
+
+    def test_address_and_mail_need_the_password_outside_the_first_set_up(self):
+        self.mark_started()                                          # the assistant is at work: no password
         self.assertNotIn('name="confirm"', setuppage.mail_content("de"))
+        self.assertTrue(self.save("")["ok"])
         setup.finish()
+        self.check_password_needed()
+
+    def test_a_hub_from_before_the_assistant_asks_too(self):
+        self.assertFalse(setup.first_run())                          # nothing says "started" or "done"
+        self.check_password_needed()
+
+    def check_password_needed(self):
         self.assertIn('name="confirm"', setuppage.mail_content("de"))
         self.assertIn('name="confirm"', setuppage.access_content("de"))
+        with db.connect() as conn:                                   # one host job at a time: end the one of before
+            conn.execute("DELETE FROM host_jobs")
         self.assertEqual(self.save("").status_code, 403)
         self.assertEqual(self.save("wrong").status_code, 403)
         self.assertTrue(self.save("Oooo!pass12")["ok"])

@@ -19,13 +19,6 @@ def _lang(request: Request) -> str:
     return i18n.from_header(request.headers.get("accept-language"))
 
 
-def started() -> bool:
-    """True once this hub was set up with the assistant (the owner was made there): only then does the start page
-    send the owner back to the assistant until it is finished. A hub from before (or from a backup of one) never."""
-    with db.connect() as conn:
-        return conn.execute("SELECT 1 FROM server_settings WHERE key = 'setup.started'").fetchone() is not None
-
-
 @router.get("/setup", response_class=HTMLResponse)
 def setup_page(request: Request, step: str = ""):
     if users.owner_exists():
@@ -102,9 +95,9 @@ def save_settings(kind: str = Form(""), base_url: str = Form(""), tunnel_token: 
         return denied
     way, tls_cert, tls_key, tls_port, confirm = (v if isinstance(v, str) else ""
                                                  for v in (way, tls_cert, tls_key, tls_port, confirm))
-    # After the first set-up these settings decide where reset links point and who sends them: like every serious
+    # Outside the first set-up these settings decide where reset links point and who sends them: like every serious
     # action they need the password, so a stolen session alone can not redirect them.
-    denied = reauth(request, user, confirm) if setup.is_done() else None
+    denied = None if setup.first_run() else reauth(request, user, confirm)
     if denied:
         return denied
     values, tls = {}, None

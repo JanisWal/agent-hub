@@ -59,14 +59,14 @@ _https_door = {"worked": False}   # since this service started
 
 def plain_from_outside(request) -> bool:
     """Should this request be refused because it comes unencrypted from the internet although the hub has its own HTTPS
-    door? Only a server with its own public IP has that door (gate/tls.conf). Refused only when the set-up is done and a
-    request has come through the door since the service started, which proves that the way over HTTPS works. If it ever
-    stops working, a restart of the server opens the plain way again. The home network and the tunnel (a private peer)
-    are never refused."""
+    door? Only a server with its own public IP has that door (gate/tls.conf). Refused only outside the first set-up and
+    once a request has come through the door since the service started, which proves that the way over HTTPS works. If
+    it ever stops working, a restart of the server opens the plain way again. The home network and the tunnel (a private
+    peer) are never refused."""
     if throttle.gate_https(request):
         _https_door["worked"] = True
         return False
-    if not _https_door["worked"] or not setup.is_done():
+    if not _https_door["worked"] or setup.first_run():
         return False
     try:
         return ipaddress.ip_address(throttle.peer(request)).is_global

@@ -28,14 +28,12 @@ class PlainDoorTest(unittest.TestCase):
 
     def test_nothing_is_refused_before_https_has_worked_or_during_the_set_up(self):
         self.assertFalse(deps.plain_from_outside(request("8.8.8.8")))
-        setup.finish()
         self.assertFalse(deps.plain_from_outside(request("8.8.8.8")))          # no proof yet
-        with mock.patch.object(setup, "is_done", return_value=False):
+        with mock.patch.object(setup, "first_run", return_value=True):
             deps.plain_from_outside(request("8.8.8.8", https=True))
             self.assertFalse(deps.plain_from_outside(request("8.8.8.8")))      # still setting up
 
     def test_afterwards_only_the_internet_without_encryption_is_refused(self):
-        setup.finish()
         self.assertFalse(deps.plain_from_outside(request("8.8.8.8", https=True)))
         self.assertTrue(deps.plain_from_outside(request("8.8.8.8")))
         for peer in ("192.168.1.20", "10.1.2.3", "172.18.0.5", "127.0.0.1", "unknown"):
