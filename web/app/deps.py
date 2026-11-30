@@ -5,6 +5,7 @@ are turned into those answers in main.py, so a route just asks for its user. Som
 has a start password (given by an admin) may only reach /password until he has chosen his own.
 """
 import os
+from urllib.parse import urlsplit
 
 from fastapi import Request
 from fastapi.responses import JSONResponse, RedirectResponse
@@ -33,6 +34,23 @@ def is_https(request) -> bool:
 
 def cookie_secure(request) -> bool:
     return is_https(request)
+
+
+def cross_site(request) -> bool:
+    """Is this a request that changes something and was started by a page of another site? Then the browser would send
+    the visitor's login along without the visitor wanting anything. Browsers say where a request comes from:
+    Sec-Fetch-Site (over HTTPS), else Origin (also over plain HTTP in the home network). A request with neither comes
+    from no browser page (the runner, a script), so there is no foreign page that could misuse a login."""
+    if request.method in ("GET", "HEAD", "OPTIONS"):
+        return False
+    site = request.headers.get("sec-fetch-site")
+    if site:
+        return site not in ("same-origin", "none")
+    origin = request.headers.get("origin")
+    if origin is None:
+        return False
+    asked = {request.headers.get("host", ""), urlsplit(os.environ.get("HUB_BASE_URL", "").strip()).netloc}
+    return urlsplit(origin).netloc not in asked - {""}
 
 
 class LoginRequired(Exception):

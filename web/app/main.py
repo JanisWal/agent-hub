@@ -6,7 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from .deps import ApiLoginRequired, LoginRequired, PasswordChangeRequired, fail, is_https, redirect
+from .deps import ApiLoginRequired, LoginRequired, PasswordChangeRequired, cross_site, fail, is_https, redirect
 from .routes import (account, accounts, admin, ai, auth, backup, board, chat, checks, claude, devices, exports, files,
                      manager, memory, projects, resets, roles, runner, setup, system, todos, update)
 
@@ -56,7 +56,7 @@ CONTENT_POLICY = "; ".join((
 
 @app.middleware("http")
 async def safety_headers(request: Request, call_next):
-    response = await call_next(request)
+    response = fail(403) if cross_site(request) else await call_next(request)
     headers = response.headers
     headers.setdefault("Content-Security-Policy", CONTENT_POLICY)
     headers.setdefault("X-Content-Type-Options", "nosniff")
