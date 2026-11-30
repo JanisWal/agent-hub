@@ -20,10 +20,18 @@ def record(conn: sqlite3.Connection, *, user_id: int, project_id: int | None, pr
            credential: str, kind: str, tokens_in: int, tokens_out: int, cache_read: int = 0, cache_write: int = 0,
            role: str = "", purpose: str = "", seconds: int = 0, partial: bool = False, ref: int | None = None,
            now: int | None = None) -> None:
-    """Keep one call (the caller knows user and project: they come from the job). A call that used nothing is skipped."""
+    """Keep one call (the caller knows user and project: they come from the job). A call that used nothing is skipped,
+    and so is the end of a run told a second time with the same numbers (the runner repeats a message whose answer got
+    lost)."""
     numbers = [max(0, int(v or 0)) for v in (tokens_in, tokens_out, cache_read, cache_write, seconds)]
     tokens_in, tokens_out, cache_read, cache_write, seconds = numbers
     if not (tokens_in or tokens_out):
+        return
+    if kind == "run" and ref is not None and conn.execute(
+            "SELECT 1 FROM ai_usage WHERE user_id = ? AND project_id IS ? AND kind = 'run' AND ref = ? AND tokens_in = ?"
+            " AND tokens_out = ? AND cache_read = ? AND cache_write = ? AND seconds = ?",
+            (user_id, project_id, ref, tokens_in, tokens_out, min(cache_read, tokens_in), min(cache_write, tokens_in),
+             seconds)).fetchone():
         return
     conn.execute(
         "INSERT INTO ai_usage (user_id, project_id, provider, model, credential, kind, role, purpose, ref, tokens_in,"

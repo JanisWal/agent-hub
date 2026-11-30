@@ -7,7 +7,8 @@ Settings per user and AI (agent_settings, `api.<provider>.<name>`):
 - scope: "all", "runs" (agent runs only), "chat" (manager chat and the hub's small jobs only);
 - daily: at most this many thousand tokens a day through the key (0 = no limit); over it the key waits until tomorrow.
 The key itself is a connection of its own (ai_link: "claude-api", "chatgpt-api"), checked and kept by the runner.
-Which one a job used stands with it (chat_messages.credential, agent_runs.credential), so the daily limit counts it.
+Which one a job takes stands with it (chat_messages.credential, agent_runs.credential); what each call used, and with
+which of the two, stands in the usage ledger, so the daily limit counts exactly that.
 """
 import sqlite3
 import time
@@ -56,16 +57,12 @@ def _day_start(now: float) -> int:
 
 
 def spent_today(conn: sqlite3.Connection, user_id: int, provider: str, now: float | None = None) -> int:
-    """Tokens (in and out) the user's key of this AI used since midnight."""
+    """Tokens (in and out) the user's key of this AI used since midnight, from the usage ledger (usage.py): it knows
+    for every single call whether the plan or the key paid it."""
     since = _day_start(now if now is not None else time.time())
-    chats = conn.execute("SELECT COALESCE(SUM(tokens_in + tokens_out), 0) FROM chat_messages WHERE user_id = ?"
-                         " AND provider = ? AND credential = 'api' AND created_at >= ?",
-                         (user_id, provider, since)).fetchone()[0]
-    runs = conn.execute("SELECT COALESCE(SUM(r.tokens_in + r.tokens_out), 0) FROM agent_runs r JOIN agent_tasks t"
-                        " ON t.id = r.task_id JOIN projects p ON p.id = t.project_id WHERE p.user_id = ?"
-                        " AND r.provider = ? AND r.credential = 'api' AND r.created_at >= ?",
-                        (user_id, provider, since)).fetchone()[0]
-    return int(chats) + int(runs)
+    return int(conn.execute("SELECT COALESCE(SUM(tokens_in + tokens_out), 0) FROM ai_usage WHERE user_id = ?"
+                            " AND provider = ? AND credential = 'api' AND created_at >= ?",
+                            (user_id, provider, since)).fetchone()[0])
 
 
 def plan_in(conn: sqlite3.Connection, user_id: int, provider: str) -> bool:
