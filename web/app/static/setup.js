@@ -38,8 +38,7 @@
     var tries = 0;
     function ask() {
       tries += 1;
-      return fetch("/setup/job/" + job, { credentials: "same-origin" })
-        .then(function (r) { return r.json(); })
+      return AgentHub.send("/setup/job/" + job)
         .then(function (data) {
           if (data.state === "ok") return "ok";
           if (data.state === "failed") return "failed:" + (data.reason || "");
@@ -96,8 +95,7 @@
     function probe(tries) {
       tries = typeof tries === "number" ? tries : 1;
       say(note, form.dataset.probing, true);
-      return fetch(form.dataset.probe, { method: "POST", credentials: "same-origin" })
-        .then(function (r) { return r.json(); })
+      return AgentHub.send(form.dataset.probe, null)
         .then(function (data) {
           if (!data.found && tries > 1) return wait(5000).then(function () { return probe(tries - 1); });
           say(note, data.text || card.dataset.failed);
@@ -117,8 +115,7 @@
       var body = new FormData(form);
       body.append("kind", form.getAttribute("data-setup-form"));
       save.disabled = true;
-      fetch(form.dataset.url, { method: "POST", body: body, credentials: "same-origin" })
-        .then(function (r) { return r.json().then(function (data) { data.status = r.status; return data; }); })
+      AgentHub.send(form.dataset.url, body)
         .then(function (data) {
           if (!data.ok) {
             save.disabled = false;

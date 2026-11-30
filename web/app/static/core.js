@@ -67,6 +67,59 @@
     });
   }
 
+  // --- the hub's answers ----------------------------------------------------------------------------------------------
+  // JSON from the hub is read here and nowhere else (a request where only success counts, HTML or a file stay a plain
+  // fetch). `body`: left out = a question (GET); null = send without fields; {name: value} = these fields; FormData or
+  // a file = as it is. Resolves with what the hub sent, plus `ok` (the status is fine and the hub does not say
+  // otherwise) and `http` (the status code; not `status`, some answers have a field of that name). Rejects when the hub
+  // did not answer: not reached, or something else answered, like the page shown while it restarts (`http` 0 or that
+  // page's code), so a caller that waits for a restart just tries again.
+  function fields(values) {
+    var body = new FormData();
+    Object.keys(values || {}).forEach(function (key) { body.append(key, values[key]); });
+    return body;
+  }
+  function noAnswer(code) {
+    var problem = new Error("no answer");
+    problem.http = code;
+    return problem;
+  }
+  function send(url, body) {
+    var init = { credentials: "same-origin" };
+    if (body === undefined) init.cache = "no-store";
+    else {
+      init.method = "POST";
+      if (body !== null) init.body = body instanceof FormData || body instanceof Blob ? body : fields(body);
+    }
+    return fetch(url, init).then(function (response) {
+      return response.json().then(function (data) {
+        var answer = data && typeof data === "object" ? data : {};
+        answer.ok = response.ok && answer.ok !== false;
+        answer.http = response.status;
+        return answer;
+      }, function () { throw noAnswer(response.status); });
+    }, function () { throw noAnswer(0); });
+  }
+  // For a chain that goes on only when it worked: else it rejects with an Error whose message is the hub's, or
+  // `otherwise` (the page's own words), with `http` as above.
+  function must(url, body, otherwise) {
+    return send(url, body).then(function (answer) {
+      if (answer.ok) return answer;
+      var problem = new Error(answer.message || otherwise);
+      problem.http = answer.http;
+      throw problem;
+    }, function (problem) {
+      problem.message = otherwise;
+      throw problem;
+    });
+  }
+  // A message at its fixed place: the text, or hidden without one.
+  function say(el, text) {
+    if (!el) return;
+    el.textContent = text || "";
+    el.hidden = !text;
+  }
+
   var acting = 0;
   function fold(el) {            // the row folds away: height, opacity and a little scale, then it is hidden
     var height = el.getBoundingClientRect().height;
@@ -258,7 +311,7 @@
     }
   });
 
-  window.AgentHub = Object.assign(window.AgentHub || {}, { validate: validate, clear: clear, reload: reload, swap: swap, act: act, live: live, hold: hold, copyButton: copyButton });
+  window.AgentHub = Object.assign(window.AgentHub || {}, { validate: validate, clear: clear, reload: reload, swap: swap, act: act, live: live, hold: hold, copyButton: copyButton, send: send, must: must, fields: fields, say: say });
 
   document.addEventListener("submit", function (event) {
     var form = event.target;

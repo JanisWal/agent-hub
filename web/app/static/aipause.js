@@ -9,8 +9,7 @@
     button.disabled = true;
     var body = new FormData();
     body.append("on", button.getAttribute("aria-pressed") === "true" ? "0" : "1");
-    fetch("/ai/pause", { method: "POST", body: body, credentials: "same-origin" })
-      .then(function (r) { return r.json(); })
+    AgentHub.send("/ai/pause", body)
       .then(function (data) {
         if (!data.ok) return;
         button.classList.toggle("paused", data.paused);

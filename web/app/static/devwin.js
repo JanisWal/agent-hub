@@ -26,8 +26,9 @@
   function url(rest) { return "/devices/" + current.id + rest; }
   function cap(s) { return s.replace(/(^|[_-])([a-z])/g, function (m, x, c) { return c.toUpperCase(); }); }
   function getJSON(u) {
-    return fetch(u, { credentials: "same-origin" }).then(function (r) {
-      return r.json().catch(function () { return { ok: false }; }).then(function (d) { d.status = r.status; return d; });
+    return AgentHub.send(u).catch(function (problem) {
+      if (!problem.http) throw problem;
+      return { ok: false, http: problem.http };
     });
   }
   function when(stamp) { return stamp ? new Date(stamp * 1000).toLocaleString(document.documentElement.lang || "de") : ""; }
@@ -277,7 +278,7 @@
     });
   });
   function guarded(answer) {
-    if (answer.status === 403 && answer.error === "grant") { granted = false; select(panel); return false; }
+    if (answer.http === 403 && answer.error === "grant") { granted = false; select(panel); return false; }
     if (!answer.ok) { status(err(answer.error)); return false; }
     return true;
   }

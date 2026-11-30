@@ -202,7 +202,7 @@
   }
 
   function load() {
-    fetch(url).then(function (r) { return r.json(); }).then(function (data) {
+    AgentHub.send(url).then(function (data) {
       if (!data.ok) return;
       render(data.messages);
       // A lost sign-in shows in the menu at once, not only after the next page load (claude.js).
@@ -237,8 +237,7 @@
     if (!input.value.trim()) { input.focus(); return; }
     problem("");
     var data = new FormData(form);
-    fetch(url, { method: "POST", body: data })
-      .then(function (r) { return r.json().catch(function () { return {}; }); })
+    AgentHub.send(url, data)
       .then(function (data) {
         if (data.ok) { form.reset(); fit(); load(); } else problem(data.message || "");
       })

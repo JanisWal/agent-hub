@@ -51,16 +51,15 @@
   }
 
   function loadGuide(family) {
-    return fetch(url("/setup") + "?family=" + encodeURIComponent(family), { credentials: "same-origin" })
-      .then(function (r) { return r.json(); }).then(function (d) {
+    return AgentHub.send(url("/setup") + "?family=" + encodeURIComponent(family))
+      .then(function (d) {
         guide = {};
         (d.steps || []).forEach(function (s) { guide[s.step] = s; });
         fillGuide();
       });
   }
   function loadDevice() {
-    return fetch(url("/info"), { credentials: "same-origin" }).then(function (r) { return r.json(); })
-      .then(function (d) { if (d.ok) device = d.device; return device; });
+    return AgentHub.send(url("/info")).then(function (d) { if (d.ok) device = d.device; return device; });
   }
 
   function show(i) {

@@ -9,8 +9,7 @@ document.querySelectorAll("[data-settings-url]").forEach(function (area) {
   function save(name, value, done) {
     var data = new FormData();
     data.append(name, value);
-    fetch(area.dataset.settingsUrl, { method: "POST", body: data })
-      .then(function (r) { return r.json().catch(function () { return {}; }); })
+    AgentHub.send(area.dataset.settingsUrl, data)
       .then(function (answer) { done(answer.ok ? answer : null); })
       .catch(function () { done(null); });
   }

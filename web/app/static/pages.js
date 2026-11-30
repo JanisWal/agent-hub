@@ -308,19 +308,14 @@
         var all = grids();
         if (!compact.matches) goTo(all.indexOf(endGrid));
         if (order() === before && endGrid === startGrid) return;
-        fetch("/projects/move", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            id: Number(tile.dataset.id),
-            page: all.indexOf(endGrid) + 1,
-            index: tilesOf(endGrid).indexOf(tile)
-          })
-        }).then(function (response) {
-          return response.ok ? response.json() : null;
-        }).then(function (result) {
+        // A Blob with its type: the route reads JSON.
+        AgentHub.send("/projects/move", new Blob([JSON.stringify({
+          id: Number(tile.dataset.id),
+          page: all.indexOf(endGrid) + 1,
+          index: tilesOf(endGrid).indexOf(tile)
+        })], { type: "application/json" })).then(function (result) {
           // Another page, or a full page that pushed a tile on: let the server lay it out.
-          if (!result) reloadQuietly();
+          if (!result.ok) reloadQuietly();
           else if (endGrid !== startGrid || tilesOf(endGrid).length > SIZE) reloadQuietly("/?page=" + result.page);
         }).catch(function () { reloadQuietly(); });
       }

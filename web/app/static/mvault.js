@@ -75,8 +75,7 @@
   function dayKey(date) { return date.getFullYear() + "-" + (date.getMonth() + 1) + "-" + date.getDate(); }
   function time(date) { return date.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" }); }
   function loadArchive() {
-    fetch("/projects/" + projectId + "/chat/archive", { credentials: "same-origin" })
-      .then(function (r) { return r.json(); })
+    AgentHub.send("/projects/" + projectId + "/chat/archive")
       .then(function (data) { if (data.ok) renderArchive(data.entries); })
       .catch(function () {});
   }
@@ -170,9 +169,8 @@
     if (!row || !details.open) return;
     var box = details.querySelector(".version-text");
     if (box.dataset.loaded) return;
-    fetch("/memory/versions/" + row.dataset.id, { credentials: "same-origin" })
-      .then(function (response) { return response.ok ? response.json() : null; })
-      .then(function (data) { if (data && data.ok) { box.textContent = data.text; box.dataset.loaded = "1"; } })
+    AgentHub.send("/memory/versions/" + row.dataset.id)
+      .then(function (data) { if (data.ok) { box.textContent = data.text; box.dataset.loaded = "1"; } })
       .catch(function () {});
   }, true);   // toggle does not bubble
   vault.addEventListener("click", function (event) {

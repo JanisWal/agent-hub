@@ -14,8 +14,7 @@
       event.preventDefault();
       var body = new FormData(form);
       form.querySelector("[name=key]").value = "";   // the key does not stay in the page
-      fetch("/ai/" + provider + "/api", { method: "POST", body: body })
-        .then(function (r) { return r.json().catch(function () { return {}; }); })
+      AgentHub.send("/ai/" + provider + "/api", body)
         .then(function (data) {
           if (!data.ok) { say(form.dataset.failed); return; }
           say(form.dataset.saved);

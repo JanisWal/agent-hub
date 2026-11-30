@@ -5,17 +5,8 @@
 (function () {
   "use strict";
 
-  function post(url, fields) {
-    var body = new FormData();
-    Object.keys(fields || {}).forEach(function (k) { body.append(k, fields[k]); });
-    return fetch(url, { method: "POST", body: body, credentials: "same-origin" }).then(function (r) {
-      return r.json().then(function (data) { data.status = r.status; return data; }, function () { return { ok: false, status: r.status }; });
-    });
-  }
-  function getJson(url) {
-    return fetch(url, { credentials: "same-origin" }).then(function (r) { return r.json(); });
-  }
-  function say(el, text) { if (!el) return; el.textContent = text || ""; el.hidden = !text; }
+  function post(url, values) { return AgentHub.send(url, values || {}); }
+  var say = AgentHub.say;
   function steps(root, name) {
     Array.prototype.forEach.call(root.children, function (child) {
       if (child.hasAttribute("data-step")) child.hidden = child.getAttribute("data-step") !== name;
@@ -138,7 +129,7 @@
     var kind = box.querySelector("[data-backup-kind]");
     var note = noteOf(box);
     function poll(tries) {
-      getJson(box.dataset.state).then(function (data) {
+      AgentHub.send(box.dataset.state).then(function (data) {
         if (!data.ok) return;
         refreshList(data.list);
         if (data.job.state === "running" && tries < 2400) {
@@ -181,7 +172,7 @@
       select.dispatchEvent(new Event("agenthub:options"));   // core.js builds the list again
     }
     function follow(job, tries) {
-      getJson("/backup/drives/" + job).then(function (data) {
+      AgentHub.send("/backup/drives/" + job).then(function (data) {
         if (data.state === "running" && tries < 60) { setTimeout(function () { follow(job, tries + 1); }, 1500); return; }
         select.disabled = false;
         if (data.state === "ok") fill(data.options, data.chosen);
@@ -338,7 +329,7 @@
     });
 
     function waitCheck(job, tries) {
-      getJson(base + "/state?job=" + job).then(function (data) {
+      AgentHub.send(base + "/state?job=" + job).then(function (data) {
         if (data.stage === "checking" && tries < 1200) { setTimeout(function () { waitCheck(job, tries + 1); }, 2000); return; }
         if (data.stage === "failed") {
           if ((data.upload || source) && (data.reason === "wrong_key" || data.reason === "bad_key")) {
@@ -380,7 +371,7 @@
 
     function waitDone(tries) {
       // The hub stops and starts again; until then the requests fail. Then it says how it went.
-      fetch("/restore/done", { credentials: "same-origin" }).then(function (r) { return r.json(); }).then(function (data) {
+      AgentHub.send("/restore/done").then(function (data) {
         if (data.done === true) { steps(root, "done"); return; }
         if (data.done === false) { fail("apply"); return; }
         if (tries < 900) setTimeout(function () { waitDone(tries + 1); }, 3000);
@@ -400,12 +391,13 @@
       button.addEventListener("click", function () {
         source = "";
         stage = "pick";
-        post(base + "/cancel").then(function () { steps(root, "pick"); view("main"); });
+        var after = function () { steps(root, "pick"); view("main"); };
+        post(base + "/cancel").then(after, after);
       });
     });
     root.querySelector("[data-restore-again]").addEventListener("click", function () {
-      getJson(base + "/state").then(show, function () { steps(root, "pick"); });
+      AgentHub.send(base + "/state").then(show, function () { steps(root, "pick"); });
     });
-    getJson(base + "/state").then(show, function () {});
+    AgentHub.send(base + "/state").then(show, function () {});
   });
 })();

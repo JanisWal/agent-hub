@@ -492,19 +492,10 @@
   if (notice) { say(errorBox, notice); store("files-notice", ""); }
 
   // --- calls
-  function call(url, body, method) {
-    return fetch(url, { method: method || "POST", body: body }).then(function (response) {
-      return response.json().catch(function () { return {}; }).then(function (data) {
-        if (!response.ok || !data.ok) throw new Error(data.message || tile.dataset.errNet);
-        return data;
-      });
-    }, function () { throw new Error(tile.dataset.errNet); });
+  function call(url, body, method) {   // sends, also without fields, unless the method is "GET"
+    return AgentHub.must(url, method === "GET" ? undefined : body || null, tile.dataset.errNet);
   }
-  function fields(values) {
-    var body = new FormData();
-    Object.keys(values).forEach(function (key) { body.append(key, values[key]); });
-    return body;
-  }
+  var fields = AgentHub.fields;
 
   // --- upload: the engine is upload.js (resume after a break, request sizes by the measured speed, retries); this
   // part only shows it: a row for every file at once, speed and time left, a cross to cancel

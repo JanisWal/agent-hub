@@ -30,14 +30,7 @@
     var source = iconBox && iconBox.content.querySelector('[data-icon="' + name + '"] svg');   // a <template> of files.js
     return source ? source.cloneNode(true) : document.createElement("span");
   }
-  function call(url, body) {
-    return fetch(url, { method: body ? "POST" : "GET", body: body, credentials: "same-origin" }).then(function (response) {
-      return response.json().catch(function () { return {}; }).then(function (data) {
-        if (!response.ok || !data.ok) throw new Error(data.message || text.errNet);
-        return data;
-      });
-    }, function () { throw new Error(text.errNet); });
-  }
+  function call(url, body) { return AgentHub.must(url, body || undefined, text.errNet); }
 
   function failureText(kind, withContents) {
     if (kind === "timeout") return text.failTimeout;

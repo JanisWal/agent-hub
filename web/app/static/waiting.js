@@ -11,12 +11,7 @@
     Object.keys(values).forEach(function (key) { body.append(key, values[key]); });
     item.classList.add("sending");
     say("");
-    return fetch(url, { method: "POST", body: body, credentials: "same-origin" }).then(function (response) {
-      return response.json().catch(function () { return {}; }).then(function (data) {
-        if (!response.ok || !data.ok) throw new Error(data.message || tile.dataset.errNet || "");
-        return data;
-      });
-    }).then(function () {
+    return AgentHub.must(url, body, tile.dataset.errNet || "").then(function () {
       var parts = ["waiting"].concat(document.getElementById("board") ? ["board", "board-state"] : []);
       return AgentHub.swap(parts).catch(function () { AgentHub.reload(); });
     }, function (problem) { item.classList.remove("sending"); say(problem.message); });
