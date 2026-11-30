@@ -167,14 +167,15 @@ def _next_ai(conn: sqlite3.Connection, row: sqlite3.Row, failed: str | None = No
 
 
 def _switch(conn: sqlite3.Connection, row: sqlite3.Row, provider: str, failed: str) -> None:
-    """Give the question to another AI of the same user: its model and level for the manager, the failed AI noted."""
+    """Give the question to another AI of the same user: its model and level for the manager, the failed AI noted. It
+    starts on its normal way there: that the AI before ran on the user's API key says nothing about the next one."""
     if row["kind"] == "status":   # a status round stays on the cheapest model of the other AI
         model, effort = catalog.light(provider)
     else:
         model, effort = agents._choice(conn, row["user_id"], "chef", provider)
     tried = ",".join(p for p in dict.fromkeys([*row["tried"].split(","), failed]) if p)
-    conn.execute("UPDATE chat_messages SET provider = ?, model = ?, effort = ?, tried = ? WHERE id = ?",
-                 (provider, model, effort, tried, row["id"]))
+    conn.execute("UPDATE chat_messages SET provider = ?, model = ?, effort = ?, tried = ?, credential = 'plan'"
+                 " WHERE id = ?", (provider, model, effort, tried, row["id"]))
 
 
 def claim_next(now: int | None = None) -> ChatJob | None:
