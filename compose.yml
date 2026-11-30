@@ -206,3 +206,8 @@ networks:
   agents:                          # the network of the agent containers: no route anywhere except to "egress"
     name: agent-hub-agents
     internal: true
+    # "internal" alone still lets a container reach the server itself at the network's gateway address (SSH, any port
+    # the server listens on). "isolated" gives the server no address in this network at all. Needs Docker 28 or newer
+    # (deploy/steps/20-docker.sh checks it, 50-build.sh makes an older network anew).
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated

@@ -27,6 +27,9 @@ else
   systemctl enable --now docker > /dev/null 2>&1 || true
   docker compose version > /dev/null || die "Docker ließ sich nicht starten."
 fi
+version=$(docker version --format '{{.Server.Version}}')
+[ "${version%%.*}" -ge 28 ] 2> /dev/null \
+  || die "Docker $version ist zu alt: Der Hub braucht Docker 28 oder neuer, damit die KI-Läufe den Server nicht erreichen. Bitte Docker aktualisieren."
 for cmdline in /boot/firmware/cmdline.txt /boot/cmdline.txt; do
   if [ -f "$cmdline" ]; then
     if ! grep -q "cgroup_memory=1" "$cmdline"; then
