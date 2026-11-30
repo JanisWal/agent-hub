@@ -170,30 +170,71 @@ def _read_only(files_dir: str | None, code_dir: str | None = None) -> list[str]:
     return mounts
 
 
-def _check_container(memory: str, image: str, network: str) -> None:
-    """The fixed values of a `docker run`: a memory size and plain names. ValueError for anything else."""
+CORES = 2        # processor cores of a job, until the owner says otherwise (LIMITS)
+PIDS = 256       # processes of a job, likewise
+_CONTAINER_NAME = re.compile(r"agent-(chat|run|test|login|login-chatgpt)-[0-9]+")
+_WRITABLE = ("/work", "/login")   # the only places in a container a host folder may be written to
+_NO_PROXY = {"NO_PROXY": "egress", "no_proxy": "egress"}   # the gateway is reached directly, never through the proxy
+
+
+def cores(wanted: int) -> str:
+    """`wanted` processor cores, never more than the server has: Docker refuses to start a container that asks for more."""
+    return str(min(wanted, os.cpu_count() or wanted))
+
+
+def sandbox(*, name: str, user_id: int, image: str, program: list[str], proxy: str, home: tuple[str, str] | None = None,
+            env: dict | None = None, writable: tuple[str, str] | None = None, files_dir: str | None = None,
+            code_dir: str | None = None, workdir: str | None = None, tmp: str = "64m", stdin: bool = True,
+            terminal: bool = False, memory: str = "480m", network: str = NETWORK) -> list[str]:
+    """The `docker run` of every container that does a job of a user: an AI, the project's tests, a sign-in. What such a
+    container may do is decided here and nowhere else:
+
+    - it runs as the user's own unprivileged number, without any capability and without a way to gain one
+    - its file system is read-only; it can write to memory (/tmp and its `home`) and to at most one folder of the server
+      (`writable`: the folder and where it appears, one of _WRITABLE)
+    - the user's files (/files) and the project's code (/code) are mounted read-only
+    - memory, processes and cores are limited
+    - its network is the placeholder that jobnet.py replaces by one of its own; `proxy` is the only way out
+    - the image is never fetched from a registry: it is one the server built itself
+
+    ValueError for anything unexpected; nothing from a task's text ever gets here."""
+    if not isinstance(name, str) or not _CONTAINER_NAME.fullmatch(name):
+        raise ValueError("bad name")
+    uid = run_uid(user_id)
     if not re.fullmatch(r"[0-9]+[mg]", memory) or not re.fullmatch(r"[a-z0-9][a-z0-9_.-]*", image + network):
         raise ValueError("bad image, network or memory")
+    command = ["docker", "run", "--rm", "--init", "--pull=never", *(["-t"] if terminal else []),
+               *(["-i"] if stdin else []), "--name", name, "--user", f"{uid}:{uid}",
+               "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",
+               "--tmpfs", f"/tmp:rw,size={tmp},mode=1777",
+               "--memory", memory, "--memory-swap", memory, "--pids-limit", str(PIDS), "--cpus", cores(CORES),
+               "--network", network]
+    if home is not None:
+        command += ["--tmpfs", f"{home[0]}:rw,size={home[1]},mode=1777"]
+    if writable is not None:
+        folder, target = writable
+        if target not in _WRITABLE:
+            raise ValueError("bad writable folder")
+        command += ["--mount", f"type=bind,src={_folder(folder, 'writable')},dst={target}"]
+    command += _read_only(files_dir, code_dir)
+    if workdir is not None:
+        command += ["--workdir", workdir]
+    values = {**(env or {}), "HTTPS_PROXY": proxy, "https_proxy": proxy}
+    return command + [part for key, value in values.items() for part in ("-e", f"{key}={value}")] + [image, *program]
 
 
-def _proxy_env(url: str) -> list[str]:
-    return ["-e", f"HTTPS_PROXY={url}", "-e", f"https_proxy={url}"]
-
-
-def _claude_env(ticket: str, api: bool = False) -> list[str]:
-    """How a run reaches Claude: an empty home in memory, the ticket as its token, every request to the gateway
-    (never past the proxy: NO_PROXY), nothing else sent to Anthropic. The ticket stands on the command line of
-    `docker run`, which is fine: it only counts inside the agent network and only while the run lasts."""
+def _claude_env(ticket: str, api: bool = False) -> dict:
+    """How a job reaches Claude: its home in memory (_CLAUDE_HOME), the ticket as its token, every request to the
+    gateway (never past the proxy), nothing else sent to Anthropic. The ticket stands on the command line of
+    `docker run`, which is fine: it only counts inside the job's network and only while the job lasts."""
     if not isinstance(ticket, str) or not _TICKET.fullmatch(ticket):
         raise ValueError("bad ticket")
-    return [
-        "--tmpfs", "/home/claude:rw,size=32m,mode=1777",
-        "-e", "HOME=/home/claude", "-e", "CLAUDE_CONFIG_DIR=/home/claude/.claude",
-        "-e", f"{'ANTHROPIC_API_KEY' if api else 'CLAUDE_CODE_OAUTH_TOKEN'}={ticket}", "-e", f"ANTHROPIC_BASE_URL={GATEWAY}",
-        "-e", "NO_PROXY=egress", "-e", "no_proxy=egress", "-e", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
-    ]
+    return {"HOME": "/home/claude", "CLAUDE_CONFIG_DIR": "/home/claude/.claude",
+            "ANTHROPIC_API_KEY" if api else "CLAUDE_CODE_OAUTH_TOKEN": ticket, "ANTHROPIC_BASE_URL": GATEWAY,
+            **_NO_PROXY, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
 
 
+_CLAUDE_HOME = ("/home/claude", "32m")
 RUN_PROXY = {"together": WEB_PROXY, "apart": API_PROXY}   # the role's switch "web + code together"
 
 
@@ -215,34 +256,24 @@ def build_command(*, run_id: int, user_id: int, model: str, work_dir: str, ticke
     run_id = _number(run_id, "run_id")
     if net not in RUN_PROXY:
         raise ValueError("unknown net mode")
-    uid = run_uid(user_id)
     model_args = _model_args(model, effort)
-    _check_container(memory, image, network)
-    work = _folder(work_dir, "work_dir")
-    return [
-        "docker", "run", "--rm", "--init", "-i", "--name", f"agent-run-{run_id}",
-        "--user", f"{uid}:{uid}",
-        "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-        "--read-only", "--tmpfs", "/tmp:rw,size=64m,mode=1777",
-        "--memory", memory, "--memory-swap", memory, "--pids-limit", "256", "--cpus", "2",
-        "--network", network,
-        "--mount", f"type=bind,src={work},dst=/work", "--workdir", "/work", *_read_only(files_dir),
-        # Agents may use the internet (Janis, 08.11.2026): public hosts only, never the home network; per role switch.
-        *_claude_env(ticket, api), *_proxy_env(RUN_PROXY[net]),
-        image,
+    return sandbox(
+        name=f"agent-run-{run_id}", user_id=user_id, image=image, network=network, memory=memory,
+        writable=(work_dir, "/work"), workdir="/work", files_dir=files_dir, home=_CLAUDE_HOME,
+        # Agents may use the internet (the role's switch): public hosts only, never the home network.
+        env=_claude_env(ticket, api), proxy=RUN_PROXY[net],
         # Inside the isolated container the agent may use its tools freely; the prompt comes via stdin. stream-json:
-        # one line per event, so the runner sees that the run moves on (no fixed time limit, 22.11.2026) and can show
-        # its thoughts; the summaries are only displayed.
-        "claude", "-p", *model_args, "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-        "--thinking-display", "summarized", "--dangerously-skip-permissions", *_hub_mcp(hub_tools),
-    ]
+        # one line per event, so the runner sees that the run moves on (no fixed time limit) and can show its
+        # thoughts; the summaries are only displayed.
+        program=["claude", "-p", *model_args, "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+                 "--thinking-display", "summarized", "--dangerously-skip-permissions", *_hub_mcp(hub_tools)])
 
 
 TEST_SECONDS = 300   # the project's tests (hub-test.sh) at most, until the hub says otherwise (limits)
 
 # The container of a job as the owner set it (web/app/serversettings.run_limits, 21.11.2026), checked here again: a
 # value out of its range or of the wrong type falls back to the one the Pi has always used.
-LIMITS = {"memory_mb": (480, 256, 65536), "cpus": (2, 1, 64), "pids": (256, 64, 65536),
+LIMITS = {"memory_mb": (480, 256, 65536), "cpus": (CORES, 1, 64), "pids": (PIDS, 64, 65536),
           # an agent run ends after this long without output, or after the longest time of work (22.11.2026)
           "silence_seconds": (900, 60, 86400), "max_seconds": (14400, 600, 172800),
           "chat_seconds": (200, 60, 86400), "test_seconds": (TEST_SECONDS, 60, 86400),
@@ -273,7 +304,7 @@ def apply_limits(command: list[str], limits: dict) -> list[str]:
         elif flag == "--pids-limit":
             out[i + 1] = str(limits["pids"])
         elif flag == "--cpus":
-            out[i + 1] = str(limits["cpus"])
+            out[i + 1] = cores(limits["cpus"])
         elif flag == "--tmpfs" and out[i + 1].startswith("/tmp:"):
             size = re.search(r"size=([0-9]+)m", out[i + 1])
             if size:
@@ -290,19 +321,11 @@ def build_test_command(*, run_id: int, user_id: int, work_dir: str, net: str = "
     run_id = _number(run_id, "run_id")
     if net not in RUN_PROXY:
         raise ValueError("unknown net mode")
-    uid = run_uid(user_id)
-    _check_container(memory, image, network)
-    work = _folder(work_dir, "work_dir")
-    return [
-        "docker", "run", "--rm", "--init", "--name", f"agent-test-{run_id}", "--user", f"{uid}:{uid}",
-        "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-        "--read-only", "--tmpfs", "/tmp:rw,size=128m,mode=1777", "--tmpfs", "/home/test:rw,size=64m,mode=1777",
-        "-e", "HOME=/home/test", "-e", "CI=1",
-        "--memory", memory, "--memory-swap", memory, "--pids-limit", "256", "--cpus", "2",
-        "--network", network, *_proxy_env(RUN_PROXY[net]),
-        "--mount", f"type=bind,src={work},dst=/work", "--workdir", "/work",
-        image, "timeout", str(int(test_seconds)), "sh", "hub-test.sh",
-    ]
+    return sandbox(
+        name=f"agent-test-{run_id}", user_id=user_id, image=image, network=network, memory=memory, stdin=False,
+        writable=(work_dir, "/work"), workdir="/work", tmp="128m", home=("/home/test", "64m"),
+        env={"HOME": "/home/test", "CI": "1"}, proxy=RUN_PROXY[net],
+        program=["timeout", str(int(test_seconds)), "sh", "hub-test.sh"])
 
 
 def build_chat_command(*, chat_id: int, user_id: int, model: str, ticket: str, mode: str = "all",
@@ -317,11 +340,9 @@ def build_chat_command(*, chat_id: int, user_id: int, model: str, ticket: str, m
     name = name or f"agent-chat-{chat_id}"     # "agent-run-<n>" for a brief agent run (runner.do_run)
     if not _NAME.fullmatch(name):
         raise ValueError("bad name")
-    uid = run_uid(user_id)
     model_args = _model_args(model, effort)
     if mode not in CHAT_MODES:
         raise ValueError("unknown mode")
-    _check_container(memory, image, network)
     spec = CHAT_MODES[mode]
     tools = spec["tools"] + (READ_TOOLS if files_dir or code_dir else ())   # reading the user's files and the code
     if mode == "sort":
@@ -332,26 +353,18 @@ def build_chat_command(*, chat_id: int, user_id: int, model: str, ticket: str, m
     # Nothing of the run is kept: no saved login, no settings, so a changed configuration (a hook, say) can not
     # reach a later run either.
     runs_code = "Bash" in tools
-    return [
-        "docker", "run", "--rm", "--init", "-i", "--name", name,
-        "--user", f"{uid}:{uid}",
-        "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-        "--read-only", "--tmpfs", f"/tmp:rw,size={'128m' if runs_code else '64m'},mode=1777", "--workdir", "/tmp",
-        "--memory", memory, "--memory-swap", memory, "--pids-limit", "256", "--cpus", "2",
-        "--network", network, *_read_only(files_dir, code_dir),
-        *_claude_env(ticket, api), "-e", "PYTHONDONTWRITEBYTECODE=1",
-        *_proxy_env(spec["proxy"]),
-        image,
-        # stream-json: one line per event, so the runner can show the thoughts while they come (Janis, 18.11.2026);
-        # the summaries are only displayed, the thinking itself is the same and costs the same.
-        "claude", "-p", *model_args, "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-        "--thinking-display", "summarized", "--no-session-persistence",
-        # Exactly the tools of the mode. In -p mode nobody can confirm a permission, so exactly these are
-        # allowed; --max-turns keeps a search or a program from running away (and eating quota).
-        "--tools", ",".join(t for t in tools if not t.startswith("mcp__")),
-        *(["--allowedTools", " ".join(tools)] if tools else []), *mcp,
-        "--max-turns", str(spec["turns"]),
-    ]
+    return sandbox(
+        name=name, user_id=user_id, image=image, network=network, memory=memory, workdir="/tmp",
+        tmp="128m" if runs_code else "64m", files_dir=files_dir, code_dir=code_dir, home=_CLAUDE_HOME,
+        env={**_claude_env(ticket, api), "PYTHONDONTWRITEBYTECODE": "1"}, proxy=spec["proxy"],
+        # stream-json: one line per event, so the runner can show the thoughts while they come; the summaries are only
+        # displayed, the thinking itself is the same and costs the same.
+        program=["claude", "-p", *model_args, "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+                 "--thinking-display", "summarized", "--no-session-persistence",
+                 # Exactly the tools of the mode. In -p mode nobody can confirm a permission, so exactly these are
+                 # allowed; --max-turns keeps a search or a program from running away (and eating quota).
+                 "--tools", ",".join(t for t in tools if not t.startswith("mcp__")),
+                 *(["--allowedTools", " ".join(tools)] if tools else []), *mcp, "--max-turns", str(spec["turns"])])
 
 # What Claude Code says when the AI refused the token (only read in an error answer): the connection is shown as
 # expired and the token is deleted, so only clear words count, never a bare "log in" or "oauth" (20.11.2026).
@@ -512,24 +525,15 @@ def parse_chat_output(stdout: str) -> tuple[bool, str, int, int, bool]:
 
 def build_login_command(*, user_id: int, image: str = IMAGE, network: str = NETWORK,
                         memory: str = "480m") -> list[str]:
-    """The `docker run` command of one sign-in, same restrictions as a run but with a terminal (it asks for the
-    code there). `claude setup-token` (14.11.2026): the normal login ran out after about a day without a screen;
-    the setup token lasts a year. It prints the token at the end and saves nothing (its home is in memory and
-    gone with the container); the runner takes the token from the terminal and keeps it encrypted (tokens.py)."""
-    uid = run_uid(user_id)
-    _check_container(memory, image, network)
-    return [
-        "docker", "run", "--rm", "--init", "-t", "-i", "--name", f"agent-login-{int(user_id)}",
-        "--user", f"{uid}:{uid}",
-        "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-        "--read-only", "--tmpfs", "/tmp:rw,size=64m,mode=1777",
-        "--memory", memory, "--memory-swap", memory, "--pids-limit", "256",
-        "--network", network,
-        "--tmpfs", "/home/claude:rw,size=16m,mode=1777",
-        "-e", "HOME=/home/claude", "-e", "CLAUDE_CONFIG_DIR=/home/claude/.claude", "-e", "BROWSER=none",
-        *_proxy_env(API_PROXY),
-        image, "claude", "setup-token",
-    ]
+    """The container of one sign-in with `claude setup-token`, with a terminal (it asks for the code there). The
+    token it makes lasts a year. It prints the token at the end and saves nothing (its home is in memory and gone with
+    the container); the runner takes the token from the terminal and keeps it encrypted (tokens.py)."""
+    uid_number = _number(user_id, "user_id")
+    return sandbox(
+        name=f"agent-login-{uid_number}", user_id=uid_number, image=image, network=network, memory=memory,
+        terminal=True, home=("/home/claude", "16m"), proxy=API_PROXY,
+        env={"HOME": "/home/claude", "CLAUDE_CONFIG_DIR": "/home/claude/.claude", "BROWSER": "none"},
+        program=["claude", "setup-token"])
 
 
 def prepare_folder(path: str, user_id: int, recursive: bool = False) -> None:
@@ -541,6 +545,20 @@ def prepare_folder(path: str, user_id: int, recursive: bool = False) -> None:
     for item in ([root, *root.rglob("*")] if recursive else [root]):
         os.chown(item, uid, uid, follow_symlinks=False)
     os.chmod(root, 0o700)
+
+
+def _job_proxy(job: str, net: str) -> str:
+    """The way out of a job of Mistral, ChatGPT or a further AI: only an agent run follows the role's switch `net`;
+    a chat with the switch on reaches the web, every other job only the AI itself. ValueError for an unknown switch."""
+    if job == "run":
+        proxy = RUN_PROXY.get(net)
+    elif job in ("chat-all", "chat-apart", "chat-brief", "chat-sort", "run-brief", "models"):
+        proxy = WEB_PROXY if job == "chat-all" else API_PROXY
+    else:
+        proxy = None
+    if proxy is None:
+        raise ValueError("unknown net mode")
+    return proxy
 
 
 def build_vibe_command(*, name: str, user_id: int, model: str, ticket: str, job: str, effort: str = "",
@@ -559,27 +577,17 @@ def build_vibe_command(*, name: str, user_id: int, model: str, ticket: str, job:
     if not isinstance(ticket, str) or not _TICKET.fullmatch(ticket):
         raise ValueError("bad ticket")
     _model_args(model, effort)                        # the same patterns as for Claude
-    proxy = ({"chat-all": WEB_PROXY, "chat-apart": API_PROXY, "chat-brief": API_PROXY, "chat-sort": API_PROXY, "run-brief": API_PROXY}.get(job)
-             or RUN_PROXY.get(net))
-    if proxy is None:
-        raise ValueError("unknown net mode")
-    _check_container(memory, image, network)
-    uid = run_uid(user_id)
     turns, seconds = VIBE_JOBS[job]
-    mount = ["--mount", f"type=bind,src={_folder(work_dir, 'work_dir')},dst=/work", "--workdir", "/work"] if work_dir else []
-    return [
-        "docker", "run", "--rm", "--init", "-i", "--name", name, "--user", f"{uid}:{uid}",
-        "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-        "--read-only", "--tmpfs", "/tmp:rw,size=64m,mode=1777", "--tmpfs", "/home/vibe:rw,size=128m,mode=1777",
-        "--memory", memory, "--memory-swap", memory, "--pids-limit", "256", "--cpus", "2",
-        "--network", network, *mount, *_read_only(files_dir, code_dir),
-        "-e", "HOME=/home/vibe", "-e", f"MISTRAL_API_KEY={ticket}", "-e", f"HUB_GATEWAY={MISTRAL_GATEWAY}",
-        "-e", f"HUB_MODEL={model}", "-e", f"HUB_EFFORT={effort}", "-e", f"HUB_JOB={job}",
-        "-e", f"HUB_TURNS={turns}", "-e", f"HUB_SECONDS={seconds}", "-e", f"HUB_IMAGES={1 if images is True else 0}",
-        "-e", "HUB_TOOLS=" + ",".join(dict.fromkeys(["look", *[n for n in (hub_tools or ()) if n in HUB_TOOL_NAMES]])),
-        "-e", "NO_PROXY=egress", "-e", "no_proxy=egress", *_proxy_env(proxy),
-        image, "python", "/opt/hub/vibe_entry.py",
-    ]
+    return sandbox(
+        name=name, user_id=user_id, image=image, network=network, memory=memory, proxy=_job_proxy(job, net),
+        writable=(work_dir, "/work") if work_dir else None, workdir="/work" if work_dir else None,
+        files_dir=files_dir, code_dir=code_dir, home=("/home/vibe", "128m"),
+        env={"HOME": "/home/vibe", "MISTRAL_API_KEY": ticket, "HUB_GATEWAY": MISTRAL_GATEWAY, "HUB_MODEL": model,
+             "HUB_EFFORT": effort, "HUB_JOB": job, "HUB_TURNS": turns, "HUB_SECONDS": seconds,
+             "HUB_IMAGES": 1 if images is True else 0,
+             "HUB_TOOLS": ",".join(dict.fromkeys(["look", *[n for n in (hub_tools or ()) if n in HUB_TOOL_NAMES]])),
+             **_NO_PROXY},
+        program=["python", "/opt/hub/vibe_entry.py"])
 
 
 def build_hubloop_command(*, name: str, user_id: int, model: str, ticket: str, job: str, net: str = "together",
@@ -597,25 +605,14 @@ def build_hubloop_command(*, name: str, user_id: int, model: str, ticket: str, j
         raise ValueError("bad ticket")
     if not isinstance(model, str) or not _REMOTE_MODEL.fullmatch(model):
         raise ValueError("bad model")
-    proxy = ({"chat-all": WEB_PROXY, "chat-apart": API_PROXY, "chat-brief": API_PROXY, "chat-sort": API_PROXY, "run-brief": API_PROXY}.get(job)
-             or RUN_PROXY.get(net))
-    if proxy is None:
-        raise ValueError("unknown net mode")
-    _check_container(memory, image, network)
-    uid = run_uid(user_id)
     turns, seconds = VIBE_JOBS[job]
-    mount = ["--mount", f"type=bind,src={_folder(work_dir, 'work_dir')},dst=/work", "--workdir", "/work"] if work_dir else []
-    return [
-        "docker", "run", "--rm", "--init", "-i", "--name", name, "--user", f"{uid}:{uid}",
-        "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-        "--read-only", "--tmpfs", "/tmp:rw,size=128m,mode=1777", "--tmpfs", "/home/run:rw,size=64m,mode=1777",
-        "--memory", memory, "--memory-swap", memory, "--pids-limit", "256", "--cpus", "2",
-        "--network", network, *mount, *_read_only(files_dir, code_dir),
-        "-e", "HOME=/home/run", "-e", f"HUB_KEY={ticket}", "-e", f"HUB_GATEWAY={CUSTOM_GATEWAY}",
-        "-e", f"HUB_MODEL={model}", "-e", f"HUB_JOB={job}", "-e", f"HUB_TURNS={turns}", "-e", f"HUB_SECONDS={seconds}",
-        "-e", "PYTHONDONTWRITEBYTECODE=1", "-e", "NO_PROXY=egress", "-e", "no_proxy=egress", *_proxy_env(proxy),
-        image, "python3", "/opt/hub/hubloop.py",
-    ]
+    return sandbox(
+        name=name, user_id=user_id, image=image, network=network, memory=memory, proxy=_job_proxy(job, net),
+        writable=(work_dir, "/work") if work_dir else None, workdir="/work" if work_dir else None,
+        files_dir=files_dir, code_dir=code_dir, tmp="128m", home=("/home/run", "64m"),
+        env={"HOME": "/home/run", "HUB_KEY": ticket, "HUB_GATEWAY": CUSTOM_GATEWAY, "HUB_MODEL": model,
+             "HUB_JOB": job, "HUB_TURNS": turns, "HUB_SECONDS": seconds, "PYTHONDONTWRITEBYTECODE": "1", **_NO_PROXY},
+        program=["python3", "/opt/hub/hubloop.py"])
 
 
 def build_codex_command(*, name: str, user_id: int, model: str, effort: str, auth: str, job: str, net: str = "together",
@@ -638,25 +635,14 @@ def build_codex_command(*, name: str, user_id: int, model: str, effort: str, aut
             raise ValueError("bad key ticket")
     elif not _codex_auth(auth):
         raise ValueError("bad auth")
-    proxy = ({"chat-all": WEB_PROXY, "chat-apart": API_PROXY, "chat-brief": API_PROXY, "chat-sort": API_PROXY, "run-brief": API_PROXY,
-              "models": API_PROXY}.get(job) or RUN_PROXY.get(net))
-    if proxy is None:
-        raise ValueError("unknown net mode")
-    _check_container(memory, image, network)
-    uid = run_uid(user_id)
-    mount = ["--mount", f"type=bind,src={_folder(work_dir, 'work_dir')},dst=/work", "--workdir", "/work"] if work_dir else []
-    return [
-        "docker", "run", "--rm", "--init", "-i", "--name", name, "--user", f"{uid}:{uid}",
-        "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-        "--read-only", "--tmpfs", "/tmp:rw,size=128m,mode=1777", "--tmpfs", "/home/codex:rw,size=128m,mode=1777",
-        "--memory", memory, "--memory-swap", memory, "--pids-limit", "256", "--cpus", "2",
-        "--network", network, *mount, *_read_only(files_dir, code_dir),
-        "-e", "HOME=/home/codex", *(["-e", f"HUB_KEY={key_ticket}"] if key_ticket else ["-e", f"HUB_AUTH={auth}"]),
-        "-e", f"HUB_GATEWAY={CHATGPT_GATEWAY}",
-        "-e", f"HUB_MODEL={model}", "-e", f"HUB_EFFORT={effort}", "-e", f"HUB_JOB={job}",
-        "-e", f"HUB_SECONDS={CODEX_JOBS[job]}", "-e", "NO_PROXY=egress", "-e", "no_proxy=egress", *_proxy_env(proxy),
-        image, "python3", "/opt/hub/codex_entry.py",
-    ]
+    return sandbox(
+        name=name, user_id=user_id, image=image, network=network, memory=memory, proxy=_job_proxy(job, net),
+        writable=(work_dir, "/work") if work_dir else None, workdir="/work" if work_dir else None,
+        files_dir=files_dir, code_dir=code_dir, tmp="128m", home=("/home/codex", "128m"),
+        env={"HOME": "/home/codex", **({"HUB_KEY": key_ticket} if key_ticket else {"HUB_AUTH": auth}),
+             "HUB_GATEWAY": CHATGPT_GATEWAY, "HUB_MODEL": model, "HUB_EFFORT": effort, "HUB_JOB": job,
+             "HUB_SECONDS": CODEX_JOBS[job], **_NO_PROXY},
+        program=["python3", "/opt/hub/codex_entry.py"])
 
 
 def _codex_auth(auth) -> bool:
@@ -677,17 +663,13 @@ def build_codex_login_command(*, user_id: int, folder: str, image: str = CODEX_I
     """`codex login --device-auth` for a ChatGPT sign-in: it prints a link and a one-time code, the user signs in at
     OpenAI, Codex writes auth.json into `folder` (the runner's own folder of this sign-in, mounted as the only place it
     can write to). Public web only through the proxy: Codex talks to auth.openai.com itself."""
-    uid = run_uid(user_id)
-    _check_container(memory, image, network)
-    return [
-        "docker", "run", "--rm", "--init", "-i", "--name", f"agent-login-chatgpt-{int(user_id)}",
-        "--user", f"{uid}:{uid}", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-        "--read-only", "--tmpfs", "/tmp:rw,size=64m,mode=1777", "--tmpfs", "/home/codex:rw,size=32m,mode=1777",
-        "--memory", memory, "--memory-swap", memory, "--pids-limit", "256", "--network", network,
-        "--mount", f"type=bind,src={_folder(folder, 'folder')},dst=/login",
-        "-e", "HOME=/home/codex", "-e", "CODEX_HOME=/login", "-e", "NO_COLOR=1", *_proxy_env(WEB_PROXY),
-        image, "timeout", str(LOGIN_SECONDS), "codex", "-c", 'cli_auth_credentials_store="file"', "login", "--device-auth",
-    ]
+    uid_number = _number(user_id, "user_id")
+    return sandbox(
+        name=f"agent-login-chatgpt-{uid_number}", user_id=uid_number, image=image, network=network, memory=memory,
+        writable=(folder, "/login"), home=("/home/codex", "32m"), proxy=WEB_PROXY,
+        env={"HOME": "/home/codex", "CODEX_HOME": "/login", "NO_COLOR": "1"},
+        program=["timeout", str(LOGIN_SECONDS), "codex", "-c", 'cli_auth_credentials_store="file"', "login",
+                 "--device-auth"])
 
 
 # What the AIs' programs say when the provider refused the sign-in or key. Codex, after a 401, tries to refresh the token
