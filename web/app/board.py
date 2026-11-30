@@ -7,7 +7,7 @@ it: it is off the board while its task is on its way), archived (finished), tras
 can be restored or deleted for good).
 
 The title is a short bullet, `details` holds the context behind it (what exactly, why, decisions from the chat,
-acceptance criteria) for the programmer. `needs`: "mac" when only an Apple device can build or test it.
+acceptance criteria) for the programmer.
 """
 import sqlite3
 import time
@@ -31,13 +31,12 @@ class Item:
     status: str  # "open", "proposed", "working", "archived" or "trash"
     position: int
     details: str = ""     # the context behind the bullet
-    needs: str = "any"
 
 
 def _to_item(row: sqlite3.Row) -> Item:
     return Item(
         row["id"], row["project_id"], row["kind"], row["title"],
-        row["source"], row["status"], row["position"], row["details"], row["needs"],
+        row["source"], row["status"], row["position"], row["details"],
     )
 
 
@@ -130,7 +129,7 @@ def create_suggestion(user_id: int, project_id: int, kind: str, title: str, deta
 
 
 def add_from_ai(conn: sqlite3.Connection, project_id: int, kind: str, title: str, details: str = "",
-                approved: bool = False, source: str = "agent", needs: str = "any", held: bool = False) -> int | None:
+                approved: bool = False, source: str = "agent", held: bool = False) -> int | None:
     """An item the manager or an agent put on the board (the caller knows the project is the user's: it comes from the
     job, never from the AI). `approved`: agreed at once, it goes into the queue; else a suggestion that waits for the
     user. `held`: it would be agreed, but the user wants to confirm requests from the chat (release_held). None for a bad kind or title, an unknown source, or when an item on the board or being worked on says the
@@ -154,10 +153,10 @@ def add_from_ai(conn: sqlite3.Connection, project_id: int, kind: str, title: str
     status = "open" if approved else "proposed"
     position = _edge_position(conn, project_id, kind, top=kind == "bug") if approved else 0   # a bug goes on top
     cur = conn.execute(
-        "INSERT INTO board_items (project_id, kind, title, source, status, position, created_at, details, needs, held)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO board_items (project_id, kind, title, source, status, position, created_at, details, held)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (project_id, kind, title, source, status, position, int(time.time()), (details or "").strip()[:MAX_DETAILS],
-         needs if needs in ("any", "mac") else "any", int(held and not approved)))
+         int(held and not approved)))
     return cur.lastrowid
 
 

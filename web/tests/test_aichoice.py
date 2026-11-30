@@ -42,7 +42,7 @@ class Base(unittest.TestCase):
         ai_link.complete(user.id, "mistral", True)
 
     def stage(self, result, report=""):
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         self.assertIsNotNone(job)
         change = {"change": ("relay.py | 1 +", "+ON"), "committed": True} if job.role == "programmer" else {}
         self.assertTrue(agents.finish_run(job.run_id, result, report, **change))
@@ -211,26 +211,26 @@ class AgentRunTest(Base):
         self.claude(self.a)
         self.mistral(self.a)
         memory.ensure_skeleton(self.a.id, self.pa.id, "de")
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         self.assertEqual((job.role, job.provider), ("programmer", "claude"))
         for part in ("You are the programmer", "<rules>", 'name="RULES.md"', "# Design", "Title: Fix the relay",
                      "Allowed results: done, question, blocked, failed", "RESULT: <value>", "hub-test.sh"):
             self.assertIn(part, job.prompt)
         self.assertNotIn('name="MEMORY.md"', job.prompt)                     # the programmer needs the rules only
         agents.finish_run(job.run_id, "done", "built it", change=("a | 1 +", "+a"), committed=True)
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         self.assertEqual(job.role, "tester")
         self.assertNotIn("skipped", job.prompt)                               # the hub's own result
         self.assertIn('<report role="programmer">\nbuilt it', job.prompt)
         agents.finish_run(job.run_id, "pass", "fine")
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         self.assertEqual((job.role, job.provider), ("reviewer", "mistral"))   # not the programmer's AI
 
     def test_a_run_of_a_lost_ai_goes_to_the_next(self):
         self.mistral(self.a)
         self.claude(self.a)
         claude_link.mark_expired(self.a.id)
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         self.assertEqual((job.provider, job.model), ("mistral", "mistral-small-2603"))
 
     def test_merge_and_the_managers_notes_without_approval(self):
@@ -239,9 +239,9 @@ class AgentRunTest(Base):
         self.stage("pass")
         self.stage("ok")
         task = agents.list_tasks(self.a.id, self.pa.id)[0]
-        self.assertIsNone(agents.claim_next(can_mac=True))                    # waits for the merge
+        self.assertIsNone(agents.claim_next())                    # waits for the merge
         self.assertTrue(agents.merge_done(task.id, True))
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         self.assertEqual((job.role, job.purpose), ("chef", "doc"))
         self.assertIn("the reviewer agreed and the hub merged it", job.prompt)
         agents.finish_run(job.run_id, "done", 'Noted.<memory file="ARCHIVE.md">- Verworfen: 24 V. Grund: Sicherheit</memory>')
@@ -273,7 +273,7 @@ class ParallelTest(Base):
     def test_one_at_a_time_by_default_more_when_the_owner_says_so(self):
         from app import serversettings
         self.assertEqual(serversettings.ai_parallel(), 1)
-        self.assertIsNotNone(agents.claim_next(can_mac=True))                 # an agent run takes the slot
+        self.assertIsNotNone(agents.claim_next())                 # an agent run takes the slot
         chat.send(self.b.id, self.pb.id, "Hello", now=10**10)
         self.assertIsNone(chat.claim_next(now=10**10))                        # the question waits ...
         self.assertEqual(chat.list_messages(self.b.id, self.pb.id)[-1].status, "queued")   # ... and does not run out
@@ -317,25 +317,25 @@ class BoardTest(Base):
         self.mistral(self.a)
         self.assertIn('data-id="%d"' % self.item.id, self.html())             # waits on the board
         self.assertNotIn('data-action="agent-start"', self.html())          # no start by hand
-        job = agents.claim_next(can_mac=True)
+        job = agents.claim_next()
         page = self.html()
         board_part = page[page.index('id="board"'):page.index('id="board"') + 4000]
         self.assertNotIn('data-id="%d"' % self.item.id, board_part)          # taken: off the board
         self.assertIn("Programmierer arbeitet an „Fix the relay“", page)
         agents.finish_run(job.run_id, "done", "built the relay switch", change=("relay.py | 1 +", "+ON"), committed=True)
-        self.assertIsNotNone(agents.claim_next(can_mac=True))
+        self.assertIsNotNone(agents.claim_next())
         self.assertIn("Tester arbeitet an „Fix the relay“", self.html())
 
     def test_no_ai_says_so_above_the_board(self):
         self.mistral(self.a)
-        agents.claim_next(can_mac=True)
+        agents.claim_next()
         ai_link.disconnect(self.a.id, "mistral")
         self.assertIn("„Fix the relay“ wartet: keine KI verknüpft", self.html())
 
     def test_every_new_text_in_both_languages(self):
         for key in ("chat_err_none", "chat_fail_limit", "chat_fallback", "ai_default_short", "ai_default_hint",
                     "sys_ai", "sys_ai_unlimited", "sys_ai_info",
-                    "bs_working", "bs_queued", "bs_paused", "bs_no_ai", "bs_mac", "bs_merging", "bs_question",
+                    "bs_working", "bs_queued", "bs_paused", "bs_no_ai", "bs_merging", "bs_question",
                     "bs_todo", "bs_decision", "w_again", "w_accept", "w_cancel", "w_decide", "w_hint", "task_cancel",
                     *(f"w_why_{why}" for why in agents.workflow.WHY)):
             self.assertIn(key, i18n.STRINGS["de"])

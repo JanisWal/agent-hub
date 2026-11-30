@@ -29,7 +29,6 @@ from . import usage as ledger   # the module; usage() below is this module's vie
 
 # Models and effort levels come from catalog.py (Janis, 14.11.2026), kept per role AND per AI ("model.<role>.<provider>"),
 # so switching the standard AI and back finds them again. A role without a choice gets its AI's start for the role.
-NEEDS = ("any", "mac")
 # How freely the manager decides (Janis, 07.11.2026): fully on its own, asks for big decisions, asks for small ones too.
 AUTONOMY = ("auto", "major", "all")
 DEFAULT_AUTONOMY = "major"
@@ -39,7 +38,6 @@ DEFAULT_NET = "together"
 # Tester and reviewer check what is in /work and need no internet (20.11.2026): code they run can send nothing out.
 ROLE_NET = {"tester": "apart", "reviewer": "apart"}
 PURPOSES = ("work", "result", "decide", "explain", "doc")
-MAC_ROLES = ("programmer", "tester")     # a task that needs a Mac runs these only on a runner that has one
 MAX_REPORT = 20000                       # characters of a report that are kept
 MAX_THOUGHTS = 20000                     # characters of a run's thoughts that are kept (the newest)
 FOUND_MAX = 3                            # items a run may put on the board (prompts.FOUND)
@@ -60,7 +58,6 @@ class Task:
     item_id: int | None
     title: str
     kind: str
-    needs: str
     stage: str
     hold: str
     hold_why: str
@@ -121,7 +118,7 @@ class Job:
 
 
 def _task(row: sqlite3.Row) -> Task:
-    return Task(row["id"], row["project_id"], row["item_id"], row["title"], row["kind"], row["needs"], row["stage"],
+    return Task(row["id"], row["project_id"], row["item_id"], row["title"], row["kind"], row["stage"],
                 row["hold"], row["hold_why"], row["advice"], row["advice_pick"], row["returns"],
                 bool(row["manual_check"]), row["hint"], row["created_at"], row["finished_at"], row["held_since"])
 
@@ -367,10 +364,9 @@ def take_next(conn: sqlite3.Connection, now: int) -> int:
             continue
         # never the number of a deleted task whose work folder the runner has not deleted yet
         task_id = db.fresh_id(conn, "agent_tasks", "SELECT MAX(ref) FROM work_wipes WHERE kind = 'task'")
-        needs = item["needs"] if item["needs"] in NEEDS else "any"
-        conn.execute("INSERT INTO agent_tasks (id, project_id, item_id, title, kind, needs, stage, created_at)"
-                     " VALUES (?, ?, ?, ?, ?, ?, 'coding', ?)",
-                     (task_id, row["project_id"], item["id"], item["title"], item["kind"], needs, now))
+        conn.execute("INSERT INTO agent_tasks (id, project_id, item_id, title, kind, stage, created_at)"
+                     " VALUES (?, ?, ?, ?, ?, 'coding', ?)",
+                     (task_id, row["project_id"], item["id"], item["title"], item["kind"], now))
         conn.execute("UPDATE board_items SET status = 'working' WHERE id = ?", (item["id"],))
         _queue(conn, row["user_id"], task_id, "programmer", "work", now)
         started += 1
@@ -486,11 +482,10 @@ def _pick_ai(conn: sqlite3.Connection, user_id: int, run) -> tuple[str, str, str
     return provider, model, effort, way
 
 
-def claim_next(can_mac: bool, now: int | None = None) -> Job | None:
+def claim_next(now: int | None = None) -> Job | None:
     """Runner: take the oldest run that may start now, or None. Only as many AI containers as the owner allows.
 
-    A run waits while its user's agents are paused, none of his AIs is connected, or it needs a Mac and `can_mac` is
-    False. If the AI of the run is not connected any more or rests after a used-up quota, his next AI takes it."""
+    A run waits while its user's agents are paused or none of his AIs is connected. If the AI of the run is not connected any more or rests after a used-up quota, his next AI takes it."""
     now = int(now if now is not None else time.time())
     with db.connect() as conn:
         _sweep_dead(conn, now)
@@ -498,15 +493,13 @@ def claim_next(can_mac: bool, now: int | None = None) -> Job | None:
         if not slot_free(conn):
             return None
         for run in conn.execute(
-            "SELECT r.*, t.needs, t.project_id, t.hold, t.stage, t.title, t.kind FROM agent_runs r"
+            "SELECT r.*, t.project_id, t.hold, t.stage, t.title, t.kind FROM agent_runs r"
             " JOIN agent_tasks t ON t.id = r.task_id WHERE r.status = 'queued'"
             # the manager's short jobs first: they are small and what they bring (an answer) is wanted by the next run
             " ORDER BY r.purpose IN ('decide', 'explain') DESC, r.created_at, r.id"
         ).fetchall():
             user_id = _owner(conn, run["task_id"])
             if paused_in(conn, user_id):
-                continue
-            if run["purpose"] == "work" and run["needs"] == "mac" and run["role"] in MAC_ROLES and not can_mac:
                 continue
             picked = _pick_ai(conn, user_id, run)
             if picked is None:
@@ -751,7 +744,7 @@ def _apply(conn: sqlite3.Connection, role: str, task: sqlite3.Row, user_id: int,
     # "minor" is part of the task and is done in it (Janis, 21.11.2026: 29 improvements for one calculator).
     for item in [t for t in found.tasks if t.kind in ("bug", "major")][:FOUND_MAX]:
         board.add_from_ai(conn, task["project_id"], item.kind, item.title, item.body, approved=item.kind == "bug",
-                          source="agent", needs=item.needs)
+                          source="agent")
     for need in found.envs:                          # only the user can do it: "For you", never the board or a question
         todos.add_from_role(conn, task["project_id"], role, need, task["id"])
     if result == "not_testable":                     # the tester's steps to check it by hand
@@ -954,7 +947,7 @@ def current_task(user_id: int, project_id: int) -> tuple[Task, str] | None:
 
 def where(user_id: int, project_id: int) -> tuple[Task, str] | None:
     """How the project's task stands, for the line above the board and the roles' tabs: (task, state) with state one of
-    working (a role works now), queued (its run waits for a free place), paused, no_ai, mac (waits for a Mac), merging,
+    working (a role works now), queued (its run waits for a free place), paused, no_ai, merging,
     question, todo, decision; None when nothing is on its way."""
     current = current_task(user_id, project_id)
     if current is None:
@@ -973,8 +966,6 @@ def where(user_id: int, project_id: int) -> tuple[Task, str] | None:
         return task, "merging"
     if row is not None and row["status"] == "running":
         return task, "working"
-    if task.needs == "mac" and workflow.STAGE_ROLE.get(task.stage) in MAC_ROLES:
-        return task, "mac"
     return task, "queued"
 
 

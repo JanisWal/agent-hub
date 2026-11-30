@@ -63,17 +63,17 @@ REPORTS = {
 CHANGE = ("relay.py | 12 ++++", "+PIN = 17\n")
 board.create_item(user.id, project.id, "minor", "Relais per Knopf schalten")
 for role, result in (("programmer", "done"), ("tester", "pass"), ("reviewer", "ok")):
-    job = agents.claim_next(can_mac=True)
+    job = agents.claim_next()
     agents.finish_run(job.run_id, result, REPORTS[role], tokens_in=52317, tokens_out=2049, seconds=28,
                       **({"change": CHANGE, "committed": True} if role == "programmer" else {}))
 agents.merge_done(agents.list_tasks(user.id, project.id)[0].id, True)
-job = agents.claim_next(can_mac=True)                     # the manager's documentation
+job = agents.claim_next()                     # the manager's documentation
 agents.finish_run(job.run_id, "done", "Dokumentiert.")
 board.create_item(user.id, project.id, "bug", "Anzeige flackert beim Start")
-job = agents.claim_next(can_mac=True)
+job = agents.claim_next()
 agents.finish_run(job.run_id, "done", "Flackern behoben: Puffer wird vor dem ersten Bild geleert.", tokens_in=40100,
                   tokens_out=900, seconds=19, change=CHANGE, committed=True)
-agents.claim_next(can_mac=True)   # the tester's run is going
+agents.claim_next()   # the tester's run is going
 
 from app import todos  # noqa: E402
 todos.create(user.id, project.id, "Sicherung 10 A im Motorraum nachrüsten")

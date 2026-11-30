@@ -681,7 +681,7 @@ class Runner:
         return code, output[-self.TEST_OUTPUT:]
 
     def handle_runs(self) -> None:
-        job = self.api.call("POST", "/runner/claim", can_mac="0").get("job")
+        job = self.api.call("POST", "/runner/claim").get("job")
         if job:
             self._start(self.do_run, job)
 

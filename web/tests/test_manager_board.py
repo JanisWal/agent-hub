@@ -173,28 +173,28 @@ class ManagerBoardTest(unittest.TestCase):
 
     def test_items_start_by_themselves_one_after_the_other_bugs_first(self):
         self.ask(WISH)
-        job = agents.claim_next(can_mac=False)
+        job = agents.claim_next()
         self.assertEqual((job.role, job.title), ("programmer", "Relais klickt doppelt"))   # a bug goes first
         self.assertIn("Context (from the manager and the user):\nBeim Einschalten zweimal.", job.prompt)
         self.assertIn("<task kind=", job.prompt)                                        # it may name what it notices
         self.assertEqual(self.items()["Relais klickt doppelt"].status, "working")       # off the board now
-        self.assertIsNone(agents.claim_next(can_mac=False))                            # one task per project at a time
+        self.assertIsNone(agents.claim_next())                            # one task per project at a time
         for role, result in (("programmer", "done"), ("tester", "pass"), ("reviewer", "ok")):
             if job is None:
-                job = agents.claim_next(can_mac=False)
+                job = agents.claim_next()
             self.assertEqual(job.role, role)
             self.assertTrue(agents.finish_run(job.run_id, result, f"Bericht {role}", change=CHANGE, committed=True))
             job = None
-        self.assertIsNone(agents.claim_next(can_mac=False))                            # the runner merges first
+        self.assertIsNone(agents.claim_next())                            # the runner merges first
         task = agents.list_tasks(self.a.id, self.pa.id)[0]
         self.assertTrue(agents.cancel(self.a.id, task.id))                             # stopped by the user ...
         self.assertEqual(self.items()["Relais klickt doppelt"].status, "trash")         # ... into the trash
-        job = agents.claim_next(can_mac=False)
+        job = agents.claim_next()
         self.assertEqual(job.title, "Heizung per Zeitplan")         # the pieces in the order the manager made them
 
     def test_what_a_run_notices_goes_on_the_board(self):
         board.create_item(self.a.id, self.pa.id, "minor", "Anzeige bauen")
-        job = agents.claim_next(can_mac=False)
+        job = agents.claim_next()
         report = ("Gebaut.\n<task kind=\"major\" title=\"Helligkeit einstellbar\">Ein Regler wäre gut.</task>\n"
                   "<task kind=\"minor\" title=\"Schrift etwas größer\">gehört zur Aufgabe</task>\n"
                   "<task kind=\"bug\" title=\"Absturz bei leerem Plan\">plan.json leer: KeyError.</task>\nRESULT: done")
@@ -211,7 +211,7 @@ class ManagerBoardTest(unittest.TestCase):
     def test_an_item_made_by_hand_starts_by_itself_too(self):
         hand = board.create_item(self.a.id, self.pa.id, "minor", "Von Hand")      # agreed by hand (Janis, 19.11.2026)
         self.assertEqual(hand.status, "open")
-        self.assertEqual(agents.claim_next(can_mac=False).title, "Von Hand")
+        self.assertEqual(agents.claim_next().title, "Von Hand")
 
     def test_the_manager_corrects_an_item_the_programmer_has_not_started(self):
         self.ask(WISH)
@@ -228,7 +228,7 @@ class ManagerBoardTest(unittest.TestCase):
         self.assertEqual((fixed.id, fixed.kind, fixed.details), (plan.id, "minor", "Nur Werktage."))
         self.assertNotIn("<task-edit", chat.list_messages(self.a.id, self.pa.id)[-1].answer)
         # once the programmer has it, it stays as it is, and the user reads why; nothing of another project changes
-        started = agents.claim_next(can_mac=False)
+        started = agents.claim_next()
         self.assertEqual(started.title, "Relais klickt doppelt")
         self.assertTrue(agents.finish_run(started.run_id, "done", "Gebaut.", change=CHANGE, committed=True))
         bug = self.items()["Relais klickt doppelt"]
@@ -273,7 +273,7 @@ class ManagerBoardTest(unittest.TestCase):
 
     def test_the_programmers_tab_shows_the_task_with_its_context_and_the_parts_to_come(self):
         self.ask(WISH)
-        agents.claim_next(can_mac=False)                                       # the bug runs now
+        agents.claim_next()                                       # the bug runs now
         project = projects.get_project(self.a.id, self.pa.id)
         page = projectpage.render(self.a, project, board.list_items(self.a.id, self.pa.id))
         view = page[page.index('id="view-programmer"'):page.index('id="view-tester"')]

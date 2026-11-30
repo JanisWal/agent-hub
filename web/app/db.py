@@ -75,7 +75,6 @@ CREATE TABLE IF NOT EXISTS agent_tasks (
     item_id       INTEGER REFERENCES board_items(id) ON DELETE SET NULL,
     title         TEXT NOT NULL,
     kind          TEXT NOT NULL,
-    needs         TEXT NOT NULL DEFAULT 'any',
     stage         TEXT NOT NULL,
     manual_check  INTEGER NOT NULL DEFAULT 0,
     created_at    INTEGER NOT NULL,
@@ -378,10 +377,8 @@ NEW_COLUMNS = {
     },
     # The context behind a short board item and whether it starts on its own (Janis, 19.11.2026, manager-board):
     # items the manager put on the board from the chat, and accepted suggestions, go to the programmer by themselves.
-    # `needs`: "mac" for a piece only an Apple device can build or test (22.11.2026, the manager's <task needs>).
     # `held`: waits only because the user wants to confirm requests from the chat (board.release_held).
-    "board_items": {"details": "TEXT NOT NULL DEFAULT ''", "needs": "TEXT NOT NULL DEFAULT 'any'",
-                    "held": "INTEGER NOT NULL DEFAULT 0"},
+    "board_items": {"details": "TEXT NOT NULL DEFAULT ''", "held": "INTEGER NOT NULL DEFAULT 0"},
     "projects": {"page": "INTEGER NOT NULL DEFAULT 0", "description": "TEXT NOT NULL DEFAULT ''",
                  "memory_seeded": "INTEGER NOT NULL DEFAULT 0",    # the fixed memory files were made (memory.py)
                  "review_focus": "TEXT NOT NULL DEFAULT ''"},      # what the reviewer looks at (reviewer's tab)

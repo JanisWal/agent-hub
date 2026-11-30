@@ -124,7 +124,7 @@ class IsolationTest(unittest.TestCase):
         from app import agents, claude_link
         claude_link.begin(self.a.id)
         claude_link.complete(self.a.id, True)
-        job = agents.claim_next(can_mac=True)                                 # the programmer takes A's bug
+        job = agents.claim_next()                                 # the programmer takes A's bug
         task = agents.list_tasks(self.a.id, self.project.id)[0]
         self.assertEqual((job.user_id, job.task_id, task.item_id), (self.a.id, task.id, self.open.id))
         self.assertIsNone(agents.get_task(self.b.id, task.id))
@@ -139,7 +139,7 @@ class IsolationTest(unittest.TestCase):
         self.assertEqual(len(agents.role_runs(self.a.id, self.project.id, "programmer")), 1)
         # B is not connected: B's item stays on his board, A's connection is never a stand-in
         self.assertTrue(agents.finish_run(job.run_id, "done", change=("a | 1 +", "+a"), committed=True))
-        self.assertEqual(agents.claim_next(can_mac=True).task_id, task.id)    # the tester of A, not B's task
+        self.assertEqual(agents.claim_next().task_id, task.id)    # the tester of A, not B's task
         self.assertEqual(agents.list_tasks(self.b.id, self.mine.id), [])
         self.assertEqual(agents.alive(job.run_id), "stop")                    # A's finished run, nothing for anyone
         self.assertEqual(claude_link.status(self.b.id), "none")
@@ -291,7 +291,7 @@ class IsolationTest(unittest.TestCase):
         from app.routes import manager as manager_routes
         claude_link.begin(self.a.id)
         claude_link.complete(self.a.id, True)
-        agents.claim_next(can_mac=True)
+        agents.claim_next()
         task = agents.list_tasks(self.a.id, self.project.id)[0]
         with db.connect() as conn:
             qid = questions.add(conn, self.project.id, "programmer", reply.Ask("Secret question of A?", "text", "small"),

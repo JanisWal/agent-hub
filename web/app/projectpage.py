@@ -68,7 +68,7 @@ def _choice(lang: str, action: str, label_key: str, tone: str) -> str:
     return f'<button class="sq-btn {tone}" type="button" data-action="{action}">{esc(i18n.t(lang, label_key))}</button>'
 
 
-def _title(item: Item, lang: str, extra: str = "") -> str:
+def _title(item: Item, lang: str) -> str:
     """The bullet of a card; under it who put it there (the manager) and, folded, the context behind it (Janis,
     19.11.2026: a short bullet with the context in the background). A click on the bullet unfolds it (board.js)."""
     who = i18n.t(lang, "card_from_manager") if item.source == "manager" else ""
@@ -77,7 +77,7 @@ def _title(item: Item, lang: str, extra: str = "") -> str:
     by = f'<small class="card-from">{esc(who)}</small>' if who else ""
     more = f'<span class="card-details" hidden>{esc(item.details)}</span>' if item.details else ""
     return (f'<span class="card-title{" has-details" if item.details else ""}"><span class="card-text">{esc(item.title)}</span>'
-            f'{by}{extra}{more}</span>')
+            f'{by}{more}</span>')
 
 
 DOTS = '<span class="loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>'
@@ -89,10 +89,9 @@ def _card(item: Item, lang: str) -> str:
         choice = _choice(lang, "reject", "reject", "stop") + _choice(lang, "accept", "accept", "go")
         return (f'<article class="card proposed" data-id="{item.id}">{_title(item, lang)}'
                 f'<div class="card-choice">{choice}</div></article>')
-    mac = (f'<small class="card-task">{esc(i18n.t(lang, "card_needs_mac"))}</small>' if item.needs == "mac" else "")
     discard = _action_button(lang, "discard", "discard", "trash", "quiet")
     origin = f" from-{item.source}" if item.source != "user" else ""
-    return f'<article class="card{origin}" data-id="{item.id}">{_title(item, lang, mac)}{discard}</article>'
+    return f'<article class="card{origin}" data-id="{item.id}">{_title(item, lang)}{discard}</article>'
 
 
 # What the line above the board says about the task on its way (agents.where; Janis, 22.11.2026: the item left the

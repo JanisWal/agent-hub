@@ -70,7 +70,7 @@ class RunnerApiTest(unittest.TestCase):
     def test_job_and_result_flow(self):
         claude_link.begin(self.a.id)
         claude_link.complete(self.a.id, True)
-        job = runner.claim(can_mac="1")["job"]                          # the programmer takes the item himself
+        job = runner.claim()["job"]                          # the programmer takes the item himself
         self.assertEqual((job["user_id"], job["role"], job["model"], job["purpose"], job["sync"]),
                          (self.a.id, "programmer", "sonnet", "work", True))
         self.assertEqual(sorted(job), sorted([
@@ -79,7 +79,7 @@ class RunnerApiTest(unittest.TestCase):
             "links", "images", "credential", "limits"]))
         self.assertEqual(job["effort"], "high")                         # Sonnet's default level
         self.assertIn("{files}", job["conflict_note"])                  # the runner adds only the names
-        self.assertIsNone(runner.claim(can_mac="1")["job"])             # one run at a time
+        self.assertIsNone(runner.claim()["job"])             # one run at a time
         self.assertEqual(runner.run_alive(job["run_id"], "denkt nach")["state"], "run")
         plain = dict(diff_stat=None, diff=None, tests_exit=-1, tests="", committed="", markers="", cache_read=0,
                      cache_write=0, partial="")
@@ -98,9 +98,9 @@ class RunnerApiTest(unittest.TestCase):
     def test_a_restarted_runner_says_hello_and_gets_its_jobs_again(self):
         claude_link.begin(self.a.id)
         claude_link.complete(self.a.id, True)
-        job = runner.claim(can_mac="0")["job"]
+        job = runner.claim()["job"]
         self.assertEqual(runner.hello(), {"ok": True, "runs": 1, "chats": 0})
-        self.assertEqual(runner.claim(can_mac="0")["job"]["run_id"], job["run_id"])
+        self.assertEqual(runner.claim()["job"]["run_id"], job["run_id"])
 
     def test_login_channel(self):
         claude_link.begin(self.a.id)
@@ -165,7 +165,7 @@ class CleanupTest(unittest.TestCase):
         board.create_item(self.a.id, self.project.id, "bug", "x")
         claude_link.begin(self.a.id)
         claude_link.complete(self.a.id, True)
-        agents.claim_next(can_mac=False)                                # the programmer took it: a task with a folder
+        agents.claim_next()                                # the programmer took it: a task with a folder
         self.task = agents.list_tasks(self.a.id, self.project.id)[0]
 
     def tearDown(self):

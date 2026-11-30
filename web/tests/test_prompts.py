@@ -30,13 +30,13 @@ class PromptTest(unittest.TestCase):
 
     def through_programmer(self):
         board.create_item(self.a.id, self.pa.id, "minor", "Addieren")
-        job = agents.claim_next(can_mac=False)
+        job = agents.claim_next()
         agents.finish_run(job.run_id, "done", "Gebaut.", change=DIFF, committed=True)
         return agents.list_tasks(self.a.id, self.pa.id)[0], job
 
     def test_the_programmer_gets_the_rules_and_the_task_not_the_memory(self):
         board.create_item(self.a.id, self.pa.id, "minor", "Addieren")
-        job = agents.claim_next(can_mac=False)
+        job = agents.claim_next()
         self.assertEqual(job.mode, "")
         self.assertIn("runde Knöpfe", job.prompt)
         self.assertNotIn("Geheimer Zwischenstand", job.prompt)
@@ -45,12 +45,12 @@ class PromptTest(unittest.TestCase):
 
     def test_the_tester_reads_the_change_and_the_reviewer_answers_without_tools(self):
         self.through_programmer()
-        tester = agents.claim_next(can_mac=False)
+        tester = agents.claim_next()
         self.assertEqual((tester.role, tester.mode), ("tester", ""))
         self.assertIn("+export const add", tester.prompt)
         self.assertNotIn("runde Knöpfe", tester.prompt)
         agents.finish_run(tester.run_id, "pass", "Passt.")
-        reviewer = agents.claim_next(can_mac=False)
+        reviewer = agents.claim_next()
         self.assertEqual((reviewer.role, reviewer.mode, reviewer.files), ("reviewer", "brief", []))
         self.assertIn(prompts.BRIEF, reviewer.prompt)
         self.assertNotIn("hub-browser", reviewer.prompt)                   # no tools, no browser
@@ -60,20 +60,20 @@ class PromptTest(unittest.TestCase):
 
     def test_a_change_too_big_for_the_package_gives_the_reviewer_his_tools(self):
         board.create_item(self.a.id, self.pa.id, "minor", "Viel")
-        job = agents.claim_next(can_mac=False)
+        job = agents.claim_next()
         agents.finish_run(job.run_id, "done", "Gebaut.", change=("big", "+x\n" * 30000), committed=True)
-        agents.finish_run(agents.claim_next(can_mac=False).run_id, "pass", "ok")
-        reviewer = agents.claim_next(can_mac=False)
+        agents.finish_run(agents.claim_next().run_id, "pass", "ok")
+        reviewer = agents.claim_next()
         self.assertEqual(reviewer.mode, "")
         self.assertIn("read the rest in /work", reviewer.prompt)
         self.assertIn("hub-browser", reviewer.prompt)                       # with his tools he may look too
 
     def test_the_documentation_is_brief_and_puts_nothing_on_the_board(self):
         task, _ = self.through_programmer()
-        agents.finish_run(agents.claim_next(can_mac=False).run_id, "pass", "ok")
-        agents.finish_run(agents.claim_next(can_mac=False).run_id, "ok", "ok")
+        agents.finish_run(agents.claim_next().run_id, "pass", "ok")
+        agents.finish_run(agents.claim_next().run_id, "ok", "ok")
         agents.merge_done(task.id, True)                                    # no approval: merged after the ok
-        chef = agents.claim_next(can_mac=False)
+        chef = agents.claim_next()
         self.assertEqual((chef.role, chef.mode), ("chef", "brief"))
         self.assertIn("Geheimer Zwischenstand", chef.prompt)                # MEMORY.md and ROADMAP.md to update
         self.assertIn('<file name="ROADMAP.md">', chef.prompt)

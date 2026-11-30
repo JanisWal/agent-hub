@@ -422,7 +422,7 @@ class RoleViewsTest(unittest.TestCase):
         claude_link.begin(self.user.id)
         claude_link.complete(self.user.id, True)
         for result, report in results:
-            job = agents.claim_next(can_mac=True)
+            job = agents.claim_next()
             change = {"change": ("bug.py | 1 +", "+fix"), "committed": True} if job.role == "programmer" else {}
             self.assertTrue(agents.finish_run(job.run_id, result, report, tokens_in=1200, tokens_out=30, seconds=12,
                                               **change))

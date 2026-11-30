@@ -60,11 +60,11 @@ class LimitsTest(unittest.TestCase):
         self.assertEqual(job.limits["memory_mb"], 1024)
         chat.finish(job.chat_id, True, "Hi")                                      # one AI run at a time
         board.create_item(self.owner.id, self.pa.id, "minor", "Addieren")
-        self.assertEqual(agents.claim_next(can_mac=False).limits["memory_mb"], 1024)
+        self.assertEqual(agents.claim_next().limits["memory_mb"], 1024)
 
     def test_the_browser_is_named_only_when_it_is_on(self):
         board.create_item(self.owner.id, self.pa.id, "minor", "Addieren")
-        job = agents.claim_next(can_mac=False)
+        job = agents.claim_next()
         self.assertIn("hub-browser", job.prompt)                                    # programmer, browser on
         serversettings.set_choice("agent_browser", 0, serversettings.CHOICES["agent_browser"])
         with db.connect() as conn:

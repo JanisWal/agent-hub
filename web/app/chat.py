@@ -368,7 +368,7 @@ def finish(chat_id: int, ok: bool, answer: str, tokens_in: int = 0, tokens_out: 
                 may_start = task.origin == "user" or task.kind == "bug"
                 board.add_from_ai(conn, row["project_id"], task.kind, task.title, task.body,
                                   approved=may_start and autostart, held=may_start and not autostart,
-                                  source="manager", needs=task.needs)
+                                  source="manager")
             late = [e for e in edits if not board.edit_from_ai(conn, row["project_id"], e.item_id, e.kind, e.title, e.body,
                                                                hold=not autostart)]
             notes = [("chat_edit_late", len(late))] if late else []

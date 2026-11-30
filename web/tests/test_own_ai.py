@@ -163,7 +163,7 @@ class OwnAiTest(unittest.TestCase):
         self.assertIn(prompts.FILES_OPEN, job.prompt)                                # it can open files
         chat.finish(job.chat_id, True, "Hi")
         board.create_item(self.a.id, self.pa.id, "minor", "Addieren")
-        run = agents.claim_next(can_mac=False)
+        run = agents.claim_next()
         self.assertEqual((run.provider, run.route["endpoint"]), ("custom", "https://api.example.com/v1"))
         claimed = runner_routes.claim("0")["job"]
         self.assertIsNone(claimed)                                                   # one at a time

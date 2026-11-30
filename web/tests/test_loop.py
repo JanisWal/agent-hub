@@ -66,7 +66,7 @@ class LoopTest(unittest.TestCase):
 
     def start(self, kind="minor", title="Addieren"):
         board.create_item(self.a.id, self.pa.id, kind, title)
-        job = agents.claim_next(can_mac=False)                                  # the programmer takes it at once
+        job = agents.claim_next()                                  # the programmer takes it at once
         return agents.list_tasks(self.a.id, self.pa.id)[0], job
 
     def items(self):
@@ -74,9 +74,9 @@ class LoopTest(unittest.TestCase):
 
     def to_review(self, job, report="Gebaut."):
         agents.finish_run(job.run_id, "done", report, change=DIFF, committed=True, tests=(0, "ok 1\n"))
-        tester = agents.claim_next(can_mac=False)
+        tester = agents.claim_next()
         agents.finish_run(tester.run_id, "pass", "Läuft.")
-        return agents.claim_next(can_mac=False)
+        return agents.claim_next()
 
     def test_a_role_puts_only_bugs_and_features_on_the_board_and_the_environment_never(self):
         from app import todos
@@ -126,7 +126,7 @@ class LoopTest(unittest.TestCase):
             agents.finish_run(review.run_id, "ok", "Keine Einwände.")
             self.assertEqual(agents.get_task(self.a.id, task.id).stage, "merging")
             agents.merge_done(task.id, True)
-            doc = agents.claim_next(can_mac=False)
+            doc = agents.claim_next()
             agents.finish_run(doc.run_id, "done", "Doku.")
             self.assertEqual(agents.get_task(self.a.id, task.id).stage, "done")
 

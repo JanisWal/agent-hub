@@ -107,11 +107,11 @@ class OrderTest(Base):
         self.plan(self.a)
         self.key(self.a, daily="40")
         board.create_item(self.a.id, self.pa.id, "minor", "Addieren")
-        job = agents.claim_next(can_mac=False)
+        job = agents.claim_next()
         self.assertTrue(agents.finish_run(job.run_id, "failed", "Claude usage limit reached", 50000, 1000))
         with db.connect() as conn:
             self.assertEqual(credentials.spent_today(conn, self.a.id, "claude"), 0)      # the plan paid those
-        job = agents.claim_next(can_mac=False)
+        job = agents.claim_next()
         self.assertEqual(job.credential, "api")                                          # the key is still free
         change = ("a | 1 +", "diff --git a/a b/a\n+x\n")
         for _ in range(2):                                      # the runner repeats a message whose answer got lost
@@ -152,10 +152,10 @@ class SwitchTest(Base):
         self.plan(self.a)
         self.key(self.a, scope="runs")
         board.create_item(self.a.id, self.pa.id, "minor", "Addieren")
-        run = agents.claim_next(can_mac=False)
+        run = agents.claim_next()
         self.assertEqual(run.credential, "plan")
         self.assertTrue(agents.finish_run(run.run_id, "failed", "You've hit your usage limit"))
-        again = agents.claim_next(can_mac=False)
+        again = agents.claim_next()
         self.assertEqual((again.run_id, again.credential), (run.run_id, "api"))
 
 

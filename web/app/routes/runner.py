@@ -1,7 +1,7 @@
-"""The interface of the runner (Claude Code on the Pi, later also on the Mac).
+"""The interface of the runner.
 
 Only the runner calls these routes, from inside the Docker network. The runner always asks (it is
-never called), so a Mac runner can use the same routes with nothing but an outgoing connection.
+never called), so a runner elsewhere could use the same routes with nothing but an outgoing connection.
 Three safeguards, because the site itself is public:
 - Requests that came through the Cloudflare tunnel (they carry `CF-Connecting-IP`) get 404.
 - The runner proves itself with a token; `.env` of the web service holds only its SHA-256
@@ -47,8 +47,8 @@ router = APIRouter(prefix="/runner", dependencies=[Depends(runner_only)])
 
 
 @router.post("/claim")
-def claim(can_mac: str = Form("0")):
-    job = agents.claim_next(can_mac == "1")
+def claim():
+    job = agents.claim_next()
     return ok(job=None if job is None else dataclasses.asdict(job))
 
 
