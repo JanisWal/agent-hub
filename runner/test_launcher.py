@@ -82,7 +82,7 @@ class CommandTest(unittest.TestCase):
         text = " ".join(cmd)
         self.assertEqual(cmd[:3], ["docker", "run", "--rm"])
         for flag in ("--cap-drop ALL", "--security-opt no-new-privileges", "--read-only",
-                     "--user 10002:10002", "--network agent-hub-agents", "--memory 480m", "--memory-swap 480m"):
+                     "--user 10002:10002", "--network agent-hub-job", "--memory 480m", "--memory-swap 480m"):
             self.assertIn(flag, text)
         self.assertEqual(sum(1 for c in cmd if c == "--mount"), 1)        # only the work folder, no Claude login
         self.assertIn("src=/workspaces/task-7,dst=/work", text)
@@ -220,7 +220,7 @@ class ChatCommandTest(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--tools") + 1], "WebSearch,WebFetch,Bash")   # Janis chose the open internet
         self.assertEqual(cmd[cmd.index("--allowedTools") + 1], "WebSearch WebFetch Bash")
         self.assertIn("HTTPS_PROXY=http://egress:3128", cmd)                       # public hosts only (egress.py)
-        self.assertEqual(cmd[cmd.index("--network") + 1], "agent-hub-agents")      # internal network: the proxy is the only way
+        self.assertEqual(cmd[cmd.index("--network") + 1], "agent-hub-job")         # replaced by the job's own network (jobnet.py)
         self.assertIn("size=128m", " ".join(cmd))
         self.assertEqual(cmd[cmd.index("--max-turns") + 1], "12")
         self.assertEqual(cmd[cmd.index("--model") + 1], "sonnet")

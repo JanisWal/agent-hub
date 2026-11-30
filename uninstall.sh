@@ -29,6 +29,13 @@ read -r -p "Zum Bestätigen LÖSCHEN eintippen: " answer < /dev/tty
 [ "$answer" = "LÖSCHEN" ] || { echo "Nichts gelöscht."; exit 1; }
 
 cd "$HERE"
+# The networks of jobs that were cut off (runner/jobnet.py): egress is still on them, so it leaves them first.
+for net in $(docker network ls -q --filter "label=hub.jobnet=$NAME"); do
+  for member in $(docker network inspect "$net" --format '{{range $id, $c := .Containers}}{{$id}} {{end}}'); do
+    docker network disconnect -f "$net" "$member" > /dev/null 2>&1 || true
+  done
+  docker network rm "$net" > /dev/null 2>&1 || true
+done
 docker compose --project-directory "$HERE" -p "$NAME" --profile tunnel down --remove-orphans --volumes --rmi all || true
 docker ps -aq --filter "name=^${NAME}-hubctl-" --filter "name=^agent-run-" --filter "name=^agent-chat-" --filter "name=^agent-test-" \
   | xargs -r docker rm -f > /dev/null
@@ -37,7 +44,7 @@ while read -r tag _; do
   docker image rm -f "$tag" > /dev/null 2>&1 || true
 done < "$HERE/deploy/steps/images.list"
 docker image rm -f agent-hub-hub-runner > /dev/null 2>&1 || true
-for net in agent-hub-agents agent-hub-devices ${NETWORK:+"$NETWORK"}; do
+for net in agent-hub-devices ${NETWORK:+"$NETWORK"}; do
   [ "$net" = web ] && continue   # a network of that name may belong to something else
   docker network rm "$net" > /dev/null 2>&1 || true
 done

@@ -158,8 +158,9 @@ ROLES = {
         "them now instead of reporting them. RESULT: done; question; blocked; or failed when you could not do it."),
     "tester": (
         "You are the tester. Check that the change in <change> (the whole code is in /work) does what the task asks "
-        "for: run the program, try the cases that matter, look at what a person sees. Change no code (a test or sample "
-        "data of your own is fine). Only what needs hardware, a device or the user's real data can not be checked "
+        "for: run the program, try the cases that matter, look at what a person sees. /work is a copy "
+        "that is thrown away after your run: a test or sample data of your own is fine, nothing you write there is "
+        "kept. Fix nothing yourself. Only what needs hardware, a device or the user's real data can not be checked "
         "here: that is no failure; judge the rest. "
         "RESULT: pass; fail (say exactly what is wrong, only what the programmer can change in /work); not_testable (it "
         "needs hardware or a device you do not have: write the steps for the user to check it by hand); question; "
@@ -167,7 +168,7 @@ ROLES = {
         "board item."),
     "reviewer": (
         "You are the reviewer. Read the change in <change> critically for what <review-focus> names. Change no "
-        "code. Trust what the tester ran and saw (<reports>). A point that matters and nobody has checked yet is an "
+        "code: /work, if you have it, is a copy that is thrown away after your run. Trust what the tester ran and saw (<reports>). A point that matters and nobody has checked yet is an "
         "objection (the programmer checks it with his tools), never work for the user; a sample standing in for a "
         "missing file is fine. "
         "RESULT: ok; objections "
