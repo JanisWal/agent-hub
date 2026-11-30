@@ -57,6 +57,7 @@ class User:
     role: str = "user"
     must_change: bool = False   # logged in with a start password: has to choose an own one first
     files_confirm: bool = True  # does deleting a file ask first? (the trash circle of the file tile switches it off)
+    chat_autostart: bool = True  # do the user's wishes from the manager chat start at once, or wait for a yes?
 
     @property
     def rank(self) -> int:
@@ -101,7 +102,7 @@ def _to_user(row: sqlite3.Row) -> User:
     return User(
         row["id"], row["email"], role != "user", row["created_at"],
         row["display_name"], row["language"], bool(row["had_project"]),
-        role, bool(row["must_change_password"]), bool(row["files_confirm"]),
+        role, bool(row["must_change_password"]), bool(row["files_confirm"]), bool(row["chat_autostart"]),
     )
 
 
@@ -190,6 +191,21 @@ def set_files_confirm(user_id: int, confirm: bool) -> None:
     """Whether deleting a file asks first (the red trash circle of the file tile switches the question off)."""
     with db.connect() as conn:
         conn.execute("UPDATE users SET files_confirm = ? WHERE id = ?", (int(confirm), user_id))
+
+
+def set_chat_autostart(user_id: int, autostart: bool) -> None:
+    """Whether the hub takes the manager's word that a piece from the chat may start by itself (chat.finish). Switching
+    it on also starts what has been waiting only because it was off."""
+    from . import board   # board imports modules that import this one
+    with db.connect() as conn:
+        conn.execute("UPDATE users SET chat_autostart = ? WHERE id = ?", (int(autostart), user_id))
+        if autostart:
+            board.release_held(conn, user_id)
+
+
+def chat_autostart(conn: sqlite3.Connection, user_id: int) -> bool:
+    row = conn.execute("SELECT chat_autostart FROM users WHERE id = ?", (user_id,)).fetchone()
+    return bool(row and row["chat_autostart"])
 
 
 # ----- managing users -----

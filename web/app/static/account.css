@@ -7,3 +7,9 @@
 .acc-profile .sys-field input { min-height: 24px; font-size: 0.95rem; }
 @media (max-width: 560px) { .acc-profile .sys-fields { grid-row: 1; } }
 @media (pointer: coarse) { .acc-profile .sys-field input { font-size: max(16px, 1rem); } }   /* no zoom while typing */
+/* Requests from the chat: the label and the segment switch. The switch carries its own thumb (segment.js). */
+.acc-chat .acc-chat-label { grid-column: 2; align-self: center; }
+.acc-chat .acc-seg { grid-column: 3 / -1; justify-self: end; min-width: 250px; }
+.acc-chat .acc-seg .seg-thumb { transition: none; }
+.acc-chat .acc-chat-error { grid-column: 1 / -1; margin: 0; }
+@media (max-width: 560px) { .acc-chat .acc-chat-label { grid-column: 1 / -1; } .acc-chat .acc-seg { grid-column: 1 / -1; justify-self: stretch; } }

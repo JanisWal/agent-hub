@@ -130,40 +130,43 @@ def create_suggestion(user_id: int, project_id: int, kind: str, title: str, deta
 
 
 def add_from_ai(conn: sqlite3.Connection, project_id: int, kind: str, title: str, details: str = "",
-                approved: bool = False, source: str = "agent", needs: str = "any") -> int | None:
+                approved: bool = False, source: str = "agent", needs: str = "any", held: bool = False) -> int | None:
     """An item the manager or an agent put on the board (the caller knows the project is the user's: it comes from the
     job, never from the AI). `approved`: agreed at once, it goes into the queue; else a suggestion that waits for the
-    user. None for a bad kind or title, an unknown source, or when an item on the board or being worked on says the
-    same already (reply.similar, Janis 21.11.2026: six bullets for one fix): then its context is added to that item."""
+    user. `held`: it would be agreed, but the user wants to confirm requests from the chat (release_held). None for a bad kind or title, an unknown source, or when an item on the board or being worked on says the
+    same already (reply.similar): then its context is added to that item. What waits for a yes never adds to what
+    starts without one: not to an agreed item, and not to a held one unless it is held itself."""
     try:
         kind, title = _clean(kind, title)
     except ValueError:
         return None
     if source not in SOURCES:
         return None
-    for row in conn.execute("SELECT id, title, details FROM board_items WHERE project_id = ?"
+    for row in conn.execute("SELECT id, title, details, status, held FROM board_items WHERE project_id = ?"
                             " AND status IN ('open', 'proposed', 'working')", (project_id,)):
         if reply.similar(row["title"], title):
             extra = (details or "").strip()
-            if extra and extra not in row["details"]:   # what the repeat adds is kept with the item there is
+            waits_too = row["status"] == "proposed" and (held or not row["held"])
+            if (approved or waits_too) and extra and extra not in row["details"]:
                 conn.execute("UPDATE board_items SET details = ? WHERE id = ?",
                              ((row["details"] + "\n\n" + extra).strip()[:MAX_DETAILS], row["id"]))
             return None
     status = "open" if approved else "proposed"
     position = _edge_position(conn, project_id, kind, top=kind == "bug") if approved else 0   # a bug goes on top
     cur = conn.execute(
-        "INSERT INTO board_items (project_id, kind, title, source, status, position, created_at, details, needs)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO board_items (project_id, kind, title, source, status, position, created_at, details, needs, held)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (project_id, kind, title, source, status, position, int(time.time()), (details or "").strip()[:MAX_DETAILS],
-         needs if needs in ("any", "mac") else "any"))
+         needs if needs in ("any", "mac") else "any", int(held and not approved)))
     return cur.lastrowid
 
 
 def edit_from_ai(conn: sqlite3.Connection, project_id: int, item_id: int, kind: str = "", title: str = "",
-                 details: str = "") -> bool:
+                 details: str = "", hold: bool = False) -> bool:
     """The manager corrects an item after a misunderstanding (Janis, 19.11.2026): kind, title and context, each only
     if given. Only an open or proposed item of this project (it comes from the question, never from the AI) that the
-    programmer has not started; False otherwise, or for a title another item of the project has."""
+    programmer has not started; False otherwise, or for a title another item of the project has. `hold`: an agreed
+    item that is changed this way is held like a new one from the chat (release_held)."""
     row = conn.execute("SELECT * FROM board_items WHERE id = ? AND project_id = ? AND status IN ('open', 'proposed')",
                        (item_id, project_id)).fetchone()
     if row is None:                                    # taken by the programmer already ("working"), or gone
@@ -176,10 +179,23 @@ def edit_from_ai(conn: sqlite3.Connection, project_id: int, item_id: int, kind: 
     position = row["position"]
     if new_kind != row["kind"] and row["status"] == "open":   # into another column: below what is agreed there
         position = _edge_position(conn, project_id, new_kind, top=False)
-    conn.execute("UPDATE board_items SET kind = ?, title = ?, details = ?, position = ? WHERE id = ?",
-                 (new_kind, new_title, details.strip()[:MAX_DETAILS] if details.strip() else row["details"], position,
-                  item_id))
+    new_details = details.strip()[:MAX_DETAILS] if details.strip() else row["details"]
+    status, held = row["status"], row["held"]
+    if hold and status == "open" and (new_kind, new_title, new_details) != (row["kind"], row["title"], row["details"]):
+        status, position, held = "proposed", 0, 1
+    conn.execute("UPDATE board_items SET kind = ?, title = ?, details = ?, position = ?, status = ?, held = ? WHERE id = ?",
+                 (new_kind, new_title, new_details, position, status, held, item_id))
     return True
+
+
+def release_held(conn: sqlite3.Connection, user_id: int) -> None:
+    """The user lets requests from the chat start by themselves again: what waited only because of that goes into the
+    queue, in the order it was made and placed as if it had started at once."""
+    for row in conn.execute("SELECT b.id, b.project_id, b.kind FROM board_items b JOIN projects p ON p.id = b.project_id"
+                            " WHERE p.user_id = ? AND b.status = 'proposed' AND b.held = 1 ORDER BY b.id",
+                            (user_id,)).fetchall():
+        position = _edge_position(conn, row["project_id"], row["kind"], top=row["kind"] == "bug")
+        conn.execute("UPDATE board_items SET status = 'open', position = ?, held = 0 WHERE id = ?", (position, row["id"]))
 
 
 def update_title(user_id: int, item_id: int, title: str, details: str | None = None) -> int | None:
@@ -212,7 +228,7 @@ def _move(user_id: int, item_id: int, allowed_from: tuple[str, ...], to_status: 
                 top = row["source"] == "user"
             position = _edge_position(conn, row["project_id"], row["kind"], top=top)
         conn.execute(
-            "UPDATE board_items SET status = ?, position = ? WHERE id = ?",
+            "UPDATE board_items SET status = ?, position = ?, held = 0 WHERE id = ?",   # the user decided
             (to_status, position, item_id),
         )
     return True

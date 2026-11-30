@@ -13,8 +13,8 @@ import sqlite3
 import time
 from dataclasses import dataclass, field
 
-from . import (agents, ai_link, aichoice, autofolders, board, catalog, credentials, db, devices, failures, files, i18n,
-               memory, models, prompts, reply, serversettings, statusnote, toolcheck, usage)
+from . import (agents, ai_link, aichoice, autofolders, board, catalog, credentials, db, devices, failures, files,
+                i18n, memory, models, prompts, reply, serversettings, statusnote, toolcheck, usage, users)
 
 # The manager is the role "chef": model and effort level are settings of the user (agents.py, list in catalog.py).
 # What the manager is told (rules, memory, project) is built in prompts.py, the same for every AI.
@@ -359,13 +359,18 @@ def finish(chat_id: int, ok: bool, answer: str, tokens_in: int = 0, tokens_out: 
             )
             for name, action, reason in asks:   # they wait for the user's yes in "waiting for you" (devices.py)
                 devices.request_action(conn, row["user_id"], row["project_id"], name, action, reason)
-            for task in tasks:   # on the board of the question's project; the user's request goes to the programmer
-                # what the user asked for starts at once, also when the manager read on the web for it (Janis,
-                # 22.11.2026: an injected instruction would hardly reach the programmer clearly); its own ideas wait
-                approved = task.origin == "user" or task.kind == "bug"
-                board.add_from_ai(conn, row["project_id"], task.kind, task.title, task.body, approved=approved,
+            # Which piece is the user's wish and which a bug is the AI's own word, nothing the hub can check. The AI
+            # marks them the same either way; the user decides whether the hub believes it (account page). With "start
+            # at once" those start and the AI's ideas wait. With "confirm first" they wait too ("held": they start when
+            # he switches back), and so does an agreed item the AI changes.
+            autostart = users.chat_autostart(conn, row["user_id"])
+            for task in tasks:   # on the board of the question's project
+                may_start = task.origin == "user" or task.kind == "bug"
+                board.add_from_ai(conn, row["project_id"], task.kind, task.title, task.body,
+                                  approved=may_start and autostart, held=may_start and not autostart,
                                   source="manager", needs=task.needs)
-            late = [e for e in edits if not board.edit_from_ai(conn, row["project_id"], e.item_id, e.kind, e.title, e.body)]
+            late = [e for e in edits if not board.edit_from_ai(conn, row["project_id"], e.item_id, e.kind, e.title, e.body,
+                                                               hold=not autostart)]
             notes = [("chat_edit_late", len(late))] if late else []
             if broken:   # still unreadable after the last round: the user must not believe they are on the board
                 notes.append(("chat_tasks_unreadable", broken))
