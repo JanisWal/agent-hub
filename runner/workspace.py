@@ -3,7 +3,10 @@
 Layout under HUB_WORK_DIR (outside data/, same path inside and outside the runner, like the Claude folder):
     repos/<project>.git     the project's code, a bare repository with the branch main (made on first use)
     gitdirs/<task>.git      the git side of one task (owned by root, never mounted into a run)
-    tasks/<task>/           the files of the task, the only folder a run sees (as /work), owned by the run user
+    tasks/<task>/           the files of the task, owned by the run user: only the programmer's runs and the project's
+                            tests after them see this folder (as /work)
+    scratch/<run>/          a copy of it for a run of another role (tester, reviewer); deleted when the run ends, so
+                            nothing such a run writes reaches the project or a later run
 
 Safety: a run can change anything in its folder, but it never sees the task's git dir. Git's own settings and hooks
 live there, where only the runner can reach them (core.hooksPath is switched off as well). A run can still make a
@@ -109,6 +112,32 @@ class Workspace:
                 self._git("merge", "-q", "--no-edit", "-m", "Bring main into the task", "origin/main",
                           git_dir=git_dir, work=tree, check=False)
         return tree, self.conflicts(task_id)
+
+    def copy(self, run_id: int) -> Path:
+        return self.base / "scratch" / str(int(run_id))
+
+    def scratch(self, task_id: int, run_id: int) -> Path:
+        """A copy of the task's folder for one run that must not change it. Links stay links (never followed, they
+        could point anywhere on the server); pipes and other special files, and screenshots of earlier runs, stay out."""
+        source, target = self.tree(task_id), self.copy(run_id)
+        self.drop_scratch(run_id)
+
+        def left_out(folder: str, names: list[str]) -> set[str]:
+            out = {n for n in names if n.lower() == ".git" or (folder == str(source) and n == ".hub-shots")}
+            for name in names:
+                path = os.path.join(folder, name)
+                if not (os.path.islink(path) or os.path.isfile(path) or os.path.isdir(path)):
+                    out.add(name)
+            return out
+
+        shutil.copytree(source, target, symlinks=True, ignore=left_out)
+        return target
+
+    def drop_scratch(self, run_id: int) -> None:
+        shutil.rmtree(self.copy(run_id), ignore_errors=True)
+
+    def clear_scratch(self) -> None:
+        shutil.rmtree(self.base / "scratch", ignore_errors=True)
 
     def conflicts(self, task_id: int) -> list[str]:
         """The files of an open merge that still conflict (git's own list)."""

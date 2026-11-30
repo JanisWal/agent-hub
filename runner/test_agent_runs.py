@@ -51,7 +51,7 @@ class VibeCommandTest(unittest.TestCase):
         cmd = launcher.build_vibe_command(name="agent-chat-9", user_id=5, model="mistral-small-2603", ticket=TICKET,
                                           job="chat-all", effort="none")
         line = " ".join(cmd)
-        for part in ("--read-only", "--user 10005:10005", "--network agent-hub-agents", "--cap-drop ALL",
+        for part in ("--read-only", "--user 10005:10005", "--network agent-hub-job", "--cap-drop ALL",
                      f"MISTRAL_API_KEY={TICKET}", "HUB_GATEWAY=http://egress:3131", "HUB_JOB=chat-all",
                      "HTTPS_PROXY=http://egress:3128", "NO_PROXY=egress", "agent-hub-vibe python /opt/hub/vibe_entry.py"):
             self.assertIn(part, line)
@@ -206,6 +206,28 @@ class WorkspaceTest(unittest.TestCase):
         self.work.commit(8, "agent/task-8", "Task 8")
         self.assertFalse(Path("/tmp/pwned-by-run").exists())
         self.assertNotIn(".git", git(f"--git-dir={self.work.repo(1)}", "ls-tree", "-r", "--name-only", "agent/task-8"))
+
+    def test_a_copy_for_a_run_keeps_nothing_and_follows_no_link(self):
+        tree = self.work.prepare(11, 1, "agent/task-11")[0]
+        (tree / "a.txt").write_text("the programmer's")
+        (tree / ".hub-shots").mkdir()
+        (tree / ".hub-shots" / "note.png").write_text("left for the next one")
+        secret = Path(self.work.base) / "not-for-runs"
+        secret.write_text("of the server")
+        (tree / "link").symlink_to(secret)
+        os.mkfifo(tree / "pipe")
+        copy = self.work.scratch(11, 500)
+        self.assertEqual((copy / "a.txt").read_text(), "the programmer's")
+        self.assertTrue((copy / "link").is_symlink())                       # a link, not the file it points to
+        self.assertFalse((copy / "pipe").exists())
+        self.assertFalse((copy / ".hub-shots").exists())
+        (copy / "a.txt").write_text("changed by the tester")
+        (copy / "message-for-later.txt").write_text("hello")
+        self.work.drop_scratch(500)
+        self.assertFalse(copy.exists())
+        self.assertEqual((tree / "a.txt").read_text(), "the programmer's")
+        self.assertFalse((tree / "message-for-later.txt").exists())
+        self.assertEqual(secret.read_text(), "of the server")
 
     def test_a_repository_inside_the_folder_runs_nothing(self):
         tree = self.work.prepare(9, 1, "agent/task-9")[0]
