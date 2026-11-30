@@ -1,5 +1,6 @@
 """HTML of the account page (Janis, 18.11.2026): everything about one's own account in one place, for every user.
-Name and language, the password, the colour mode for red-green weakness (a placeholder) and deleting the account.
+Name and language, whether requests from the manager chat start at once, the password, the colour mode for red-green
+weakness (a placeholder) and deleting the account.
 It uses the rows of the system block (system.css), so it looks like the administration page; no "i" (all of it is
 plain). How the page is laid out is to be talked over again (Janis, 18.11.2026)."""
 from html import escape as esc
@@ -30,6 +31,15 @@ ACCOUNT = """<div class="admin-wrap one acc-wrap">
           </label>
         </div>
       </form>
+      <div class="sys-row acc-chat" data-url="/account/chat-start">
+        <span class="sys-name">%t.account_chat_start%</span>
+        <div class="seg acc-seg" role="tablist" aria-label="%t.account_chat_start%" style="--seg-n:2">
+          <span class="seg-thumb" aria-hidden="true"></span>
+          <button type="button" role="tab" data-seg data-value="1" aria-selected="%CHAT_NOW%">%t.account_chat_now%</button>
+          <button type="button" role="tab" data-seg data-value="0" aria-selected="%CHAT_ASK%">%t.account_chat_ask%</button>
+        </div>
+        <p class="error" role="alert" hidden>%t.err_network%</p>
+      </div>
       <form class="sys-row sys-action" method="get" action="/password">
         <button type="submit" class="sys-btn">%t.change_password%</button>
       </form>
@@ -71,5 +81,6 @@ def render(user: User) -> str:
         NAME_VALUE=esc(user.display_name or ""), NAME_SHOWN=esc(user.name),
         DE="selected" if lang == "de" else "", EN="selected" if lang == "en" else "",
         CHEVRON=icon("chevron_down"),
+        CHAT_NOW="true" if user.chat_autostart else "false", CHAT_ASK="false" if user.chat_autostart else "true",
         DELETE="" if owner else DELETE_ROW.replace("%LABEL%", esc(t("account_delete"))),
     )

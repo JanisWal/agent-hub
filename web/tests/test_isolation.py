@@ -49,6 +49,16 @@ class IsolationTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_b_switching_the_chat_setting_starts_nothing_of_a(self):
+        with db.connect() as conn:
+            item = board.add_from_ai(conn, self.project.id, "minor", "Held of A", source="manager", held=True)
+        users.set_chat_autostart(self.b.id, False)
+        users.set_chat_autostart(self.b.id, True)
+        with db.connect() as conn:
+            row = conn.execute("SELECT status, held FROM board_items WHERE id = ?", (item,)).fetchone()
+        self.assertEqual((row["status"], row["held"]), ("proposed", 1))
+        self.assertTrue(users.get_by_id(self.a.id).chat_autostart)
+
     def test_b_cannot_see_change_or_delete_the_devices_of_a(self):
         import pyrage
         from app.routes import devices as device_routes

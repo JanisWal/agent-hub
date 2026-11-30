@@ -7,3 +7,8 @@
 .acc-profile .sys-field input { min-height: 24px; font-size: 0.95rem; }
 @media (max-width: 560px) { .acc-profile .sys-fields { grid-row: 1; } }
 @media (pointer: coarse) { .acc-profile .sys-field input { font-size: max(16px, 1rem); } }   /* no zoom while typing */
+/* Requests from the chat: the name left, the segment switch right; in a narrow window the switch takes the next line. */
+.acc-wrap .acc-chat { display: flex; flex-wrap: wrap; justify-content: space-between; }
+.acc-chat .acc-seg { flex: 0 1 260px; }
+.acc-chat .seg-thumb { transition: none; }          /* moved by segment.js */
+.acc-chat .error { flex-basis: 100%; margin: 0; }

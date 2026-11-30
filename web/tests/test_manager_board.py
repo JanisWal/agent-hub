@@ -43,6 +43,83 @@ class ManagerBoardTest(unittest.TestCase):
     def items(self, user=None, project=None):
         return {i.title: i for i in board.list_items((user or self.a).id, (project or self.pa).id)}
 
+    def waiting_first(self):
+        users.set_chat_autostart(self.a.id, False)
+
+    def test_confirm_first_nothing_from_the_chat_starts_by_itself(self):
+        self.waiting_first()
+        self.ask(WISH)                                              # wishes, an idea and a bug, as the AI marked them
+        self.assertEqual({i.status for i in self.items().values()}, {"proposed"})
+        item = self.items()["Heizung per Zeitplan"]
+        self.assertTrue(board.accept(self.a.id, item.id))           # the user's yes starts it
+        self.assertIn(self.items().get("Heizung per Zeitplan", item).status, ("open", "proposed"))
+
+    def test_confirm_first_a_changed_item_waits_again(self):
+        mine = board.create_item(self.a.id, self.pa.id, "minor", "Anzeige entspiegeln", "von Hand")
+        self.waiting_first()
+        with db.connect() as conn:                                  # keep it in the queue for the test
+            conn.execute("UPDATE board_items SET status = 'open' WHERE id = ?", (mine.id,))
+            self.assertTrue(board.edit_from_ai(conn, self.pa.id, mine.id, details="von Hand", hold=True))
+            self.assertEqual(conn.execute("SELECT status FROM board_items WHERE id = ?", (mine.id,)).fetchone()[0], "open")
+            self.assertTrue(board.edit_from_ai(conn, self.pa.id, mine.id, details="etwas anderes", hold=True))
+            self.assertEqual(conn.execute("SELECT status FROM board_items WHERE id = ?", (mine.id,)).fetchone()[0], "proposed")
+
+    def test_what_waits_for_a_yes_never_changes_an_agreed_item(self):
+        mine = board.create_item(self.a.id, self.pa.id, "minor", "Anzeige entspiegeln", "von Hand")
+        with db.connect() as conn:
+            conn.execute("UPDATE board_items SET status = 'open' WHERE id = ?", (mine.id,))
+            self.assertIsNone(board.add_from_ai(conn, self.pa.id, "minor", "Anzeige entspiegeln", "und mehr", approved=False,
+                                                source="manager"))
+            self.assertEqual(conn.execute("SELECT details FROM board_items WHERE id = ?", (mine.id,)).fetchone()[0], "von Hand")
+            board.add_from_ai(conn, self.pa.id, "minor", "Anzeige entspiegeln", "und mehr", approved=True, source="manager")
+            self.assertIn("und mehr", conn.execute("SELECT details FROM board_items WHERE id = ?", (mine.id,)).fetchone()[0])
+
+    def test_the_manager_is_told_the_same_either_way(self):
+        chat.send(self.a.id, self.pa.id, "Hallo")
+        before = chat.claim_next().prompt
+        self.waiting_first()
+        with db.connect() as conn:
+            conn.execute("DELETE FROM chat_messages")
+        chat.send(self.a.id, self.pa.id, "Hallo")
+        self.assertIn("What the user asked for starts at once", chat.claim_next().prompt)
+        self.assertIn("What the user asked for starts at once", before)
+
+    def test_switching_back_starts_what_waited_only_because_of_the_switch(self):
+        self.waiting_first()
+        self.ask(WISH)
+        rejected = self.items()["Temperatur in der Anzeige runden"]
+        self.assertTrue(board.reject(self.a.id, rejected.id))        # the user's no stays a no
+        self.waiting_for_b = board.create_item(self.b.id, self.pb.id, "minor", "Of B")
+        users.set_chat_autostart(self.a.id, True)
+        items = self.items()
+        self.assertEqual(items["Heizung per Zeitplan"].status, "open")
+        self.assertEqual(items["Relais klickt doppelt"].status, "open")
+        self.assertEqual(items["Dunkler Modus für die Anzeige"].status, "proposed")   # the AI's own idea
+        self.assertNotEqual(items.get("Temperatur in der Anzeige runden", rejected).status, "open")
+        with db.connect() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM board_items WHERE held = 1").fetchone()[0], 0)
+
+    def test_an_idea_adds_nothing_to_what_will_start_by_itself(self):
+        with db.connect() as conn:
+            first = board.add_from_ai(conn, self.pa.id, "minor", "Anzeige entspiegeln", "wie gewünscht",
+                                      source="manager", held=True)
+            board.add_from_ai(conn, self.pa.id, "minor", "Anzeige entspiegeln", "eigene Idee dazu", source="manager")
+            self.assertEqual(conn.execute("SELECT details FROM board_items WHERE id = ?", (first,)).fetchone()[0],
+                             "wie gewünscht")
+
+    def test_the_switch_on_the_account_page(self):
+        from app import accountpage
+        from app.routes import account as routes
+        self.assertTrue(users.get_by_id(self.a.id).chat_autostart)          # as before, until the user chooses
+        self.assertEqual(routes.chat_start("x", user=self.a).status_code, 400)
+        self.assertTrue(routes.chat_start("0", user=self.a)["ok"])
+        now = users.get_by_id(self.a.id)
+        self.assertFalse(now.chat_autostart)
+        self.assertTrue(users.get_by_id(self.b.id).chat_autostart)          # each user for himself
+        page = accountpage.render(now)
+        self.assertIn('data-value="0" aria-selected="true"', page)
+        self.assertIn('data-value="1" aria-selected="false"', page)
+
     def test_the_rule_and_reading_the_origin(self):
         chat.send(self.a.id, self.pa.id, "Hallo")
         prompt = chat.claim_next().prompt
