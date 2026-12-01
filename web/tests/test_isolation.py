@@ -128,6 +128,15 @@ class IsolationTest(unittest.TestCase):
         self.assertEqual(claude_link.status(self.a.id), "connecting")
         self.assertEqual(claude_link.status(self.b.id), "none")
 
+    def test_b_gets_no_zip_of_the_project_of_a_and_sees_no_import_of_a(self):
+        from app import projectzip
+        self.assertIsNone(projectzip.export_stream(self.b.id, self.project.id))             # A's project, B asks
+        self.assertIsNotNone(projectzip.export_stream(self.a.id, self.project.id))
+        with db.connect() as conn:
+            conn.execute("INSERT INTO project_imports (user_id, status, created_at) VALUES (?, 'ok', 1)", (self.a.id,))
+        self.assertIsNone(projectzip.state(self.b.id, 1))
+        self.assertEqual(projectzip.state(self.a.id, 1)["state"], "ok")
+
     def test_b_cannot_touch_the_agents_of_a(self):
         from pathlib import Path
         from app import agents, claude_link
