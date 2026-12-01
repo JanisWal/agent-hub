@@ -18,7 +18,7 @@ from . import (agents, ai_link, aichoice, autofolders, board, catalog, credentia
 
 # The manager is the role "chef": model and effort level are settings of the user (agents.py, list in catalog.py).
 # What the manager is told (rules, memory, project) is built in prompts.py, the same for every AI.
-MAX_PROMPT = 2000
+MAX_PROMPT = 8000          # characters of one question (a long list of defects must fit: nothing may get lost)
 MAX_THOUGHTS = 20000      # characters of thoughts kept per question (what the AI showed while it thought)
 MAX_ANSWER = 8000
 KEEP = 10                # messages shown per project
@@ -109,7 +109,7 @@ def send(user_id: int, project_id: int, prompt: str, mode: str | None = None, no
     if mode is not None and mode not in MODES:
         raise ValueError("mode")
     with db.connect() as conn:
-        if conn.execute("SELECT 1 FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id)).fetchone() is None:
+        if not db.owns_project(conn, user_id, project_id):
             raise ValueError("project")
         if not aichoice.connected_list(conn, user_id, "chat"):
             raise ValueError("none")

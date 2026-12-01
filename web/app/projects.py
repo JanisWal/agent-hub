@@ -124,7 +124,7 @@ def create_project(user_id: int, name: str) -> Project:
 def delete_project(user_id: int, project_id: int) -> bool:
     """Delete for good. False if the project does not exist or is not the user's."""
     with db.connect() as conn:
-        if conn.execute("SELECT 1 FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id)).fetchone():
+        if db.owns_project(conn, user_id, project_id):
             agents.queue_wipes(conn, project_id)   # its code and work folders, which only the runner can delete
         cur = conn.execute(
             "DELETE FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id)

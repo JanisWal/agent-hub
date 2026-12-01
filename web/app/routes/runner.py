@@ -18,7 +18,7 @@ import time
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 
-from .. import agents, ai_link, chat, claude_link, devices, exports, hostjobs, models, throttle, users
+from .. import agents, ai_link, chat, claude_link, devices, exports, hostjobs, models, projectzip, throttle, users
 from ..deps import fail, ok
 
 TOKEN_HASH_ENV = "HUB_RUNNER_TOKEN_HASH"
@@ -106,6 +106,18 @@ async def export_deliver(export_id: int, request: Request):
         exports.fail(export_id)
         return ok()
     return ok() if exports.deliver(export_id, data) else fail(409)
+
+
+@router.get("/imports")
+def imports():
+    """Imported projects whose code the runner makes the first commit of (projectzip.pending_code); old ones go."""
+    projectzip.sweep()
+    return ok(imports=projectzip.pending_code())
+
+
+@router.post("/imports/{import_id}/done")
+def import_done(import_id: int, success: str = Form("0")):
+    return ok() if projectzip.code_done(import_id, success == "1") else fail(409)
 
 
 @router.get("/cleanups")

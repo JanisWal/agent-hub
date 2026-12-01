@@ -6,7 +6,7 @@ from .layout import esc, fill
 from .projects import MAX_DESCRIPTION, MAX_NAME, Project
 from .users import User
 
-SCRIPTS = ("motion.js", "segment.js", "sortable.js", "board.js", "stations.js", "titlemenu.js", "chat.js", "picker.js", "manager.js", "splitter.js", "checks.js", "status.js", "devices.js", "devwin.js", "devsetup.js", "upload.js", "tiffthumb.js", "files.js", "filetidy.js", "mvault.js", "roles.js", "todos.js", "waiting.js", "export.js", "hscroll.js")
+SCRIPTS = ("motion.js", "segment.js", "sortable.js", "board.js", "stations.js", "titlemenu.js", "chat.js", "picker.js", "manager.js", "splitter.js", "checks.js", "status.js", "devices.js", "devwin.js", "devsetup.js", "upload.js", "tiffthumb.js", "files.js", "filetidy.js", "mvault.js", "roles.js", "todos.js", "waiting.js", "export.js", "projectexport.js", "hscroll.js")
 STYLES = ("project.css",)
 
 COLUMN_LABEL = {"bug": "col_bug", "minor": "col_minor", "major": "col_major"}
@@ -197,6 +197,9 @@ TITLE_MENU = """<div class="title-wrap">
     <label>%t.project_name%<input name="name" required maxlength="%MAX_NAME%" autocomplete="off" value="%NAME%"></label>
     <label>%t.project_description%<textarea name="description" maxlength="%MAX_DESCRIPTION%" rows="4"
       placeholder="%t.project_description_placeholder%">%DESCRIPTION%</textarea></label>
+    <p class="title-extra"><button class="link" type="button" data-export-project>%t.project_export%</button></p>
+    <p class="muted" role="status" data-export-project-note hidden data-wait="%t.project_export_wait%"
+       data-nocode="%t.project_export_nocode%"></p>
     <div class="actions">
       <button type="button" data-close>%t.cancel%</button>
       <button class="primary" type="submit">%t.save%</button>

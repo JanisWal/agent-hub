@@ -37,7 +37,7 @@ def login(request: Request, email: str = Form(""), password: str = Form("")):
     response.set_cookie(
         COOKIE_NAME,
         users.create_session(user.id),
-        max_age=users.SESSION_SECONDS,
+        max_age=users.SESSION_MAX,
         httponly=True,
         samesite="lax",
         secure=cookie_secure(request),

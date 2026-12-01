@@ -9,7 +9,7 @@ from starlette.responses import JSONResponse
 
 from . import files, users
 from .deps import COOKIE_NAME
-from .routes import backup, devices
+from .routes import backup, devices, exports
 
 FORM_MAX = 4 * 1024 ** 2          # no form needs more (the text editor sends at most files.TEXT_MAX)
 # Routes that read their raw body themselves, after they checked who asks:
@@ -17,6 +17,7 @@ _RAW = (
     (re.compile(r"/files/\d+/chunk"), files.MAX_REQUEST),       # the owner's own, smaller limit: files.Run
     (re.compile(r"/files/\d+/preview"), files.PREVIEW_MAX),
     (re.compile(r"/restore/upload"), backup.PIECE_MAX),
+    (re.compile(r"/import/upload"), exports.PIECE_MAX),
 )
 # A file in a form is read before the route runs, so the login is checked here before it may be big.
 _DEVICE_UPLOAD = re.compile(r"/devices/\d+/upload")

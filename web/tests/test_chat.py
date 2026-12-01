@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from app import board, chat, claude_link, db, projectpage, projects, prompts, users
+from app import board, chat, claude_link, db, i18n, projectpage, projects, prompts, users
 from tests.helpers import suggest
 from app.routes import chat as routes
 from app.routes import runner as runner_routes
@@ -77,6 +77,8 @@ class ChatQueueTest(Base):
             chat.send(self.a.id, self.pa.id, "x")                      # no AI connected at all
         self.assertEqual(str(problem.exception), "none")
         self.connect(self.a)
+        for lang in ("de", "en"):
+            self.assertIn(str(chat.MAX_PROMPT), i18n.t(lang, "chat_err_prompt"))          # the text names the real limit
         for bad in ("", "   ", "x" * (chat.MAX_PROMPT + 1)):
             with self.assertRaises(ValueError):
                 chat.send(self.a.id, self.pa.id, bad)

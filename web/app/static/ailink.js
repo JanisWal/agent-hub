@@ -95,10 +95,6 @@
   var CHECK_FOR = 150000; // ms: the hub gives up a check after two minutes (ai_link.CHECK_SECONDS)
   var SIGN_IN_FOR = 990000; // ms: a sign-in with a one-time code may take 15 minutes (ai_link.DEVICE_SECONDS)
 
-  function post(url, body) {   // always answers: without one from the hub it is simply not ok
-    return AgentHub.send(url, body || null).catch(function (problem) { return { ok: false, http: problem.http }; });
-  }
-
   document.querySelectorAll("dialog[data-provider]").forEach(function (dialog) {
     var kind = dialog.dataset.provider;
     // The further AIs share one dialog: the open tile ("custom") and each connected one ("custom-3", ui._key_row).
@@ -177,7 +173,7 @@
       var key = form.querySelector('input[name="key"]');
       if (key) key.value = "";   // the key does not stay in the page
       show("check");
-      post("/ai/" + provider + "/connect", body).then(function (data) {
+      AgentHub.ask("/ai/" + provider + "/connect", body).then(function (data) {
         // a further AI: the server says which field does not fit; the other fields stay for a correction
         if (fieldError && data.field && fieldError.dataset[data.field]) {
           fieldError.textContent = fieldError.dataset[data.field];
@@ -200,13 +196,13 @@
       else if (target.hasAttribute("data-to-disconnect")) show("disconnect");
       else if (target.hasAttribute("data-disconnect")) {   // with an API key half: the plan and the key
         var both = dialog.querySelector("[data-api]");
-        post("/ai/" + provider + "/disconnect")
-          .then(function () { return both ? post("/ai/" + provider + "/api/remove") : null; })
+        AgentHub.ask("/ai/" + provider + "/disconnect")
+          .then(function () { return both ? AgentHub.ask("/ai/" + provider + "/api/remove") : null; })
           .then(function () { dialog.close(); window.AgentHub.reload(); });
       }
       else if (target.hasAttribute("data-plan-off")) {     // only the plan; the key stays
         target.disabled = true;
-        post("/ai/" + provider + "/disconnect").then(function () { target.disabled = false; changed = true; show("key"); });
+        AgentHub.ask("/ai/" + provider + "/disconnect").then(function () { target.disabled = false; changed = true; show("key"); });
       }
     });
 

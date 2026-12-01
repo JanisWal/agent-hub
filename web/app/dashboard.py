@@ -29,6 +29,17 @@ DASHBOARD = """<div class="dash">
       <button class="primary" type="submit">%t.create%</button>
     </div>
   </form>
+  <div class="import-box">
+    <button class="link" type="button" id="import-open">%t.project_import%</button>
+    <input type="file" id="import-file" accept=".zip,application/zip" hidden>
+    <p class="muted" id="import-note" role="status" hidden data-uploading="%t.import_uploading%"
+       data-building="%t.import_building%" data-code="%t.import_code%" data-failed="%t.import_failed%"
+       data-failed-bad_zip="%t.import_failed_bad_zip%" data-failed-bad_format="%t.import_failed_bad_format%"
+       data-failed-newer="%t.import_failed_newer%" data-failed-unsafe="%t.import_failed_unsafe%"
+       data-failed-too_big="%t.import_failed_too_big%" data-failed-disk="%t.import_failed_disk%"
+       data-failed-busy="%t.import_failed_busy%" data-failed-code="%t.import_failed_code%"></p>
+    <p class="muted import-hint">%t.project_import_note%</p>
+  </div>
 </dialog>
 <dialog class="dialog danger" id="delete-dialog">
   <div data-step="1">

@@ -3,13 +3,13 @@ import os
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import i18n
 from .bodylimit import BodyLimit
-from .deps import (ApiLoginRequired, LoginRequired, PasswordChangeRequired, cross_site, fail, is_https,
-                   plain_from_outside, redirect)
+from .deps import (ApiLoginRequired, arrived_plain, cross_site, fail, https_address, is_https, LoginRequired,
+                   PasswordChangeRequired, plain_from_outside, redirect)
 from .routes import (account, accounts, admin, ai, auth, backup, board, chat, checks, claude, devices, exports, files,
                      manager, memory, projects, resets, roles, runner, setup, system, todos, update)
 
@@ -59,7 +59,9 @@ CONTENT_POLICY = "; ".join((
 
 @app.middleware("http")
 async def safety_headers(request: Request, call_next):
-    if plain_from_outside(request):
+    if arrived_plain(request) and request.method in ("GET", "HEAD"):
+        response = RedirectResponse(https_address(request), status_code=301)   # typed http://: on to HTTPS
+    elif plain_from_outside(request) or arrived_plain(request):
         language = i18n.from_header(request.headers.get("accept-language"))
         response = PlainTextResponse(i18n.t(language, "plain_refused"), status_code=403)
     elif cross_site(request):

@@ -18,7 +18,9 @@ one task at a time (web/app/agents.take_next), so the branch is always ahead of 
 import os
 import re
 import shutil
+import stat
 import subprocess
+import zipfile
 from pathlib import Path
 
 GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "safe.directory=*", "-c", "user.name=Agent-Hub",
@@ -28,6 +30,8 @@ GIT = ["git", "-c", "core.hooksPath=/dev/null", "-c", "safe.directory=*", "-c", 
 NEVER_COMMIT = (".hub-shots/", "__pycache__/", "*.pyc", ".pytest_cache/", ".mypy_cache/", "node_modules/", ".DS_Store",
                 ".coverage", "coverage/", ".npm/")
 TEST_SCRIPT = "hub-test.sh"   # the project's tests: the hub runs it after the programmer (runner.py, launcher.build_test_command)
+MAX_IMPORT_FILES = 100_000    # files of an imported project's code (web/app/projectzip.py checks the same)
+MAX_IMPORT_BYTES = 500 * 1024 ** 2
 MAX_DIFF = 60000              # characters of a task's change that go to the hub (tester, reviewer, approval)
 MAX_STAT = 4000
 
@@ -189,6 +193,54 @@ class Workspace:
             return False
         self._git("update-ref", "refs/heads/main", f"refs/heads/{branch}", git_dir=repo)
         return True
+
+    def import_code(self, project_id: int, archive: Path) -> bool:
+        """The `code/` entries of the ZIP of an imported project become the first commit on main of its repository. The ZIP
+        comes from somebody else and the runner is root: names must stay inside, no links, nothing under a `.git`, limits
+        on the number and size; the files are written as plain files (no modes, no filters or hooks of the project), into a
+        folder of their own that goes again. False if the code is not usable (nothing changes then)."""
+        repo = self.ensure_repo(project_id)
+        tree = self.base / "imports" / f"{int(project_id)}-{os.getpid()}"
+        index = tree.with_name(tree.name + ".index")
+        shutil.rmtree(tree, ignore_errors=True)
+        tree.mkdir(parents=True, mode=0o700)
+        try:
+            total = 0
+            with zipfile.ZipFile(archive) as source:
+                entries = [i for i in source.infolist() if i.filename.startswith("code/") and not i.is_dir()]
+                if len(entries) > MAX_IMPORT_FILES:
+                    return False
+                for info in entries:
+                    name = info.filename[len("code/"):]
+                    parts = name.split("/")
+                    total += info.file_size
+                    if (total > MAX_IMPORT_BYTES or not name or name.startswith("/") or "\\" in name or info.flag_bits & 1
+                            or any(p in ("", ".", "..") or p.lower() == ".git" or any(ord(c) < 32 for c in p) for p in parts)
+                            or stat.S_ISLNK(info.external_attr >> 16)):
+                        return False
+                    target = tree.joinpath(*parts)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    written = 0
+                    with source.open(info) as data, open(target, "xb") as out:   # "x": never over a file that is there
+                        while block := data.read(1 << 20):
+                            written += len(block)
+                            if written > info.file_size:
+                                return False
+                            out.write(block)
+            env = {**os.environ, "GIT_DIR": str(repo), "GIT_WORK_TREE": str(tree), "GIT_INDEX_FILE": str(index)}
+
+            def git(*args: str) -> str:
+                return subprocess.run([*GIT, *args], env=env, cwd=tree, capture_output=True, text=True, check=True,
+                                      timeout=300).stdout.strip()
+            git("add", "-A", "--force")
+            commit = git("commit-tree", git("write-tree"), "-p", "refs/heads/main", "-m", "Imported project")
+            git("update-ref", "refs/heads/main", commit)
+            return True
+        except (OSError, zipfile.BadZipFile, subprocess.SubprocessError):
+            return False
+        finally:
+            shutil.rmtree(tree, ignore_errors=True)
+            index.unlink(missing_ok=True)
 
     def remove(self, task_id: int) -> bool:
         """The task is over: its folder and its git side go (the branch stays in the project's repository). True

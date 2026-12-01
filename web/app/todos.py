@@ -74,7 +74,7 @@ def create(user_id: int, project_id: int, text: str, source: str = "user", task_
     if text is None or source not in SOURCES:
         return None
     with db.connect() as conn:
-        if conn.execute("SELECT 1 FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id)).fetchone() is None:
+        if not db.owns_project(conn, user_id, project_id):
             return None
         if task_id is not None and conn.execute(
                 "SELECT 1 FROM agent_tasks WHERE id = ? AND project_id = ?", (task_id, project_id)).fetchone() is None:

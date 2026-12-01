@@ -113,7 +113,7 @@ def create(user_id: int, project_id: int, text: str, cycle: str, days: str = ALL
     the project already has MAX_PER_PROJECT checks."""
     text, cycle, days = _clean(text, cycle, days)
     with db.connect() as conn:
-        if conn.execute("SELECT 1 FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id)).fetchone() is None:
+        if not db.owns_project(conn, user_id, project_id):
             raise ValueError("Unbekanntes Projekt")
         if conn.execute("SELECT COUNT(*) FROM checks WHERE project_id = ?", (project_id,)).fetchone()[0] >= MAX_PER_PROJECT:
             raise ValueError("Zu viele Prüfungen")

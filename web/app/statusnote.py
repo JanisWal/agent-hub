@@ -78,11 +78,6 @@ def _day(stamp: int | None) -> str:
     return time.strftime("%Y-%m-%d", time.gmtime(stamp)) if stamp else "?"
 
 
-def _owner(conn: sqlite3.Connection, project_id: int) -> int | None:
-    row = conn.execute("SELECT user_id FROM projects WHERE id = ?", (project_id,)).fetchone()
-    return None if row is None else row["user_id"]
-
-
 def _memory_text(conn: sqlite3.Connection, user_id: int, project_id: int, names: tuple, limit: int,
                  tail: bool = False) -> str:
     for name in names:
@@ -191,7 +186,7 @@ def latest_in(conn: sqlite3.Connection, project_id: int) -> Note | None:
 def latest(user_id: int, project_id: int) -> Note | None:
     """The newest written status of the user's project, or None (none yet, or not his)."""
     with db.connect() as conn:
-        if _owner(conn, project_id) != user_id:
+        if db.project_owner(conn, project_id) != user_id:
             return None
         return latest_in(conn, project_id)
 
@@ -226,7 +221,7 @@ def _queue(conn: sqlite3.Connection, user_id: int, project_id: int, now: int) ->
 def writing(user_id: int, project_id: int) -> bool:
     """Is a new written status of the user's project on its way (the tile's arrow turns and can not be pressed)?"""
     with db.connect() as conn:
-        return _owner(conn, project_id) == user_id and _waiting(conn, project_id)
+        return db.project_owner(conn, project_id) == user_id and _waiting(conn, project_id)
 
 
 def _waiting(conn: sqlite3.Connection, project_id: int) -> bool:
@@ -302,7 +297,7 @@ def request(user_id: int, project_id: int, now: int | None = None) -> str:
     way: that one comes), 'none' (no AI connected) or 'missing' (not his project)."""
     now = int(now if now is not None else time.time())
     with db.connect() as conn:
-        if _owner(conn, project_id) != user_id:
+        if db.project_owner(conn, project_id) != user_id:
             return "missing"
         if _waiting(conn, project_id):
             return "wait"
@@ -314,7 +309,7 @@ def save(conn: sqlite3.Connection, row: sqlite3.Row, ok: bool, answer: str, now:
     answer. A round without a valid <status> is noted as 'failed', so the next one waits FAILED_GAP."""
     now = int(now if now is not None else time.time())
     project_id, user_id = row["project_id"], row["user_id"]
-    if _owner(conn, project_id) != user_id:
+    if db.project_owner(conn, project_id) != user_id:
         return False
     mark = fingerprint(conn, user_id, project_id, now)
     found = reply.parse(answer).status if ok else None

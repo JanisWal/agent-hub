@@ -20,14 +20,30 @@
   --on-go: #f1fff5;
   --shadow: 0 18px 50px rgba(110, 65, 28, 0.22), 0 2px 8px rgba(110, 65, 28, 0.12);
   --highlight: rgba(255, 255, 255, 0.45);
+  --shine: #fff;                              /* the light edge and sheen of buttons and bars (used with an alpha) */
+  --shade: rgb(70, 35, 10);                   /* shadows and the sunk look of fields (used with an alpha) */
+  --shade-deep: #000;                         /* the darkest shadows */
+  --scrim: rgb(30, 14, 6);                    /* what dims the page behind a dialog */
+  --inset: inset 0 1px 3px color-mix(in srgb, var(--shade) 14%, transparent);   /* a field or bar pressed into the glass */
   --orb-a: #f0a878;
   --orb-b: #e6bf8c;
   --orb-c: #e8845a;
   --orb-opacity: 0.36;
+  --orb-blur: 70px;                           /* how soft the coloured background discs are */
   --orb-c-opacity: 0.45;
-  --radius-button: 16px;
-  --radius-card: 28px;
-  --radius-square: 8px;   /* square buttons with soft corners (.sq-btn, Janis 22.11.2026) */
+  --round: 1;                                 /* scales every corner radius: 0 = square, 1 = as designed */
+  --radius-pill: 999px;                       /* pills and capsules */
+  --radius-round: 50%;                        /* round buttons */
+  --frost: 1;                                 /* scales the blur behind glass: 0 = none */
+  --bw: 1px;                                  /* width of the borders and hairlines */
+  --spring: cubic-bezier(0.3, 1.4, 0.5, 1);   /* the usual springy ease; soft and hard for less and more overshoot */
+  --spring-soft: cubic-bezier(0.3, 1.25, 0.5, 1);
+  --spring-hard: cubic-bezier(0.3, 1.5, 0.5, 1);
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --radius-button: calc(16px * var(--round));
+  --radius-card: calc(28px * var(--round));
+  --radius-square: calc(8px * var(--round));   /* square buttons with soft corners (.sq-btn, Janis 22.11.2026) */
   --space: 8px;
   --line: 34px;   /* the line on which the round buttons of the top bar and the brand are centred, on every page */
 }
@@ -106,7 +122,7 @@ body {
 .orbs i {
   position: absolute;
   border-radius: 50%;
-  filter: blur(70px);
+  filter: blur(var(--orb-blur));
   opacity: var(--orb-opacity);
 }
 .orbs i:nth-child(1) {
@@ -154,7 +170,7 @@ body {
 }
 /* The project's name is the way to its name and description (Janis, 22.11.2026: the pencil beside it is gone). It
    looks like the heading; under the pointer and while its menu is open it glows a little, nothing moves. */
-.title-button { all: unset; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border-radius: 10px; transition: text-shadow 0.2s; }
+.title-button { all: unset; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border-radius: calc(10px * var(--round)); transition: text-shadow 0.2s; }
 .title-button:hover, .title-button[aria-expanded="true"] { text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent); }
 .title-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 .project-title {
@@ -169,7 +185,7 @@ body {
 }
 /* "All projects", right of the brand: quiet, it only takes you back. */
 /* The way back is a round arrow button, the same kind as trash and archive on the other side of the bar. */
-.topbar-back { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; margin-left: 16px; margin-top: calc(var(--line) - 19px); color: var(--muted); text-decoration: none; border: 1px solid var(--glass-border); border-radius: 50%; background: color-mix(in srgb, var(--glass) 70%, transparent); transition: color 0.2s, translate 0.25s cubic-bezier(0.3, 1.5, 0.5, 1), border-color 0.2s; }
+.topbar-back { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; margin-left: 16px; margin-top: calc(var(--line) - 19px); color: var(--muted); text-decoration: none; border: var(--bw) solid var(--glass-border); border-radius: var(--radius-round); background: color-mix(in srgb, var(--glass) 70%, transparent); transition: color 0.2s, translate 0.25s var(--spring-hard), border-color 0.2s; }
 .topbar-back::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; } /* 46 px hit area */
 .topbar-back:hover { color: var(--text); border-color: var(--accent); }
 .topbar-back svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -203,9 +219,9 @@ main {
   background: var(--glass);
   border-radius: var(--radius-card);
   box-shadow: var(--shadow);
-  -webkit-backdrop-filter: blur(28px) saturate(1.6);
-  backdrop-filter: blur(28px) saturate(1.6);
-  animation: rise 0.7s cubic-bezier(0.3, 1.25, 0.5, 1) backwards;
+  -webkit-backdrop-filter: blur(calc(28px * var(--frost))) saturate(1.6);
+  backdrop-filter: blur(calc(28px * var(--frost))) saturate(1.6);
+  animation: rise 0.7s var(--spring-soft) backwards;
 }
 /* Specular edge: light catches the top-left and bottom-right rim, like Apple glass. */
 .glass::before {
@@ -248,30 +264,30 @@ input {
   color: var(--text);
   caret-color: var(--accent);
   background: var(--field);
-  border: 1px solid var(--glass-border);
+  border: var(--bw) solid var(--glass-border);
   border-radius: var(--radius-button);
-  box-shadow: inset 0 1px 3px rgba(80, 40, 10, 0.14);
+  box-shadow: var(--inset);
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 input::placeholder { color: var(--muted); opacity: 0.6; }
 /* A text field in a dialog (the context of a board item, an answer in "waiting for you"): the look of the inputs. */
-.dialog textarea, .field-text { display: block; width: 100%; min-height: 96px; margin-top: var(--space); padding: 12px calc(var(--space) * 2); font: inherit; font-size: 1rem; line-height: 1.45; color: var(--text); caret-color: var(--accent); background: var(--field); border: 1px solid var(--glass-border); border-radius: var(--radius-button); box-shadow: inset 0 1px 3px rgba(80, 40, 10, 0.14); resize: vertical; transition: border-color 0.2s, box-shadow 0.2s; }
+.dialog textarea, .field-text { display: block; width: 100%; min-height: 96px; margin-top: var(--space); padding: 12px calc(var(--space) * 2); font: inherit; font-size: 1rem; line-height: 1.45; color: var(--text); caret-color: var(--accent); background: var(--field); border: var(--bw) solid var(--glass-border); border-radius: var(--radius-button); box-shadow: var(--inset); resize: vertical; transition: border-color 0.2s, box-shadow 0.2s; }
 .dialog textarea::placeholder, .field-text::placeholder { color: var(--muted); opacity: 0.6; }
-.dialog textarea:focus, .field-text:focus { outline: none; border-color: var(--accent); box-shadow: inset 0 1px 3px rgba(80, 40, 10, 0.14), 0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent); }
+.dialog textarea:focus, .field-text:focus { outline: none; border-color: var(--accent); box-shadow: var(--inset), 0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent); }
 /* Small glass pills with text (Janis, 19.11.2026): "go" carries the accent, "quiet" is only text until you point at it. */
-.pill-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 14px; border-radius: 999px; font-size: 0.82rem; font-weight: 650; letter-spacing: 0.01em; color: var(--text); border: 1px solid var(--glass-border); background: color-mix(in srgb, var(--glass) 70%, transparent); box-shadow: inset 0 1px 0 var(--highlight); }
-.pill-btn.go { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: linear-gradient(180deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0) 60%), color-mix(in srgb, var(--accent) 34%, var(--glass)); box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 22%, transparent), inset 0 1px 0 var(--highlight); }
+.pill-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 14px; border-radius: var(--radius-pill); font-size: 0.82rem; font-weight: 650; letter-spacing: 0.01em; color: var(--text); border: var(--bw) solid var(--glass-border); background: color-mix(in srgb, var(--glass) 70%, transparent); box-shadow: inset 0 1px 0 var(--highlight); }
+.pill-btn.go { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 18%, transparent), transparent 60%), color-mix(in srgb, var(--accent) 34%, var(--glass)); box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 22%, transparent), inset 0 1px 0 var(--highlight); }
 .pill-btn.quiet { color: var(--muted); border-color: transparent; background: none; box-shadow: none; }
 .pill-btn.quiet:hover { color: var(--text); background: color-mix(in srgb, var(--glass) 70%, transparent); }
 @media (pointer: coarse) { .pill-btn { min-height: 38px; padding: 0 16px; } }
 /* Square buttons with soft corners (Janis, 22.11.2026: accept green and glowing, reject red and glowing): accept and
    reject of a suggestion, the answers and decisions of "waiting for you", cancelling a task. Like every small button
    they never lift: brighter on hover, they give way when pressed. `.rec`: what the manager suggests glows. */
-.sq-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 14px; border-radius: var(--radius-square); font: inherit; font-size: 0.82rem; font-weight: 650; letter-spacing: 0.01em; color: var(--text); border: 1px solid var(--glass-border); background: color-mix(in srgb, var(--glass) 70%, transparent); box-shadow: inset 0 1px 0 var(--highlight); cursor: pointer; transition: filter 0.15s, transform 0.12s; }
+.sq-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 14px; border-radius: var(--radius-square); font: inherit; font-size: 0.82rem; font-weight: 650; letter-spacing: 0.01em; color: var(--text); border: var(--bw) solid var(--glass-border); background: color-mix(in srgb, var(--glass) 70%, transparent); box-shadow: inset 0 1px 0 var(--highlight); cursor: pointer; transition: filter 0.15s, transform 0.12s; }
 .sq-btn:hover { filter: brightness(1.08); }
 .sq-btn:active { transform: scale(0.97); }
-.sq-btn.go { color: var(--on-go); border-color: color-mix(in srgb, var(--go) 70%, transparent); background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 55%), var(--go); box-shadow: 0 0 14px color-mix(in srgb, var(--go) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
-.sq-btn.stop { color: var(--on-danger); border-color: color-mix(in srgb, var(--danger) 70%, transparent); background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 55%), var(--danger); box-shadow: 0 0 14px color-mix(in srgb, var(--danger) 40%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+.sq-btn.go { color: var(--on-go); border-color: color-mix(in srgb, var(--go) 70%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 28%, transparent), transparent 55%), var(--go); box-shadow: 0 0 14px color-mix(in srgb, var(--go) 45%, transparent), inset 0 1px 0 color-mix(in srgb, var(--shine) 40%, transparent); }
+.sq-btn.stop { color: var(--on-danger); border-color: color-mix(in srgb, var(--danger) 70%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 22%, transparent), transparent 55%), var(--danger); box-shadow: 0 0 14px color-mix(in srgb, var(--danger) 40%, transparent), inset 0 1px 0 color-mix(in srgb, var(--shine) 35%, transparent); }
 .sq-btn.quiet { color: var(--text); }
 .sq-btn.rec { outline: 2px solid color-mix(in srgb, var(--accent) 80%, transparent); outline-offset: 2px; }
 .sq-btn:disabled { opacity: 0.5; cursor: default; filter: none; transform: none; }
@@ -282,7 +298,7 @@ input:-webkit-autofill,
 input:-webkit-autofill:focus {
   -webkit-text-fill-color: var(--text);
   caret-color: var(--text);
-  box-shadow: inset 0 0 0 100px color-mix(in srgb, var(--bg) 70%, var(--accent) 30%), inset 0 1px 3px rgba(80, 40, 10, 0.14);
+  box-shadow: inset 0 0 0 100px color-mix(in srgb, var(--bg) 70%, var(--accent) 30%), var(--inset);
   transition: background-color 9999s;
 }
 /* Inline validation message that replaces the browser's own bubble. */
@@ -296,13 +312,13 @@ input:-webkit-autofill:focus {
 }
 label.has-error input {
   border-color: var(--error);
-  box-shadow: inset 0 1px 3px rgba(80, 40, 10, 0.14), 0 0 0 4px color-mix(in srgb, var(--error) 22%, transparent);
+  box-shadow: var(--inset), 0 0 0 4px color-mix(in srgb, var(--error) 22%, transparent);
 }
 @keyframes fade { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
 input:focus {
   outline: none;
   border-color: var(--accent);
-  box-shadow: inset 0 1px 3px rgba(80, 40, 10, 0.14), 0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow: var(--inset), 0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent);
 }
 
 button, a.primary {   /* a link styled as the main button (e.g. "Sign in to Claude") looks exactly like one */
@@ -315,11 +331,11 @@ button, a.primary {   /* a link styled as the main button (e.g. "Sign in to Clau
   font-weight: 600;
   color: var(--text);
   cursor: pointer;
-  border: 1px solid var(--glass-border);
+  border: var(--bw) solid var(--glass-border);
   border-radius: var(--radius-button);
   background: var(--glass);
   box-shadow: var(--shadow);
-  transition: transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1), filter 0.2s;
+  transition: transform 0.25s var(--spring-hard), filter 0.2s;
 }
 /* No lift under the pointer (Janis, 22.11.2026, the third time: at the lower edge a lifted button left the pointer,
    sank, caught it again, rose ... in a loop). A control only brightens; it may give way when pressed (it grows
@@ -335,10 +351,10 @@ button:active, a.primary:active { transform: scale(0.97); }
   font-size: 1.05rem;
   color: var(--on-accent);
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0) 55%),
+    linear-gradient(180deg, color-mix(in srgb, var(--shine) 38%, transparent), transparent 55%),
     var(--accent);
-  border-color: rgba(255, 255, 255, 0.4);
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 38%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  border-color: color-mix(in srgb, var(--shine) 40%, transparent);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--accent) 38%, transparent), inset 0 1px 0 color-mix(in srgb, var(--shine) 55%, transparent);
 }
 .primary:hover { filter: brightness(1.05); }
 
@@ -362,7 +378,7 @@ button:active, a.primary:active { transform: scale(0.97); }
 .link:disabled { cursor: default; }
 .link:hover { color: var(--text); text-decoration-color: currentColor; transform: none; }
 
-.icon-button { width: 44px; padding: 0; border-radius: 50%; }
+.icon-button { width: 44px; padding: 0; border-radius: var(--radius-round); }
 .icon-button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Show the icon of the theme you would switch to. */
@@ -380,7 +396,7 @@ button:active, a.primary:active { transform: scale(0.97); }
   color: var(--error);
   font-weight: 600;
   background: color-mix(in srgb, var(--error) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--error) 30%, transparent);
+  border: var(--bw) solid color-mix(in srgb, var(--error) 30%, transparent);
   border-radius: var(--radius-button);
 }
 
@@ -423,7 +439,7 @@ main { padding-bottom: 96px; } /* room for the toggle */
   align-items: flex-start;
   gap: 8px;
   transform: translateX(calc(var(--w) + 8px));
-  transition: transform 0.55s cubic-bezier(0.3, 1.15, 0.5, 1);
+  transition: transform 0.55s var(--spring-soft);
   /* The closed drawer is an invisible box as tall as its panel: it must not catch clicks meant for the page
      below (it covered the send button of the manager chat). Only its own parts take clicks. */
   pointer-events: none;
@@ -441,10 +457,10 @@ main { padding-bottom: 96px; } /* room for the toggle */
   padding: 0;
   position: relative;
   color: var(--muted);
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: color-mix(in srgb, var(--glass) 70%, transparent);
   box-shadow: none;
-  transition: transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1), color 0.2s, border-color 0.2s, background 0.2s;
+  transition: transform 0.25s var(--spring-hard), color 0.2s, border-color 0.2s, background 0.2s;
 }
 .drawer-extra svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .drawer-extra::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; } /* 46 px hit area */
@@ -461,15 +477,15 @@ main { padding-bottom: 96px; } /* room for the toggle */
   padding: 0 13px;
   color: var(--muted);
   background: color-mix(in srgb, var(--glass) 70%, transparent);
-  border: 1px solid var(--glass-border);
+  border: var(--bw) solid var(--glass-border);
   box-shadow: none;
-  border-radius: 999px;   /* an oval: the same height and outline as the round buttons next to it */
+  border-radius: var(--radius-pill);   /* an oval: the same height and outline as the round buttons next to it */
   transition: color 0.2s, border-color 0.2s;
 }
-.drawer-handle::after { content: ''; position: absolute; inset: -3px; border-radius: 999px; } /* 44 px hit area */
+.drawer-handle::after { content: ''; position: absolute; inset: -3px; border-radius: var(--radius-pill); } /* 44 px hit area */
 .drawer-handle:hover { color: var(--text); transform: none; }
 .drawer-handle svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.drawer-handle .drawer-arrow { width: 18px; height: 18px; stroke-width: 2.2; transition: transform 0.45s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.drawer-handle .drawer-arrow { width: 18px; height: 18px; stroke-width: 2.2; transition: transform 0.45s var(--spring); }
 .drawer.open .drawer-arrow { transform: rotate(180deg); }
 .drawer .drawer-box {
   width: var(--w);
@@ -481,7 +497,7 @@ main { padding-bottom: 96px; } /* room for the toggle */
   flex-direction: column;
   overflow: hidden;
   padding: 0;
-  border-radius: 24px;
+  border-radius: calc(24px * var(--round));
   animation: none;
   opacity: 0;
   visibility: hidden;
@@ -499,7 +515,7 @@ main { padding-bottom: 96px; } /* room for the toggle */
 }
 .drawer-scroll::-webkit-scrollbar { width: 8px; }
 .drawer-scroll::-webkit-scrollbar-track { margin-block: 24px; background: transparent; }
-.drawer-scroll::-webkit-scrollbar-thumb { border-radius: 4px; background: color-mix(in srgb, var(--muted) 45%, transparent); }
+.drawer-scroll::-webkit-scrollbar-thumb { border-radius: calc(4px * var(--round)); background: color-mix(in srgb, var(--muted) 45%, transparent); }
 .drawer-scroll::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 70%, transparent); }
 
 /* Every entry in the box is the same kind of block: small label, value below. */
@@ -510,7 +526,7 @@ main { padding-bottom: 96px; } /* room for the toggle */
   padding: 10px 14px;
   color: var(--text);
   background: var(--field);
-  border: 1px solid var(--glass-border);
+  border: var(--bw) solid var(--glass-border);
   border-radius: var(--radius-button);
   transition: border-color 0.2s, box-shadow 0.2s;
 }
@@ -535,7 +551,7 @@ main { padding-bottom: 96px; } /* room for the toggle */
 .setting select { padding-right: 28px; appearance: none; -webkit-appearance: none; cursor: pointer; }
 .setting select option { color: var(--text); background: var(--bg); }
 .setting select:focus-visible { outline: none; } /* the whole block shows the focus ring (:focus-within) */
-.has-select > svg { position: absolute; right: 12px; bottom: 13px; width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: transform 0.45s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.has-select > svg { position: absolute; right: 12px; bottom: 13px; width: 18px; height: 18px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: transform 0.45s var(--spring); }
 /* Only our own list opens (core.js): the block takes every tap, the select none, so iPhone Safari never shows its
    system picker. The select stays as the form field and for the keyboard. */
 .has-select { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
@@ -550,7 +566,7 @@ main { padding-bottom: 96px; } /* room for the toggle */
   display: grid; place-items: center; color: var(--muted); background: none; border: 0; box-shadow: none;
   border-radius: 0 var(--radius-button) 0 0; cursor: pointer;
 }
-.ai-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.45s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.ai-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.45s var(--spring); }
 .ai-toggle:hover { color: var(--text); transform: none; }
 .ai-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 .ai-toggle:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
@@ -558,9 +574,9 @@ main { padding-bottom: 96px; } /* room for the toggle */
    standard, where the first row has its arrow, so the row keeps one line; it glows like the green buttons of the board. */
 .ai-default {
   position: absolute; top: 7px; right: 10px; width: 24px; height: 24px; min-width: 0; min-height: 0; margin: 0; padding: 0;
-  display: grid; place-items: center; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); cursor: pointer;
-  color: var(--on-go); background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 55%), var(--go);
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--go) 50%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  display: grid; place-items: center; border-radius: var(--radius-round); border: var(--bw) solid color-mix(in srgb, var(--shine) 35%, transparent); cursor: pointer;
+  color: var(--on-go); background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 30%, transparent), transparent 55%), var(--go);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--go) 50%, transparent), inset 0 1px 0 color-mix(in srgb, var(--shine) 45%, transparent);
 }
 .ai-default::after { content: ""; position: absolute; inset: -10px; border-radius: 50%; } /* 44 px to tap */
 .ai-default svg { width: 13px; height: 13px; fill: currentColor; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
@@ -583,16 +599,16 @@ main { padding-bottom: 96px; } /* room for the toggle */
   color: var(--text);
   background: var(--bg);
   background: color-mix(in srgb, var(--bg) 97%, transparent);
-  -webkit-backdrop-filter: blur(28px) saturate(1.6);
-  backdrop-filter: blur(28px) saturate(1.6);
-  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: blur(calc(28px * var(--frost))) saturate(1.6);
+  backdrop-filter: blur(calc(28px * var(--frost))) saturate(1.6);
+  border: var(--bw) solid var(--glass-border);
   border-radius: var(--radius-button);
   box-shadow: var(--shadow);
   opacity: 0;
   visibility: hidden;
   transform: translateY(-4px) scale(0.98);
   transform-origin: top center;
-  transition: opacity 0.2s, transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1), visibility 0s 0.3s;
+  transition: opacity 0.2s, transform 0.3s var(--spring), visibility 0s 0.3s;
 }
 /* A long list scrolls inside itself; the glass block holding an open list lies above its neighbours (each glass block
    is a layer of its own, so the next tile painted over the list: Janis, 21.11.2026, ChatGPT's many models). */
@@ -601,12 +617,12 @@ main { padding-bottom: 96px; } /* room for the toggle */
 div.select-float.select-float { position: fixed; inset: 0 auto auto 0; width: 0; height: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; z-index: 1000; pointer-events: none; }
 div.select-float > .select-menu.select-menu { position: fixed; pointer-events: auto; }
 .ai-services { display: contents; }   /* the AI rows of the drawer, swapped as one part (ailink.js) */
-.select-menu.open { opacity: 1; visibility: visible; transform: none; transition: opacity 0.2s, transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1), visibility 0s; }
+.select-menu.open { opacity: 1; visibility: visible; transform: none; transition: opacity 0.2s, transform 0.3s var(--spring), visibility 0s; }
 /* In a dialog the list stays in place (the top layer): closed, it takes no room, so it never makes the dialog scroll
    (27.11.2026, the backup dialog: the hidden list of 24 hours hung 240 px below it, with a scrollbar and a glass edge
    that scrolled along). It collapses only after it has faded out. */
 dialog .select-menu:not(.open) { max-height: 0; padding-block: 0; border-width: 0;
-  transition: opacity 0.2s, transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1), visibility 0s 0.3s, max-height 0s 0.3s, padding 0s 0.3s, border-width 0s 0.3s; }
+  transition: opacity 0.2s, transform 0.3s var(--spring), visibility 0s 0.3s, max-height 0s 0.3s, padding 0s 0.3s, border-width 0s 0.3s; }
 .select-option {
   display: flex;
   align-items: center;
@@ -615,7 +631,7 @@ dialog .select-menu:not(.open) { max-height: 0; padding-block: 0; border-width: 
   padding: 0 12px;
   font-weight: 600;
   cursor: pointer;
-  border-radius: 12px;
+  border-radius: calc(12px * var(--round));
   transition: background 0.15s;
 }
 .select-option[hidden] { display: none; }   /* e.g. an effort level the chosen model does not have (picker.js) */
@@ -638,8 +654,8 @@ dialog .select-menu:not(.open) { max-height: 0; padding-block: 0; border-width: 
 .service.expired .status::before { background: var(--error); opacity: 1; }
 /* "Connected" of Claude and ChatGPT is a button (ui._status, Janis 21.11.2026): the same look, no underline; under the
    pointer the text and the dot glow a little more, so it reads as something to press. */
-button.status-open { min-width: 0; min-height: 0; font: inherit; font-weight: 600; padding: 0; margin: 0; border: 0; background: none; box-shadow: none; cursor: pointer; color: inherit; border-radius: 6px; transform-origin: left center; transition: transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1); }
-button.status-open::before { transition: transform 0.25s cubic-bezier(0.3, 1.25, 0.5, 1); }
+button.status-open { min-width: 0; min-height: 0; font: inherit; font-weight: 600; padding: 0; margin: 0; border: 0; background: none; box-shadow: none; cursor: pointer; color: inherit; border-radius: calc(6px * var(--round)); transform-origin: left center; transition: transform 0.25s var(--spring); }
+button.status-open::before { transition: transform 0.25s var(--spring-soft); }
 /* Under the pointer only the words glow greener and come forward a little (Janis, 21.11.2026: no button outline). */
 /* Every AI tile as high as the highest (core.js equalizeTiles sets --tile-h while the list is open); the top tile alone,
    folded, stays compact. The "coming later" tiles count like the others. */
@@ -686,12 +702,12 @@ a.primary { display: flex; align-items: center; justify-content: center; text-de
   color: var(--text);
   background: color-mix(in srgb, var(--danger) 16%, var(--glass));
   border: 1.5px solid color-mix(in srgb, var(--danger) 60%, transparent);
-  box-shadow: 0 4px 12px color-mix(in srgb, var(--danger) 22%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  box-shadow: 0 4px 12px color-mix(in srgb, var(--danger) 22%, transparent), inset 0 1px 0 color-mix(in srgb, var(--shine) 25%, transparent);
 }
 .drawer-box .clear-btn::after { content: ""; position: absolute; inset: -8px 0; }
 .drawer-box .clear-btn:hover { background: color-mix(in srgb, var(--danger) 24%, var(--glass)); }
 /* "Pause AIs" (the emergency switch, 22.11.2026): the same button; green "go on" while paused. */
-.drawer-box .pause-btn.paused { background: color-mix(in srgb, var(--go) 18%, var(--glass)); border-color: color-mix(in srgb, var(--go) 65%, transparent); box-shadow: 0 4px 12px color-mix(in srgb, var(--go) 25%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+.drawer-box .pause-btn.paused { background: color-mix(in srgb, var(--go) 18%, var(--glass)); border-color: color-mix(in srgb, var(--go) 65%, transparent); box-shadow: 0 4px 12px color-mix(in srgb, var(--go) 25%, transparent), inset 0 1px 0 color-mix(in srgb, var(--shine) 25%, transparent); }
 .drawer-box .pause-btn.paused:hover { background: color-mix(in srgb, var(--go) 26%, var(--glass)); }
 /* The way to the administration page (owner and admins): a glass button like the others (it lifts off the box
    with shadow and light edge), less colour than "Save", above it. */
@@ -700,10 +716,10 @@ a.primary { display: flex; align-items: center; justify-content: center; text-de
   width: 100%; height: 40px; margin: 0 0 8px; padding: 0 12px;
   font-size: 0.88rem; font-weight: 600; color: var(--text); text-decoration: none;
   background: linear-gradient(180deg, color-mix(in srgb, var(--highlight) 70%, transparent), transparent 60%), var(--glass);
-  -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
-  border: 1px solid var(--glass-border); border-radius: var(--radius-button);
-  box-shadow: 0 6px 16px rgba(60, 30, 10, 0.18), inset 0 1px 0 var(--highlight);
-  transition: transform 0.25s cubic-bezier(0.3, 1.5, 0.5, 1), border-color 0.2s;
+  -webkit-backdrop-filter: blur(calc(18px * var(--frost))) saturate(1.6); backdrop-filter: blur(calc(18px * var(--frost))) saturate(1.6);
+  border: var(--bw) solid var(--glass-border); border-radius: var(--radius-button);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--shade) 18%, transparent), inset 0 1px 0 var(--highlight);
+  transition: transform 0.25s var(--spring-hard), border-color 0.2s;
 }
 .drawer-box .admin-btn::after { content: ""; position: absolute; inset: -2px 0; }
 .drawer-box .admin-btn:hover { border-color: var(--accent); }
@@ -734,7 +750,7 @@ a.primary { display: flex; align-items: center; justify-content: center; text-de
 @media (max-height: 640px) and (min-width: 561px) {
   .drawer { --w: min(420px, calc(100vw - 96px)); }
 }
-.count { min-width: 22px; padding: 0 7px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; line-height: 22px; text-align: center; color: var(--muted); background: var(--field); }
+.count { min-width: 22px; padding: 0 7px; border-radius: var(--radius-pill); font-size: 0.78rem; font-weight: 700; line-height: 22px; text-align: center; color: var(--muted); background: var(--field); }
 
 /* ===== Dialogs ===== */
 /* Dialogs. */
@@ -749,24 +765,24 @@ a.primary { display: flex; align-items: center; justify-content: center; text-de
   border: 0;
   border-radius: var(--radius-card);
   box-shadow: var(--shadow);
-  -webkit-backdrop-filter: blur(28px) saturate(1.6);
-  backdrop-filter: blur(28px) saturate(1.6);
+  -webkit-backdrop-filter: blur(calc(28px * var(--frost))) saturate(1.6);
+  backdrop-filter: blur(calc(28px * var(--frost))) saturate(1.6);
 }
-.dialog[open] { animation: rise 0.45s cubic-bezier(0.3, 1.25, 0.5, 1) both; }
-.dialog::backdrop { background: rgba(30, 14, 6, 0.42); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.dialog[open] { animation: rise 0.45s var(--spring-soft) both; }
+.dialog::backdrop { background: color-mix(in srgb, var(--scrim) 42%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .dialog h2 { margin: 0 0 calc(var(--space) * 2); font-size: 1.4rem; letter-spacing: -0.02em; line-height: 1.25; }
 /* Connect an AI (Janis, 21.11.2026): plan on the left, API key on the right; below each other on small screens.
    The dialog is wider than the others; the two halves are plain areas inside its glass, split by a quiet line. */
 .dialog.wide { max-width: 760px; }
 .link-split { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--space) * 3); }
-.link-api { padding-left: calc(var(--space) * 3); border-left: 1px solid var(--glass-border); }
+.link-api { padding-left: calc(var(--space) * 3); border-left: var(--bw) solid var(--glass-border); }
 .link-head { margin: 0 0 var(--space); font-size: 1rem; font-weight: 700; letter-spacing: -0.01em; }
 .link-note { margin: 0 0 var(--space); font-size: 0.86rem; line-height: 1.4; }
 .api-state { margin: 0 0 calc(var(--space) * 2); font-size: 0.86rem; font-weight: 600; color: var(--muted); }
 .link-api .setting { margin-bottom: var(--space); }
 @media (max-width: 700px) {
   .link-split { grid-template-columns: 1fr; }
-  .link-api { padding-left: 0; padding-top: calc(var(--space) * 3); border-left: 0; border-top: 1px solid var(--glass-border); }
+  .link-api { padding-left: 0; padding-top: calc(var(--space) * 3); border-left: 0; border-top: var(--bw) solid var(--glass-border); }
 }
 /* The one-time code of a ChatGPT sign-in (ui.DEVICE_DIALOG): large, easy to type at OpenAI */
 /* Codes, tokens, commands (ui.copy_button, core.js; Janis, 21.11.2026): one click copies; the text stays selectable as a
@@ -774,7 +790,7 @@ a.primary { display: flex; align-items: center; justify-content: center; text-de
 .copy-box code, .copy-box [data-copy-text] { -webkit-user-select: all; user-select: all; }
 .copy-click [data-copy-text] { cursor: copy; }
 .copy-btn { position: relative; }
-.copy-btn svg { transition: opacity 0.2s, transform 0.25s cubic-bezier(0.3, 1.25, 0.5, 1); }
+.copy-btn svg { transition: opacity 0.2s, transform 0.25s var(--spring-soft); }
 .copy-btn .copy-done { position: absolute; inset: 0; margin: auto; opacity: 0; transform: scale(0.6); }
 .copy-btn.copied { color: var(--go); }
 .copy-btn.copied svg:first-child { opacity: 0; transform: scale(0.6); }
@@ -801,7 +817,7 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 .actions.three > .primary { flex-basis: 100%; order: -1; }
 /* The names a dialog is about (e.g. files that exist already): a short list, scrolls when long. */
 .file-same-list { margin: var(--space) 0 0; padding: 10px 14px 10px 30px; max-height: 30vh; overflow-y: auto;
-  background: var(--field); border: 1px solid var(--glass-border); border-radius: var(--radius-button); font-weight: 600;
+  background: var(--field); border: var(--bw) solid var(--glass-border); border-radius: var(--radius-button); font-weight: 600;
   overflow-wrap: anywhere; }
 .file-same-list li + li { margin-top: 4px; }
 .dialog input[readonly] { opacity: 0.75; }
@@ -814,9 +830,9 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 .dialog.danger h2 { color: var(--danger); font-size: 1.55rem; }
 .danger-btn {
   color: var(--on-danger);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 55%), var(--danger);
-  border-color: rgba(255, 255, 255, 0.35);
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--danger) 40%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 28%, transparent), transparent 55%), var(--danger);
+  border-color: color-mix(in srgb, var(--shine) 35%, transparent);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--danger) 40%, transparent), inset 0 1px 0 color-mix(in srgb, var(--shine) 45%, transparent);
 }
 .danger-btn:hover { filter: brightness(1.06); }
 .dialog.danger .error { color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
@@ -831,12 +847,12 @@ a.brand:hover { text-decoration: underline; text-underline-offset: 4px; }
 /* The item you carry is a clone above everything; its slot stays reserved in the grid. */
 /* "html" raises the specificity: dashboard.css and project.css (loaded later) also style .tile and .card. */
 html .drag-clone { position: fixed; z-index: 60; margin: 0; max-width: none; pointer-events: none; will-change: transform; animation: none !important; transition: box-shadow 0.25s; }
-html .drag-clone.lifted { box-shadow: 0 34px 70px rgba(0, 0, 0, 0.34), 0 10px 22px rgba(0, 0, 0, 0.22), 0 0 0 1px var(--glass-border); }
+html .drag-clone.lifted { box-shadow: 0 34px 70px color-mix(in srgb, var(--shade-deep) 34%, transparent), 0 10px 22px color-mix(in srgb, var(--shade-deep) 22%, transparent), 0 0 0 1px var(--glass-border); }
 .drag-clone.glass { background: color-mix(in srgb, var(--bg) 62%, var(--glass)); } /* denser, so the tile below does not shine through */
 /* The slot shows where the carried item will land. */
 .drag-slot { opacity: 0; } /* the real item: invisible, its place stays reserved */
 /* The red gap: its own element, fixed where the item was taken from, nothing moves it. */
-.drag-gap { position: absolute; z-index: -1; box-sizing: border-box; pointer-events: none; background: color-mix(in srgb, var(--accent) 9%, transparent); border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); transition: opacity 0.25s, translate 0.3s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.drag-gap { position: absolute; z-index: -1; box-sizing: border-box; pointer-events: none; background: color-mix(in srgb, var(--accent) 9%, transparent); border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, transparent); transition: opacity 0.25s, translate 0.3s var(--spring); }
 .drag-gap.drop-target { translate: 0 -3px; }
 .drag-gap.leaving { opacity: 0; }
 html.dragging-active, html.dragging-active * { -webkit-user-select: none !important; user-select: none !important; cursor: grabbing !important; }
@@ -853,22 +869,22 @@ main { overflow: clip; } /* shadows may reach to the window edge, but their empt
   line-height: 1.3;
   color: var(--text);
   background: color-mix(in srgb, var(--bg) 86%, var(--glass));
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  backdrop-filter: blur(18px) saturate(1.5);
-  border: 1px solid var(--glass-border);
-  border-radius: 12px;
-  box-shadow: 0 8px 22px rgba(60, 30, 10, 0.22), inset 0 1px 0 var(--highlight);
+  -webkit-backdrop-filter: blur(calc(18px * var(--frost))) saturate(1.5);
+  backdrop-filter: blur(calc(18px * var(--frost))) saturate(1.5);
+  border: var(--bw) solid var(--glass-border);
+  border-radius: calc(12px * var(--round));
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--shade) 22%, transparent), inset 0 1px 0 var(--highlight);
   pointer-events: none;
   opacity: 0;
   transform: translateY(var(--tip-from, 4px)) scale(0.97);
-  transition: opacity 0.18s, transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1);
+  transition: opacity 0.18s, transform 0.3s var(--spring);
 }
 .tip.show { opacity: 1; transform: none; }
 .tip.wide { max-width: 340px; padding: 10px 14px; font-weight: 500; line-height: 1.45; }   /* the explanation of an "i" */
 /* The "i": a small round button that explains a setting (tip on hover, focus, click or tap). */
 .info-dot {
   display: grid; place-items: center; width: 36px; height: 36px; min-width: 0; min-height: 0; margin: 0; padding: 0;
-  color: var(--muted); background: none; border: 0; box-shadow: none; border-radius: 50%; cursor: help;
+  color: var(--muted); background: none; border: 0; box-shadow: none; border-radius: var(--radius-round); cursor: help;
   transition: color 0.2s;
 }
 .info-dot:hover, .info-dot:focus-visible { color: var(--text); }
@@ -883,7 +899,7 @@ main { overflow: clip; } /* shadows may reach to the window edge, but their empt
   background: color-mix(in srgb, var(--muted) 42%, transparent);
   background-clip: padding-box;
   border: 3px solid transparent;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   transition: background 0.2s;
 }
 *::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--accent) 70%, transparent); background-clip: padding-box; }
@@ -899,10 +915,10 @@ main { overflow: clip; } /* shadows may reach to the window edge, but their empt
    states (pressed, armed, marked) keep their colours, those rules are more specific. */
 .drawer-extra, .drawer-handle, .topbar-back, .m-add, .add, .dev-btn {
   background: color-mix(in srgb, var(--glass) 70%, transparent);
-  -webkit-backdrop-filter: blur(14px) saturate(1.5);
-  backdrop-filter: blur(14px) saturate(1.5);
-  border: 1px solid var(--glass-border);
-  box-shadow: inset 0 1px 0 var(--highlight), 0 4px 12px rgba(60, 30, 10, 0.12);
+  -webkit-backdrop-filter: blur(calc(14px * var(--frost))) saturate(1.5);
+  backdrop-filter: blur(calc(14px * var(--frost))) saturate(1.5);
+  border: var(--bw) solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--highlight), 0 4px 12px color-mix(in srgb, var(--shade) 12%, transparent);
 }
 .drawer-extra:hover, .drawer-handle:hover, .topbar-back:hover, .m-add:hover, .add:hover, .dev-btn:not(:disabled):hover { border-color: var(--accent); }
 .drawer-extra:active, .drawer-handle:active, .m-add:active, .add:active, .dev-btn:not(:disabled):active { transform: scale(0.94); }
@@ -913,7 +929,7 @@ main { overflow: clip; } /* shadows may reach to the window edge, but their empt
   .topbar { min-height: 52px; padding: 0 16px; }
   main { padding: 8px 16px 96px; }
   /* The gear floats over the content while scrolling, so it gets a glass back. */
-  .drawer-handle { background: color-mix(in srgb, var(--glass) 75%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border: 1px solid var(--glass-border); }
+  .drawer-handle { background: color-mix(in srgb, var(--glass) 75%, transparent); -webkit-backdrop-filter: blur(calc(14px * var(--frost))); backdrop-filter: blur(calc(14px * var(--frost))); border: var(--bw) solid var(--glass-border); }
   .drawer { right: 8px; }
 }
 
@@ -941,7 +957,7 @@ main { overflow: clip; } /* shadows may reach to the window edge, but their empt
 /* What an AI used, under its tools in the drawer (usage.by_ai, 22.11.2026): quiet, one line. */
 .service-usage { display: block; margin-top: 2px; font-size: 0.74rem; color: var(--muted); }
 /* The usage line is a button too (Janis, 23.11.2026): same quiet look, it brightens and glows under the pointer. */
-button.service-usage { min-width: 0; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; font-family: inherit; text-align: left; cursor: pointer; border-radius: 4px; transform-origin: left center; transition: transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1), color 0.2s; }
+button.service-usage { min-width: 0; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; font-family: inherit; text-align: left; cursor: pointer; border-radius: calc(4px * var(--round)); transform-origin: left center; transition: transform 0.25s var(--spring), color 0.2s; }
 button.service-usage:hover { color: var(--text); transform: scale(1.04); text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 60%, transparent); }
 button.service-usage:active { transform: scale(0.98); }
 button.service-usage:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -962,7 +978,7 @@ button.service-usage:focus-visible { outline: 2px solid var(--accent); outline-o
 .usage-dialog[data-mode="time"] .u-time { display: inline; }
 /* The important numbers first and big, each a glass card (the three are equal). */
 .usage-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space); }
-.usage-card { display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--radius-button); border: 1px solid var(--glass-border); background: color-mix(in srgb, var(--field) 70%, transparent); box-shadow: inset 0 1px 0 var(--highlight); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); }
+.usage-card { display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--radius-button); border: var(--bw) solid var(--glass-border); background: color-mix(in srgb, var(--field) 70%, transparent); box-shadow: inset 0 1px 0 var(--highlight); -webkit-backdrop-filter: blur(calc(18px * var(--frost))) saturate(1.6); backdrop-filter: blur(calc(18px * var(--frost))) saturate(1.6); }
 .usage-card span { font-size: 0.78rem; color: var(--muted); }
 .usage-card strong { font-size: 1.2rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .usage-block.big .usage-card strong { font-size: 1.4rem; }
@@ -970,17 +986,17 @@ button.service-usage:focus-visible { outline: 2px solid var(--accent); outline-o
 .usage-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; }
 .usage-day { display: grid; gap: 3px; justify-items: center; font-size: 0.7rem; color: var(--muted); }
 .usage-day-n { min-height: 1em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.usage-bar { width: 100%; height: clamp(40px, 11dvh, 92px); display: flex; align-items: flex-end; border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--bg) 40%, var(--field)); box-shadow: inset 0 1px 3px rgba(80, 40, 10, 0.18); }
+.usage-bar { width: 100%; height: clamp(40px, 11dvh, 92px); display: flex; align-items: flex-end; border-radius: calc(8px * var(--round)); overflow: hidden; background: color-mix(in srgb, var(--bg) 40%, var(--field)); box-shadow: inset 0 1px 3px color-mix(in srgb, var(--shade) 18%, transparent); }
 .usage-block.big .usage-bar { height: clamp(48px, 14dvh, 120px); }
-.usage-bar > i { display: block; width: 100%; height: 100%; background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 60%), color-mix(in srgb, var(--accent) 52%, var(--glass)); transform-origin: bottom; transform: scaleY(0); transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.usage-bar > i { display: block; width: 100%; height: 100%; background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 22%, transparent), transparent 60%), color-mix(in srgb, var(--accent) 52%, var(--glass)); transform-origin: bottom; transform: scaleY(0); transition: transform 0.6s var(--ease-out); }
 .usage-day.now { color: var(--text); }
-.usage-day.now .usage-bar { box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 1px 3px rgba(80, 40, 10, 0.18); }
-.usage-day.now .usage-bar > i { background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 60%), var(--accent); }
+.usage-day.now .usage-bar { box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 1px 3px color-mix(in srgb, var(--shade) 18%, transparent); }
+.usage-day.now .usage-bar > i { background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 30%, transparent), transparent 60%), var(--accent); }
 /* The small switches (tokens or time; role, model, plan or key, project): the look of the file tabs, the glass thumb lies
    under the chosen button and moves with --seg-i (ailink.js). */
-.seg { position: relative; display: flex; padding: 3px; border-radius: 12px; border: 1px solid var(--glass-border); background: color-mix(in srgb, var(--field) 70%, transparent); box-shadow: inset 0 1px 3px rgba(80, 40, 10, 0.14); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); }
-.seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--seg-n, 2)); border-radius: 9px; pointer-events: none; transform: translateX(calc(var(--seg-i, 0) * 100%)); transition: transform 0.45s cubic-bezier(0.3, 1.25, 0.5, 1); background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 60%), color-mix(in srgb, var(--accent) 38%, var(--glass)); box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent), inset 0 1px 0 var(--highlight); }
-.seg > [role="tab"] { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; min-height: 30px; padding: 4px 10px; border: 0; border-radius: 9px; background: none; box-shadow: none; color: var(--muted); font-size: 0.82rem; font-weight: 600; white-space: nowrap; transition: color 0.2s; }
+.seg { position: relative; display: flex; padding: 3px; border-radius: calc(12px * var(--round)); border: var(--bw) solid var(--glass-border); background: color-mix(in srgb, var(--field) 70%, transparent); box-shadow: var(--inset); -webkit-backdrop-filter: blur(calc(18px * var(--frost))) saturate(1.6); backdrop-filter: blur(calc(18px * var(--frost))) saturate(1.6); }
+.seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--seg-n, 2)); border-radius: calc(9px * var(--round)); pointer-events: none; transform: translateX(calc(var(--seg-i, 0) * 100%)); transition: transform 0.45s var(--spring-soft); background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 22%, transparent), transparent 60%), color-mix(in srgb, var(--accent) 38%, var(--glass)); box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent), inset 0 1px 0 var(--highlight); }
+.seg > [role="tab"] { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; min-height: 30px; padding: 4px 10px; border: 0; border-radius: calc(9px * var(--round)); background: none; box-shadow: none; color: var(--muted); font-size: 0.82rem; font-weight: 600; white-space: nowrap; transition: color 0.2s; }
 .seg > [role="tab"]:hover { transform: none; color: var(--text); }
 .seg > [role="tab"][aria-selected="true"] { color: var(--text); }
 .usage-mode { min-width: 150px; }
@@ -991,14 +1007,14 @@ button.service-usage:focus-visible { outline: 2px solid var(--accent); outline-o
 .usage-split[hidden] { visibility: hidden; pointer-events: none; }
 .usage-row { display: grid; grid-template-columns: 1fr auto; column-gap: var(--space); row-gap: 3px; align-items: baseline; font-size: 0.85rem; }
 .usage-value { font-variant-numeric: tabular-nums; font-weight: 600; }
-.usage-meter { grid-column: 1 / -1; height: 5px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--bg) 40%, var(--field)); }
-.usage-meter > i { display: block; height: 100%; border-radius: 3px; background: color-mix(in srgb, var(--accent) 75%, transparent); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 45%, transparent); transform-origin: left; transform: scaleX(0); transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1); }
-.usage-all { margin-top: calc(var(--space) * 1.5); padding-top: var(--space); border-top: 1px solid var(--glass-border); font-size: 0.85rem; color: var(--muted); }
+.usage-meter { grid-column: 1 / -1; height: 5px; border-radius: calc(3px * var(--round)); overflow: hidden; background: color-mix(in srgb, var(--bg) 40%, var(--field)); }
+.usage-meter > i { display: block; height: 100%; border-radius: calc(3px * var(--round)); background: color-mix(in srgb, var(--accent) 75%, transparent); box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 45%, transparent); transform-origin: left; transform: scaleX(0); transition: transform 0.6s var(--ease-out); }
+.usage-all { margin-top: calc(var(--space) * 1.5); padding-top: var(--space); border-top: var(--bw) solid var(--glass-border); font-size: 0.85rem; color: var(--muted); }
 .usage-all h4 { margin: 0 0 var(--space); display: flex; align-items: center; gap: var(--space); font-size: 0.8rem; font-weight: 600; }
 .usage-dialog .actions { margin-top: calc(var(--space) * 1.5); }
 @media (prefers-reduced-motion: reduce) { .usage-bar > i, .usage-meter > i, .seg-thumb { transition: none; } }
 .usage-list { margin: 0; display: grid; gap: 6px; }
-.usage-list > div { display: flex; justify-content: space-between; gap: calc(var(--space) * 3); padding: 4px 10px; background: var(--field); border: 1px solid var(--glass-border); border-radius: var(--radius-button); }
+.usage-list > div { display: flex; justify-content: space-between; gap: calc(var(--space) * 3); padding: 4px 10px; background: var(--field); border: var(--bw) solid var(--glass-border); border-radius: var(--radius-button); }
 .usage-list dt { color: var(--muted); }
 .usage-list dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { button.service-usage { transition: none; } button.service-usage:hover { transform: none; } }
@@ -1012,9 +1028,9 @@ button.service-usage:focus-visible { outline: 2px solid var(--accent); outline-o
 }
 .fold-head:hover { color: var(--text); filter: none; }
 .fold-head:active { transform: none; }
-.fold-head svg { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.45s cubic-bezier(0.3, 1.4, 0.5, 1); }
+.fold-head svg { flex: 0 0 auto; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.45s var(--spring); }
 .fold-head[aria-expanded="true"] svg { transform: rotate(180deg); }
-.fold-head:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+.fold-head:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: calc(8px * var(--round)); }
 .fold-body li { -webkit-user-select: text; user-select: text; }
 .fold-body[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .fold-head svg { transition: none; } }
@@ -1024,7 +1040,7 @@ button.service-usage:focus-visible { outline: 2px solid var(--accent); outline-o
    list. The capsule carries border and glass, the parts only tint. (The model picker of the project page has the same
    look under its own name, project.css .model-picker.) */
 .capsule { display: inline-flex; flex: none; max-width: 100%; position: relative; background: color-mix(in srgb, var(--glass) 70%, transparent);
-  border: 1px solid var(--glass-border); border-radius: 999px; transition: border-color 0.2s; }
+  border: var(--bw) solid var(--glass-border); border-radius: var(--radius-pill); transition: border-color 0.2s; }
 .capsule:hover, .capsule:has([aria-expanded="true"]) { border-color: var(--accent); }
 .capsule > * { position: relative; flex: none; min-width: 0; margin: 0; }
 .capsule > :has(> .capsule-btn) { flex: 0 1 auto; }   /* a menu button gives way first; its text shortens */
@@ -1034,15 +1050,15 @@ button.service-usage:focus-visible { outline: 2px solid var(--accent); outline-o
   color: var(--text); background: transparent; border: 0; border-radius: 0; box-shadow: none; -webkit-appearance: none; appearance: none;
   cursor: pointer; field-sizing: content; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; transition: background-color 0.2s;
 }
-.capsule > :first-child select, .capsule > :first-child > .capsule-btn { border-radius: 999px 0 0 999px; }
-.capsule > :last-child select, .capsule > :last-child > .capsule-btn { border-radius: 0 999px 999px 0; }
-.capsule > :only-child select, .capsule > :only-child > .capsule-btn { border-radius: 999px; }
+.capsule > :first-child select, .capsule > :first-child > .capsule-btn { border-radius: var(--radius-pill) 0 0 var(--radius-pill); }
+.capsule > :last-child select, .capsule > :last-child > .capsule-btn { border-radius: 0 var(--radius-pill) var(--radius-pill) 0; }
+.capsule > :only-child select, .capsule > :only-child > .capsule-btn { border-radius: var(--radius-pill); }
 .capsule > :hover select, .capsule select[aria-expanded="true"], .capsule .capsule-btn:hover, .capsule .capsule-btn[aria-expanded="true"] {
   background: color-mix(in srgb, var(--accent) 12%, transparent); filter: none; }
 .capsule .capsule-btn:active { transform: none; }
 .capsule select:focus-visible, .capsule .capsule-btn:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
 .capsule .has-select > svg, .capsule .capsule-btn > svg { position: absolute; top: 50%; bottom: auto; right: 10px; width: 14px; height: 14px; translate: 0 -50%;
-  fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: transform 0.45s cubic-bezier(0.3, 1.4, 0.5, 1); }
+  fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: transform 0.45s var(--spring); }
 .capsule .open > svg, .capsule .open > .capsule-btn > svg { transform: rotate(180deg); }
 .capsule .capsule-btn { display: inline-flex; align-items: center; position: relative; width: 100%; }
 .capsule .capsule-btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

@@ -62,7 +62,7 @@ def make_owner(request: Request, email: str = Form(""), password: str = Form("")
     with db.connect() as conn:
         conn.execute("INSERT OR IGNORE INTO server_settings (key, value) VALUES ('setup.started', '1')")
     response = redirect("/setup?step=access")
-    response.set_cookie(COOKIE_NAME, users.create_session(user.id), max_age=users.SESSION_SECONDS, httponly=True,
+    response.set_cookie(COOKIE_NAME, users.create_session(user.id), max_age=users.SESSION_MAX, httponly=True,
                         samesite="lax", secure=cookie_secure(request))
     return response
 

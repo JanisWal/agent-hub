@@ -223,7 +223,7 @@ def create(user_id: int, project_id: int, name: str, hostname: str, description:
     sealed = _sealed(key, auth) if key.strip() else ""
     key_enc, pass_enc = ("", sealed) if auth == "password" else (sealed, "")
     with db.connect() as conn:
-        if conn.execute("SELECT 1 FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id)).fetchone() is None:
+        if not db.owns_project(conn, user_id, project_id):
             return None
         if _taken(conn, project_id, name):
             raise ValueError("duplicate")
@@ -292,7 +292,7 @@ def payload(user_id: int, device_id: int, origin: str = "human") -> dict | None:
     password = row["pass_enc"] if origin == "human" or row["ai_password"] else ""   # the password is the human's
     if origin == "ai" and not row["key_enc"] and not password:
         return None
-    return {"id": row["id"], "host": row["hostname"], "ip": row["ip"], "port": row["ssh_port"],
+    return {"id": row["id"], "user_id": user_id, "host": row["hostname"], "ip": row["ip"], "port": row["ssh_port"],
             "user": row["ssh_user"], "secret": row["key_enc"], "password": password, "host_key": row["host_key"],
             "pinned_ip": row["pinned_ip"], "lan_ok": bool(row["home"]), "family": row["os_family"],
             "ai_password": bool(row["ai_password"])}

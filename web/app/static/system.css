@@ -10,7 +10,7 @@
   display: grid;
   grid-template-columns: auto 1fr 1fr auto;
   gap: var(--space);
-  border-radius: 24px;
+  border-radius: calc(24px * var(--round));
 }
 .sys-row {
   grid-column: 1 / -1;
@@ -19,7 +19,7 @@
   align-items: center;
   padding: 8px 8px 8px 12px;
   background: var(--field);
-  border: 1px solid var(--glass-border);
+  border: var(--bw) solid var(--glass-border);
   border-radius: var(--radius-button);
 }
 .sys-row > .info-dot { grid-column: -2; }
@@ -37,7 +37,7 @@
   margin: calc(var(--space) * 2) 0 0;
   padding: 12px 16px;
   border-radius: var(--radius-button);
-  border: 1px solid var(--glass-border);
+  border: var(--bw) solid var(--glass-border);
   background: var(--field);
   font-weight: 600;
 }
@@ -62,7 +62,7 @@
 
 /* Listed addresses (systempage.ADDRESS_DIALOG, 21.11.2026): one line per address, the form below in three fields. */
 .addr-list { list-style: none; margin: 0 0 calc(var(--space) * 2); padding: 0; display: grid; gap: 6px; }
-.addr-row { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(var(--space) * 1.5); padding: 8px 12px; border-radius: 10px; background: var(--field); border: 1px solid var(--glass-border); }
+.addr-row { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: calc(var(--space) * 1.5); padding: 8px 12px; border-radius: calc(10px * var(--round)); background: var(--field); border: var(--bw) solid var(--glass-border); }
 .addr-host { font: 600 0.9rem ui-monospace, "SF Mono", Menlo, monospace; }
 .addr-who, .addr-note { font-size: 0.86rem; color: var(--muted); }
 .addr-row .link { margin: 0 0 0 auto; }   /* .link brings its own top margin and centring */
@@ -77,10 +77,10 @@
 .sys-meter { display: grid; gap: 4px; min-width: 0; }
 .sys-label { font-size: 0.85rem; color: var(--muted); }
 .sys-val { font-weight: 600; font-variant-numeric: tabular-nums; }
-.sys-bar { height: 8px; border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--bg) 40%, var(--field)); }
+.sys-bar { height: 8px; border-radius: calc(4px * var(--round)); overflow: hidden; background: color-mix(in srgb, var(--bg) 40%, var(--field)); }
 .sys-bar > i {
   display: block; height: 100%; background: var(--go); transform-origin: left; transform: scaleX(0);
-  transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.3s;
+  transition: transform 0.6s var(--ease-out), background-color 0.3s;
 }
 .sys-meter[data-level="warn"] .sys-bar > i { background: var(--warn); }
 .sys-meter[data-level="high"] .sys-bar > i { background: var(--danger); }

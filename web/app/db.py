@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    expires_at INTEGER NOT NULL
+    expires_at INTEGER NOT NULL,
+    started_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS projects (
     id         INTEGER PRIMARY KEY,
@@ -303,6 +304,16 @@ CREATE TABLE IF NOT EXISTS code_exports (
     size       INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
 );
+-- A project brought in from a ZIP (projectzip.py, 01.12.2026): status queued, working, code (the runner still has to commit
+-- the code), ok or failed; `reason` says why it failed. The ZIP lies in files/.imports/<id>.zip until it is done.
+CREATE TABLE IF NOT EXISTS project_imports (
+    id         INTEGER PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status     TEXT NOT NULL,
+    reason     TEXT NOT NULL DEFAULT '',
+    project_id INTEGER,
+    created_at INTEGER NOT NULL
+);
 -- Addresses in the server's network that further AIs may use (netaddresses.py, 21.11.2026); user_id NULL = every account.
 CREATE TABLE IF NOT EXISTS net_addresses (
     id         INTEGER PRIMARY KEY,
@@ -436,6 +447,7 @@ NEW_COLUMNS = {
     "questions": {"via": "TEXT NOT NULL DEFAULT 'user'", "blocks": "INTEGER NOT NULL DEFAULT 0",
                   "recommended": "INTEGER NOT NULL DEFAULT -1", "answered_by": "TEXT NOT NULL DEFAULT ''"},
     "power_requests": {"result": "TEXT"},                    # unused since 27.11.2026 (the backup is a host job now)
+    "sessions": {"started_at": "INTEGER NOT NULL DEFAULT 0"},   # the login; 0 (older sessions) = over the weekly limit, log in again
     "claude_connections": {"expires_at": "INTEGER"},         # when the user's Claude token runs out (claude_link.py)
     # The broker's side of a device (devices.py, 17.11.2026): login, the trusted host key and address, the system it
     # runs, what the AI may do, the found updates. `key_enc` holds the key or the password (`auth`), sealed by vault.py.
@@ -606,6 +618,18 @@ def _convert_chain(conn: sqlite3.Connection) -> None:
     conn.execute("DELETE FROM agent_settings WHERE (key LIKE 'model.%' OR key LIKE 'effort.%')"
                  " AND length(key) - length(replace(key, '.', '')) = 1")
     conn.execute("DELETE FROM server_settings WHERE key = 'run_minutes'")
+
+
+def owns_project(conn: sqlite3.Connection, user_id: int, project_id: int) -> bool:
+    """Whether the project is the user's. The one check behind every function that takes a project number: what is
+    not the user's is "not found" (CLAUDE.md, Mandantentrennung)."""
+    return conn.execute("SELECT 1 FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id)).fetchone() is not None
+
+
+def project_owner(conn: sqlite3.Connection, project_id: int) -> int | None:
+    """The user a project belongs to, for background work that has only the project's number and must compare it."""
+    row = conn.execute("SELECT user_id FROM projects WHERE id = ?", (project_id,)).fetchone()
+    return None if row is None else row["user_id"]
 
 
 def fresh_id(conn: sqlite3.Connection, table: str, waiting: str) -> int:
