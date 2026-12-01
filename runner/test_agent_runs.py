@@ -5,10 +5,12 @@ doing a run, merging and cleaning up. Needs git (the runner image has it).
 """
 import json
 import os
+import stat
 import subprocess
 import tempfile
 import types
 import unittest
+import zipfile
 from pathlib import Path
 
 from runner import view, egress, launcher, runner, tokens, vibe_entry, workspace
@@ -138,6 +140,18 @@ def git(*args, cwd=None):
     return subprocess.run(["git", "-c", "safe.directory=*", *args], capture_output=True, text=True, cwd=cwd).stdout.strip()
 
 
+class FakeApi2:
+    """The hub as far as the import steps need it."""
+    def __init__(self):
+        self.imports, self.told = [], []
+
+    def call(self, method, path, **form):
+        if path == "/runner/imports":
+            return {"ok": True, "imports": self.imports}
+        self.told.append((path, form))
+        return {"ok": True}
+
+
 class WorkspaceTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -256,6 +270,68 @@ class WorkspaceTest(unittest.TestCase):
         self.assertFalse(marker.exists())
         self.assertFalse((sub / ".git").exists())
         self.assertIn("lib/a.txt", git(f"--git-dir={self.work.repo(1)}", "ls-tree", "-r", "--name-only", "agent/task-9"))
+
+    def import_zip(self, entries: dict, links=()) -> Path:
+        path = Path(self.tmp.name) / "import.zip"
+        with zipfile.ZipFile(path, "w") as z:
+            for name, data in entries.items():
+                z.writestr(name, data)
+            for name in links:
+                info = zipfile.ZipInfo(name)
+                info.external_attr = (stat.S_IFLNK | 0o777) << 16
+                z.writestr(info, "/etc/passwd")
+        return path
+
+    def test_the_code_of_an_imported_project_becomes_its_first_commit(self):
+        archive = self.import_zip({"code/main.py": "print(1)\n", "code/src/util.py": "X = 1\n", "files/1": "not code",
+                                   "project.json": "{}"})
+        self.assertTrue(self.work.import_code(4, archive))
+        repo = f"--git-dir={self.work.repo(4)}"
+        self.assertEqual(sorted(git(repo, "ls-tree", "-r", "--name-only", "main").split()), ["main.py", "src/util.py"])
+        self.assertEqual(git(repo, "show", "main:src/util.py"), "X = 1")
+        self.assertEqual(len(git(repo, "rev-list", "main").split()), 2)           # the empty start and the import
+        tree = self.work.prepare(9, 4, "agent/task-9")                              # a task starts from it
+        self.assertEqual((tree / "main.py").read_text(), "print(1)\n")
+        self.assertEqual(sorted(p.name for p in (Path(self.tmp.name) / "imports").glob("*")), [])   # nothing is left over
+
+    def test_a_hostile_import_changes_nothing_and_runs_nothing(self):
+        marker = Path(self.tmp.name) / "ran-by-the-import"
+        before = None
+        for bad in ({"code/../evil.txt": "x"}, {"code//x": "x"}, {"code/a/./b": "x"}, {"code/.git/config": "x"},
+                    {"code/sub/.GIT/hooks/post-commit": "x"}, {"code/a\\b": "x"}):
+            self.assertFalse(self.work.import_code(5, self.import_zip(bad)), bad)
+        self.assertFalse(self.work.import_code(5, self.import_zip({"code/ok.txt": "ok"}, links=("code/passwd",))))
+        self.assertFalse(self.work.import_code(5, self.import_zip({"code/a": "file", "code/a/b": "under a file"})))
+        self.assertFalse(self.work.import_code(5, Path(self.tmp.name) / "missing.zip"))
+        self.assertFalse((Path(self.tmp.name) / "evil.txt").exists())
+        repo = f"--git-dir={self.work.repo(5)}"
+        self.assertEqual(git(repo, "ls-tree", "-r", "--name-only", "main"), "")     # main is still the empty start
+        self.assertFalse(marker.exists())
+
+    def test_entries_outside_the_code_folder_are_never_touched(self):
+        self.assertTrue(self.work.import_code(7, self.import_zip({"/etc/x": "x", "../y": "y", "files/1": "z", "code/ok.txt": "ok"})))
+        self.assertEqual(git(f"--git-dir={self.work.repo(7)}", "ls-tree", "-r", "--name-only", "main"), "ok.txt")
+        self.assertFalse((Path(self.tmp.name).parent / "y").exists())
+
+    def test_settings_and_attributes_of_an_imported_project_do_not_run_anything(self):
+        marker = Path(self.tmp.name) / "ran-by-the-import"
+        archive = self.import_zip({"code/.gitattributes": "* filter=probe\n", "code/a.txt": "one\n",
+                                   "code/.gitmodules": f'[submodule "x"]\n\tpath = x\n\turl = {marker}\n'})
+        self.assertTrue(self.work.import_code(6, archive))
+        self.assertFalse(marker.exists())
+        self.assertIn("a.txt", git(f"--git-dir={self.work.repo(6)}", "ls-tree", "-r", "--name-only", "main"))
+
+    def test_the_runner_commits_what_the_hub_lists_and_always_tells_how_it_went(self):
+        hub = FakeApi2()
+        source = Path(self.tmp.name) / "storage"
+        (source / ".imports").mkdir(parents=True)
+        self.import_zip({"code/app.py": "x = 1\n"}).rename(source / ".imports" / "3.zip")
+        hub.imports = [{"id": 3, "project_id": 8}, {"id": 4, "project_id": 9}]          # the second one has no ZIP
+        r = runner.Runner(hub, "/nowhere", vault=object(), tickets=object(), keys=object(), work=self.work, background=False)
+        r.views = view.Views(self.work.base, source)
+        r.REPORT_WAIT = 0
+        r.handle_imports()
+        self.assertEqual(hub.told, [("/runner/imports/3/done", {"success": "1"}), ("/runner/imports/4/done", {"success": "0"})])
 
     def test_main_only_moves_forward(self):
         one, two = self.work.prepare(1, 1, "agent/task-1"), self.work.prepare(2, 1, "agent/task-2")

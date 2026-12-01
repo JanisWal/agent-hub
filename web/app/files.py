@@ -602,6 +602,44 @@ def create_text_file(user_id: int, project_id: int, name: str, text: str, now: i
     return _to_file(row)
 
 
+def add_stored(project_id: int, name: str, label: str, parent_id: int | None, chunks: Iterator[bytes],
+               now: int | None = None) -> StoredFile:
+    """A finished file made from pieces, at the top or in a folder (an import, projectzip.py; the caller has checked the
+    project is the user's and that there is room). The row is hidden ("uploading") while the bytes are written and shown
+    only when they are all there, so no long database transaction is held. A name the place has gets " (2)". Raises
+    FileError: bad_name, not_found (not that folder). Anything the pieces raise leaves nothing behind."""
+    name = _clean_name(name)
+    now = int(now if now is not None else time.time())
+    with db.connect() as conn:
+        if parent_id is not None and _folder(conn, project_id, parent_id) is None:
+            raise FileError("not_found")
+        taken = _names_in(conn, project_id, parent_id)
+        if name.lower() in taken:
+            name = _free_name(name, taken)
+        file_id = conn.execute(
+            "INSERT INTO files (project_id, name, category, size, status, created_at, parts, parent_id)"
+            " VALUES (?, ?, ?, 0, 'uploading', ?, '', ?)",
+            (project_id, name, label if label in CATEGORIES and label != "links" else category_for(name), now,
+             parent_id)).lastrowid
+    target = path_of(project_id, file_id)
+    size = 0
+    try:
+        target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with open(target, "wb") as out:
+            for piece in chunks:
+                out.write(piece)
+                size += len(piece)
+        with db.connect() as conn:
+            conn.execute("UPDATE files SET size = ?, status = 'ready' WHERE id = ?", (size, file_id))
+            row = conn.execute("SELECT * FROM files WHERE id = ?", (file_id,)).fetchone()
+    except BaseException:
+        target.unlink(missing_ok=True)
+        with db.connect() as conn:
+            conn.execute("DELETE FROM files WHERE id = ?", (file_id,))
+        raise
+    return _to_file(row)
+
+
 def update(user_id: int, file_id: int, name: str, url: str | None = None, category: str | None = None) -> StoredFile:
     """Rename a file, link or folder where it is; a link may get a new address, a file another label (`category`; a
     link stays a link, a folder has none). Raises FileError: bad_name, bad_url, bad_category, not_found, name_taken."""

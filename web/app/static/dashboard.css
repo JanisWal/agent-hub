@@ -208,3 +208,7 @@ html.dragging-active .tile[data-id]:not(.drop-target):hover { translate: none; }
 
 /* The state of a project tile follows the server (dashboard.js, AgentHub.live, 22.11.2026): its holder adds no box. */
 .tile-live { display: contents; }
+
+/* Bringing in a project from a ZIP (dashboard.js, 01.12.2026): under the form of the new project. */
+.import-box { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: calc(var(--space) * 2); }
+.import-box p { margin: 0; font-size: 0.88rem; }

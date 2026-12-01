@@ -906,6 +906,31 @@ class Runner:
                 ok = False
             self.api.call("POST", f"/runner/merges/{task_id}/done", success="1" if ok else "0")
 
+    # --- a project brought in from a ZIP (web/app/projectzip.py): its code becomes the first commit of the repository
+    def handle_imports(self) -> None:
+        source = self.views.source
+        for item in self.api.call("GET", "/runner/imports").get("imports", []):
+            import_id = int(item["import_id"] if "import_id" in item else item["id"])
+            try:
+                ok = bool(source) and self.work.import_code(int(item["project_id"]), Path(source) / ".imports" / f"{import_id}.zip")
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                print(f"runner: import {import_id}: {type(error).__name__}", file=sys.stderr, flush=True)
+                ok = False
+            self._report(f"/runner/imports/{import_id}/done", success="1" if ok else "0")
+
+    # --- a project brought in from a ZIP (web/app/projectzip.py): its code becomes the first commit of its repository
+    def handle_imports(self) -> None:
+        source = self.views.source
+        for item in self.api.call("GET", "/runner/imports").get("imports", []):
+            import_id = int(item["id"])
+            try:
+                ok = bool(source) and self.work.import_code(int(item["project_id"]),
+                                                            Path(source) / ".imports" / f"{import_id}.zip")
+            except (OSError, ValueError, subprocess.SubprocessError) as error:
+                print(f"runner: import {import_id}: {type(error).__name__}", file=sys.stderr, flush=True)
+                ok = False
+            self._report(f"/runner/imports/{import_id}/done", success="1" if ok else "0")
+
     # --- the project's code as a ZIP for the user (web/app/exports.py): main or a task's branch, made with git archive
     def handle_exports(self) -> None:
         answer = self.api.call("GET", "/runner/exports")
@@ -1013,6 +1038,7 @@ class Runner:
         self.handle_merges()
         self.handle_cleanups()
         self.handle_exports()
+        self.handle_imports()
         if self.busy():
             return
         self.handle_chat()
