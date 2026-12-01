@@ -298,7 +298,7 @@ class WorkspaceTest(unittest.TestCase):
         marker = Path(self.tmp.name) / "ran-by-the-import"
         before = None
         for bad in ({"code/../evil.txt": "x"}, {"code//x": "x"}, {"code/a/./b": "x"}, {"code/.git/config": "x"},
-                    {"code/sub/.GIT/hooks/post-commit": "x"}, {"/etc/x": "x", "code/ok.txt": "ok"}, {"code/a\\b": "x"}):
+                    {"code/sub/.GIT/hooks/post-commit": "x"}, {"code/a\\b": "x"}):
             self.assertFalse(self.work.import_code(5, self.import_zip(bad)), bad)
         self.assertFalse(self.work.import_code(5, self.import_zip({"code/ok.txt": "ok"}, links=("code/passwd",))))
         self.assertFalse(self.work.import_code(5, self.import_zip({"code/a": "file", "code/a/b": "under a file"})))
@@ -307,6 +307,11 @@ class WorkspaceTest(unittest.TestCase):
         repo = f"--git-dir={self.work.repo(5)}"
         self.assertEqual(git(repo, "ls-tree", "-r", "--name-only", "main"), "")     # main is still the empty start
         self.assertFalse(marker.exists())
+
+    def test_entries_outside_the_code_folder_are_never_touched(self):
+        self.assertTrue(self.work.import_code(7, self.import_zip({"/etc/x": "x", "../y": "y", "files/1": "z", "code/ok.txt": "ok"})))
+        self.assertEqual(git(f"--git-dir={self.work.repo(7)}", "ls-tree", "-r", "--name-only", "main"), "ok.txt")
+        self.assertFalse((Path(self.tmp.name).parent / "y").exists())
 
     def test_settings_and_attributes_of_an_imported_project_do_not_run_anything(self):
         marker = Path(self.tmp.name) / "ran-by-the-import"
