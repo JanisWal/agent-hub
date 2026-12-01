@@ -49,10 +49,6 @@
     Object.keys(steps).forEach(function (key) { steps[key].hidden = key !== name; });
   }
 
-  function post(url, body) {   // always answers: without one from the hub it is simply not ok
-    return AgentHub.send(url, body || null).catch(function (problem) { return { ok: false, http: problem.http }; });
-  }
-
   function stop() { clearTimeout(timer); timer = null; }
 
   // "stuck" leaves the login open on purpose: closing the dialog then cancels it.
@@ -110,7 +106,7 @@
   if (startButton) startButton.addEventListener("click", function () {
     show("wait");
     since = Date.now();
-    post("/claude/connect").then(function (data) {
+    AgentHub.ask("/claude/connect").then(function (data) {
       if (!data.ok) return end("failed");
       started = true;
       poll();
@@ -120,7 +116,7 @@
   form.addEventListener("submit", function (event) {
     event.preventDefault();
     if (!window.AgentHub.validate(form)) return;
-    post("/claude/code", new FormData(form)).then(function (data) {
+    AgentHub.ask("/claude/code", new FormData(form)).then(function (data) {
       if (data.ok) { submitted = true; show("check"); }
       else end("failed");
     });
@@ -135,19 +131,19 @@
     else if (button.hasAttribute("data-finish")) { dialog.close(); window.AgentHub.reload(); }
     else if (button.hasAttribute("data-disconnect")) {   // the drawer's "disconnect": the plan and the API key
       finished = true;
-      post("/claude/disconnect").then(function () { return post("/ai/claude/api/remove"); })
+      AgentHub.ask("/claude/disconnect").then(function () { return AgentHub.ask("/ai/claude/api/remove"); })
         .then(function () { dialog.close(); window.AgentHub.reload(); });
     }
     else if (button.hasAttribute("data-plan-off")) {     // only the plan; the key stays
       button.disabled = true;
-      post("/claude/disconnect").then(function () { button.disabled = false; changed = true; show("start"); });
+      AgentHub.ask("/claude/disconnect").then(function () { button.disabled = false; changed = true; show("start"); });
     }
   });
 
   // Closed in any way (button, Escape): stop asking, and cancel a login that is still waiting.
   dialog.addEventListener("close", function () {
     stop();
-    if (started && !finished) { finished = true; post("/claude/cancel"); }
+    if (started && !finished) { finished = true; AgentHub.ask("/claude/cancel"); }
     if (changed || dialog.dataset.apiChanged) { delete dialog.dataset.apiChanged; window.AgentHub.reload(); }
   });
 })();

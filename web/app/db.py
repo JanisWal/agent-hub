@@ -620,6 +620,18 @@ def _convert_chain(conn: sqlite3.Connection) -> None:
     conn.execute("DELETE FROM server_settings WHERE key = 'run_minutes'")
 
 
+def owns_project(conn: sqlite3.Connection, user_id: int, project_id: int) -> bool:
+    """Whether the project is the user's. The one check behind every function that takes a project number: what is
+    not the user's is "not found" (CLAUDE.md, Mandantentrennung)."""
+    return conn.execute("SELECT 1 FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id)).fetchone() is not None
+
+
+def project_owner(conn: sqlite3.Connection, project_id: int) -> int | None:
+    """The user a project belongs to, for background work that has only the project's number and must compare it."""
+    row = conn.execute("SELECT user_id FROM projects WHERE id = ?", (project_id,)).fetchone()
+    return None if row is None else row["user_id"]
+
+
 def fresh_id(conn: sqlite3.Connection, table: str, waiting: str) -> int:
     """The id for a new row of `table`: above every row it has AND above every number in `waiting` (a SELECT that
     gives one number: the highest id whose folders the runner still has to delete). SQLite gives the number of a

@@ -123,7 +123,7 @@ a.pager-arrow:active { scale: 0.75; }
 
 @media (max-width: 560px) {
   /* Less room beside the grid on phones, so a softer, tighter shadow. */
-  .tile.glass { box-shadow: 0 8px 22px rgba(60, 30, 10, 0.24), 0 1px 4px rgba(60, 30, 10, 0.16); }
+  .tile.glass { box-shadow: 0 8px 22px color-mix(in srgb, var(--shade) 24%, transparent), 0 1px 4px color-mix(in srgb, var(--shade) 16%, transparent); }
 }
 
 /* ===== Fits the window and follows its size ===== */

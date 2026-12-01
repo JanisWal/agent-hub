@@ -20,11 +20,11 @@
 .stations {
   position: relative; align-self: start; display: flex; flex-direction: column; gap: 0; padding: 3px; border-radius: 14px;
   border: 1px solid color-mix(in srgb, var(--text) 16%, transparent); background: color-mix(in srgb, var(--field) 70%, transparent);
-  box-shadow: inset 0 1px 3px rgba(80, 40, 10, 0.14); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: var(--inset); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
 }
 .station-thumb {
   position: absolute; top: 0; left: 3px; right: 3px; z-index: 0; border-radius: 11px; pointer-events: none; will-change: transform;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 60%), color-mix(in srgb, var(--accent) 38%, var(--glass));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 22%, transparent), transparent 60%), color-mix(in srgb, var(--accent) 38%, var(--glass));
   box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent), inset 0 1px 0 var(--highlight);
 }
 .stations.seg-dragging .station-thumb { box-shadow: 0 12px 26px color-mix(in srgb, var(--accent) 36%, transparent), inset 0 1px 0 var(--highlight); }
@@ -83,10 +83,10 @@ a.station:not(.active):hover { color: var(--text); }
 .card-actions { display: flex; flex: none; gap: 10px; }
 /* An item with the agents (15.11.2026): its stage under the title, the report behind the "i" (ui.info_dot). */
 .card-btn.quiet.start:hover { color: var(--go); }
-.card-btn.go, .card-btn.stop { width: 34px; height: 34px; min-width: 34px; min-height: 34px; border-color: rgba(255, 255, 255, 0.35); }
+.card-btn.go, .card-btn.stop { width: 34px; height: 34px; min-width: 34px; min-height: 34px; border-color: color-mix(in srgb, var(--shine) 35%, transparent); }
 .card-btn.go svg, .card-btn.stop svg { width: 18px; height: 18px; stroke-width: 2.4; }
-.card-btn.go { color: var(--on-go); background: linear-gradient(180deg, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 55%), var(--go); box-shadow: 0 6px 16px color-mix(in srgb, var(--go) 45%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.45); }
-.card-btn.stop { color: var(--on-danger); background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0) 55%), var(--danger); box-shadow: 0 6px 16px color-mix(in srgb, var(--danger) 42%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.45); }
+.card-btn.go { color: var(--on-go); background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 30%, transparent), transparent 55%), var(--go); box-shadow: 0 6px 16px color-mix(in srgb, var(--go) 45%, transparent), inset 0 1px 0 color-mix(in srgb, var(--shine) 45%, transparent); }
+.card-btn.stop { color: var(--on-danger); background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 28%, transparent), transparent 55%), var(--danger); box-shadow: 0 6px 16px color-mix(in srgb, var(--danger) 42%, transparent), inset 0 1px 0 color-mix(in srgb, var(--shine) 45%, transparent); }
 .card-btn.go:hover, .card-btn.stop:hover { color: inherit; filter: brightness(1.08); }   /* no lift: see app.css */
 .card-btn.go:hover { color: var(--on-go); }
 .card-btn.stop:hover { color: var(--on-danger); }
@@ -160,10 +160,10 @@ textarea {
   display: block; width: 100%; min-height: 110px; margin-top: var(--space); padding: 12px calc(var(--space) * 2);
   font: inherit; font-size: 1rem; line-height: 1.45; color: var(--text); caret-color: var(--accent); resize: vertical;
   background: var(--field); border: 1px solid var(--glass-border); border-radius: var(--radius-button);
-  box-shadow: inset 0 1px 3px rgba(80, 40, 10, 0.14); transition: border-color 0.2s, box-shadow 0.2s;
+  box-shadow: var(--inset); transition: border-color 0.2s, box-shadow 0.2s;
 }
 textarea::placeholder { color: var(--muted); opacity: 0.6; }
-textarea:focus { outline: none; border-color: var(--accent); box-shadow: inset 0 1px 3px rgba(80, 40, 10, 0.14), 0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent); }
+textarea:focus { outline: none; border-color: var(--accent); box-shadow: var(--inset), 0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent); }
 
 @media (max-width: 1100px) {
   .manager { grid-template-columns: 1fr; }
@@ -411,8 +411,8 @@ dialog.archive-day[open] { display: flex; flex-direction: column; width: min(760
 .file-scroll { flex: 1 1 auto; min-height: 0; max-height: min(62vh, 560px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--file-line-hover) transparent; display: flex; flex-direction: column; gap: 6px; padding: 4px 6px 8px; margin: 0 -6px; }
 .file-scroll::-webkit-scrollbar { width: 8px; }
 .file-scroll::-webkit-scrollbar-thumb { border-radius: 4px; background: var(--file-line); }
-.file-tabs { position: relative; display: flex; gap: 0; padding: 3px; border-radius: 12px; border: 1px solid var(--file-line); background: color-mix(in srgb, var(--field) 70%, transparent); box-shadow: inset 0 1px 3px rgba(80, 40, 10, 0.14); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); }
-.file-thumb { position: absolute; top: 3px; bottom: 3px; left: 0; width: 0; border-radius: 9px; pointer-events: none; will-change: transform; background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 60%), color-mix(in srgb, var(--accent) 38%, var(--glass)); box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent), inset 0 1px 0 var(--highlight); }
+.file-tabs { position: relative; display: flex; gap: 0; padding: 3px; border-radius: 12px; border: 1px solid var(--file-line); background: color-mix(in srgb, var(--field) 70%, transparent); box-shadow: var(--inset); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); }
+.file-thumb { position: absolute; top: 3px; bottom: 3px; left: 0; width: 0; border-radius: 9px; pointer-events: none; will-change: transform; background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 22%, transparent), transparent 60%), color-mix(in srgb, var(--accent) 38%, var(--glass)); box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent), inset 0 1px 0 var(--highlight); }
 .file-tab { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 6px; border-radius: 9px; border: 1px solid transparent; background: none; box-shadow: none; color: var(--muted); font-size: 0.84rem; font-weight: 600; will-change: transform; transition: color 0.2s, background-color 0.2s; }
 .file-tab svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .file-tab-label { display: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -440,7 +440,7 @@ dialog.archive-day[open] { display: flex; flex-direction: column; width: min(760
    their clicks). The pointer stays "on" the card wherever it entered. A standard for every card that lifts. */
 .file-row:hover::after { top: -4px; bottom: -4px; left: -4px; right: -4px; height: auto; }
 .file-row:active { scale: 0.985; }
-.file-tile { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 6px; background: var(--field); border: 1px solid var(--file-line); box-shadow: inset 0 1px 3px rgba(80, 40, 10, 0.12); color: var(--muted); cursor: pointer; }
+.file-tile { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 6px; background: var(--field); border: 1px solid var(--file-line); box-shadow: inset 0 1px 3px color-mix(in srgb, var(--shade) 12%, transparent); color: var(--muted); cursor: pointer; }
 .file-tile svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 .file-preview { flex: none; width: 38px; height: 38px; border-radius: 6px; object-fit: cover; background: var(--field); border: 1px solid var(--file-line); cursor: pointer; }
 .file-pending { display: block; }
@@ -453,7 +453,7 @@ dialog.archive-day[open] { display: flex; flex-direction: column; width: min(760
 .file-up-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-up-meta { font-size: 0.78rem; font-weight: 500; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .file-up-x { margin: -4px 0; }
-.file-bar { grid-column: 1 / -1; display: block; height: 5px; margin-right: 4px; border-radius: 3px; background: var(--field); box-shadow: inset 0 1px 2px rgba(80, 40, 10, 0.2); overflow: hidden; }
+.file-bar { grid-column: 1 / -1; display: block; height: 5px; margin-right: 4px; border-radius: 3px; background: var(--field); box-shadow: inset 0 1px 2px color-mix(in srgb, var(--shade) 20%, transparent); overflow: hidden; }
 .file-bar i { display: block; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; }
 #file-dialog { overflow: visible; }
 /* The viewer: the picture or the player on a big glass sheet, over the dimmed page. */
@@ -517,12 +517,12 @@ dialog.archive-day[open] { display: flex; flex-direction: column; width: min(760
   position: absolute; left: 0; top: 12px; width: 200px; padding: 12px 14px; box-sizing: border-box;
   font-weight: 600; font-size: 0.9rem; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   background: color-mix(in srgb, var(--bg) 88%, var(--accent)); border: 1px solid var(--glass-border); border-radius: 10px;
-  box-shadow: 0 10px 24px rgba(60, 30, 10, 0.28);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--shade) 28%, transparent);
 }
 .file-drag-count {
   position: absolute; left: 190px; top: 2px; min-width: 26px; height: 26px; padding: 0 7px; box-sizing: border-box;
   display: grid; place-items: center; border-radius: 13px; font-weight: 700; font-size: 0.85rem;
-  color: var(--on-accent); background: var(--accent); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.25);
+  color: var(--on-accent); background: var(--accent); box-shadow: 0 4px 10px color-mix(in srgb, var(--shade-deep) 25%, transparent);
 }
 
 /* No zoom while typing on a phone (app.css): the fields of this page that are smaller elsewhere. */
@@ -728,11 +728,11 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .dw-panel[hidden], .dw-editor[hidden], .dw-files[hidden] { display: none; }
 /* The terminal: --term-bg and --term-fg are design variables (a later skin may change them). */
 :root { --term-bg: #1b1410; --term-fg: #f6e6d8; --led-white: #fff8f0; }
-.dw-term { flex: 1; min-height: 260px; padding: 10px; border-radius: 14px; background: var(--term-bg); overflow: hidden; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.3); }
+.dw-term { flex: 1; min-height: 260px; padding: 10px; border-radius: 14px; background: var(--term-bg); overflow: hidden; box-shadow: inset 0 1px 3px color-mix(in srgb, var(--shade-deep) 30%, transparent); }
 .dw-term .xterm { height: 100%; }
 /* Files: an explorer. Path of folders to click, columns, rows as quiet lines; drop zone glows like the file tile. */
 .dw-files-head { display: flex; align-items: center; gap: 8px; }
-.dw-crumbs { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 3px; border-radius: 12px; border: 1px solid var(--file-line); background: color-mix(in srgb, var(--field) 70%, transparent); box-shadow: inset 0 1px 3px rgba(80, 40, 10, 0.14); }
+.dw-crumbs { flex: 1; min-width: 0; display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 3px; border-radius: 12px; border: 1px solid var(--file-line); background: color-mix(in srgb, var(--field) 70%, transparent); box-shadow: var(--inset); }
 .dw-crumbs::-webkit-scrollbar { display: none; }
 .dw-crumbs button { flex: none; min-height: 30px; padding: 0 10px; border-radius: 9px; background: none; border: 0; box-shadow: none; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
 .dw-crumbs button:hover { color: var(--text); transform: none; }
@@ -828,11 +828,11 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .file-body { flex: 1 1 auto; min-height: 0; display: flex; gap: 14px; }
 .file-tree { display: none; }
 .file-main { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-.file-crumbs { flex: none; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 3px; border-radius: 12px; border: 1px solid var(--file-line); background: color-mix(in srgb, var(--field) 70%, transparent); box-shadow: inset 0 1px 3px rgba(80, 40, 10, 0.14); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); }
+.file-crumbs { flex: none; display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; padding: 3px; border-radius: 12px; border: 1px solid var(--file-line); background: color-mix(in srgb, var(--field) 70%, transparent); box-shadow: var(--inset); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); }
 .file-crumbs::-webkit-scrollbar { display: none; }
 .file-crumbs button { flex: none; min-height: 28px; padding: 0 10px; border-radius: 9px; background: none; border: 0; box-shadow: none; font-size: 0.8rem; font-weight: 600; color: var(--muted); transition: color 0.2s; }
 .file-crumbs button:hover { color: var(--text); transform: none; }
-.file-crumbs button[aria-current] { color: var(--text); background: linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0) 60%), color-mix(in srgb, var(--accent) 38%, var(--glass)); box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent), inset 0 1px 0 var(--highlight); }
+.file-crumbs button[aria-current] { color: var(--text); background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 22%, transparent), transparent 60%), color-mix(in srgb, var(--accent) 38%, var(--glass)); box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent), inset 0 1px 0 var(--highlight); }
 .file-crumbs button + button:not(.file-up-level)::before { content: "›"; margin-right: 7px; color: var(--muted); }
 .file-crumbs .file-up-level + button:not(.file-up-level)::before { content: none; }   /* nothing between arrow and root */
 .file-crumbs .file-up-level { display: grid; place-items: center; width: 30px; padding: 0; }

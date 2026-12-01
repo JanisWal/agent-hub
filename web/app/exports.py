@@ -27,16 +27,12 @@ def folder() -> Path:
     return Path(db.DB_PATH).parent / "exports"
 
 
-def _owned_project(conn: sqlite3.Connection, user_id: int, project_id: int) -> bool:
-    return conn.execute("SELECT 1 FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id)).fetchone() is not None
-
-
 def request(user_id: int, project_id: int, task_id: int | None = None, now: int | None = None) -> int:
     """Ask for a ZIP of the project's main state, or of one of its tasks. ValueError("project") for a project or task
     that is not the user's. A request of the same kind that is still waiting is reused."""
     now = int(now if now is not None else time.time())
     with db.connect() as conn:
-        if not _owned_project(conn, user_id, project_id):
+        if not db.owns_project(conn, user_id, project_id):
             raise ValueError("project")
         if task_id is not None and conn.execute("SELECT 1 FROM agent_tasks WHERE id = ? AND project_id = ?",
                                                 (task_id, project_id)).fetchone() is None:

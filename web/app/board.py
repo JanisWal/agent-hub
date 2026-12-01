@@ -51,13 +51,6 @@ def _clean(kind: str, title: str) -> tuple[str, str]:
     return kind, title
 
 
-def _owns_project(conn: sqlite3.Connection, user_id: int, project_id: int) -> bool:
-    row = conn.execute(
-        "SELECT 1 FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id)
-    ).fetchone()
-    return row is not None
-
-
 def _owned_item(conn: sqlite3.Connection, user_id: int, item_id: int) -> sqlite3.Row | None:
     """The item row, only if its project belongs to the user."""
     return conn.execute(
@@ -97,7 +90,7 @@ def create_item(user_id: int, project_id: int, kind: str, title: str, details: s
     """
     kind, title = _clean(kind, title)
     with db.connect() as conn:
-        if not _owns_project(conn, user_id, project_id):
+        if not db.owns_project(conn, user_id, project_id):
             raise ValueError("Unbekanntes Projekt")
         position = _edge_position(conn, project_id, kind, top=True)
         cur = conn.execute(   # agreed by hand: it goes to the programmer by itself (Janis, 19.11.2026)
@@ -260,7 +253,7 @@ def delete_item(user_id: int, item_id: int) -> bool:
 def empty_trash(user_id: int, project_id: int) -> int:
     """Delete everything in the trash of a project. Returns how many items were removed."""
     with db.connect() as conn:
-        if not _owns_project(conn, user_id, project_id):
+        if not db.owns_project(conn, user_id, project_id):
             return 0
         cur = conn.execute(
             "DELETE FROM board_items WHERE project_id = ? AND status = 'trash'", (project_id,)

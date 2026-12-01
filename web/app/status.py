@@ -52,7 +52,7 @@ def _one(conn, sql: str, *args) -> int:
 def assess(user_id: int, project_id: int, now: int | None = None) -> Assessment | None:
     now = int(now if now is not None else time.time())
     with db.connect() as conn:
-        if conn.execute("SELECT 1 FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id)).fetchone() is None:
+        if not db.owns_project(conn, user_id, project_id):
             return None
         open_items = _one(conn, "SELECT COUNT(*) FROM board_items WHERE project_id = ? AND status = 'open'", project_id)
         in_progress = _one(conn, "SELECT COUNT(*) FROM agent_tasks WHERE project_id = ? AND hold = '' AND stage IN"

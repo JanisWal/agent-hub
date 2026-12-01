@@ -109,7 +109,7 @@ def send(user_id: int, project_id: int, prompt: str, mode: str | None = None, no
     if mode is not None and mode not in MODES:
         raise ValueError("mode")
     with db.connect() as conn:
-        if conn.execute("SELECT 1 FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id)).fetchone() is None:
+        if not db.owns_project(conn, user_id, project_id):
             raise ValueError("project")
         if not aichoice.connected_list(conn, user_id, "chat"):
             raise ValueError("none")

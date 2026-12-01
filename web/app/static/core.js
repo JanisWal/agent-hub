@@ -100,6 +100,10 @@
       }, function () { throw noAnswer(response.status); });
     }, function () { throw noAnswer(0); });
   }
+  // Like `send`, but always answers: no answer from the hub is simply `{ok: false, http}`.
+  function ask(url, body) {
+    return send(url, body === undefined ? null : body).catch(function (problem) { return { ok: false, http: problem.http }; });
+  }
   // For a chain that goes on only when it worked: else it rejects with an Error whose message is the hub's, or
   // `otherwise` (the page's own words), with `http` as above.
   function must(url, body, otherwise) {
@@ -311,7 +315,7 @@
     }
   });
 
-  window.AgentHub = Object.assign(window.AgentHub || {}, { validate: validate, clear: clear, reload: reload, swap: swap, act: act, live: live, hold: hold, copyButton: copyButton, send: send, must: must, fields: fields, say: say });
+  window.AgentHub = Object.assign(window.AgentHub || {}, { validate: validate, clear: clear, reload: reload, swap: swap, act: act, live: live, hold: hold, copyButton: copyButton, send: send, ask: ask, must: must, fields: fields, say: say });
 
   document.addEventListener("submit", function (event) {
     var form = event.target;

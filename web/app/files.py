@@ -202,10 +202,6 @@ def _owned(conn: sqlite3.Connection, user_id: int, file_id: int) -> sqlite3.Row 
     ).fetchone()
 
 
-def _own_project(conn: sqlite3.Connection, user_id: int, project_id: int) -> bool:
-    return conn.execute("SELECT 1 FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id)).fetchone() is not None
-
-
 def path_of(project_id: int, file_id: int) -> Path:
     return files_dir() / str(project_id) / str(file_id)
 
@@ -256,7 +252,7 @@ def create_folder(user_id: int, project_id: int, name: str, parent_id: int | Non
     project or not his folder), name_taken."""
     name = _clean_name(name)
     with db.connect() as conn:
-        if not _own_project(conn, user_id, project_id):
+        if not db.owns_project(conn, user_id, project_id):
             raise FileError("not_found")
         return make_folder(conn, project_id, name, parent_id, reuse, now)
 
@@ -287,7 +283,7 @@ def move(user_id: int, project_id: int, ids: list[int], folder_id: int | None = 
     Left out: rows that are not his, a folder into itself or below itself. Returns how many moved. Raises FileError:
     not_found (not his project or folder)."""
     with db.connect() as conn:
-        if not _own_project(conn, user_id, project_id):
+        if not db.owns_project(conn, user_id, project_id):
             raise FileError("not_found")
         return move_rows(conn, project_id, ids, folder_id)
 
@@ -322,7 +318,7 @@ def set_label(user_id: int, project_id: int, ids: list[int], label: str) -> int:
     if label not in CATEGORIES or label == "links":
         raise FileError("bad_category")
     with db.connect() as conn:
-        if not _own_project(conn, user_id, project_id):
+        if not db.owns_project(conn, user_id, project_id):
             raise FileError("not_found")
         changed = 0
         for row_id in dict.fromkeys(ids):
@@ -396,7 +392,7 @@ def start_upload(user_id: int, project_id: int, name: str, size: int, now: int |
         raise FileError("bad_name")
     parts = "0" * -(-size // BLOCK_SIZE)          # one flag per block, "1" = it is in
     with db.connect() as conn:
-        if not _own_project(conn, user_id, project_id):
+        if not db.owns_project(conn, user_id, project_id):
             raise FileError("not_found")
         if folder_id is not None and _folder(conn, project_id, folder_id) is None:
             raise FileError("not_found")
@@ -533,7 +529,7 @@ def check_names(user_id: int, project_id: int, names: list[str], folder_id: int 
     same upload counts as taken too (with no ids). None if the project (or the folder) is not his."""
     found = []
     with db.connect() as conn:
-        if not _own_project(conn, user_id, project_id):
+        if not db.owns_project(conn, user_id, project_id):
             return None
         if folder_id is not None and _folder(conn, project_id, folder_id) is None:
             return None
@@ -559,7 +555,7 @@ def add_link(user_id: int, project_id: int, url: str, name: str = "", now: int |
     url = _clean_url(url)
     name = _clean_name(name) if (name or "").strip() else _clean_name(urlsplit(url).hostname or url)
     with db.connect() as conn:
-        if not _own_project(conn, user_id, project_id):
+        if not db.owns_project(conn, user_id, project_id):
             raise FileError("not_found")
         if folder_id is not None and _folder(conn, project_id, folder_id) is None:
             raise FileError("not_found")
@@ -584,7 +580,7 @@ def create_text_file(user_id: int, project_id: int, name: str, text: str, now: i
     if len(data) > TEXT_MAX:
         raise FileError("too_big")
     with db.connect() as conn:
-        if not _own_project(conn, user_id, project_id):
+        if not db.owns_project(conn, user_id, project_id):
             raise FileError("not_found")
         if free_bytes() - len(data) < MIN_FREE:
             raise FileError("disk_full")
@@ -807,7 +803,7 @@ def zip_entries(user_id: int, project_id: int, ids: list[int]) -> list[tuple[Pat
     ("Folder/Sub/file.png"). Links have no file and are left out; a name that comes twice in one place gets " (2)".
     None if the project is not his."""
     with db.connect() as conn:
-        if not _own_project(conn, user_id, project_id):
+        if not db.owns_project(conn, user_id, project_id):
             return None
         rows = {r["id"]: r for r in conn.execute(
             "SELECT * FROM files WHERE project_id = ? AND status = 'ready' AND url IS NULL", (project_id,))}

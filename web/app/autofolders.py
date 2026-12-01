@@ -82,11 +82,6 @@ class Plan:
     left_out: int = 0      # rows beyond LIST_MAX that the AI does not read
 
 
-def _owner(conn: sqlite3.Connection, project_id: int) -> int | None:
-    row = conn.execute("SELECT user_id FROM projects WHERE id = ?", (project_id,)).fetchone()
-    return None if row is None else row["user_id"]
-
-
 def _rows(conn: sqlite3.Connection, project_id: int) -> list[files.StoredFile]:
     return [files._to_file(r) for r in conn.execute(
         "SELECT * FROM files WHERE project_id = ? AND status = 'ready' ORDER BY id", (project_id,))]
@@ -142,7 +137,7 @@ def listing(conn: sqlite3.Connection, project_id: int) -> str:
 
 def prompt_for(conn: sqlite3.Connection, user_id: int, project_id: int, contents: bool) -> str:
     """Rules and list of one job, on stdin (never on the command line); empty for a foreign project."""
-    if _owner(conn, project_id) != user_id:
+    if db.project_owner(conn, project_id) != user_id:
         return ""
     row = conn.execute("SELECT language FROM users WHERE id = ?", (user_id,)).fetchone()
     lang = LANGUAGES.get(row["language"] if row else "de", "German")
@@ -160,7 +155,7 @@ def request(user_id: int, project_id: int, contents: bool = False, now: int | No
     sort) or 'missing' (not his project). A new request replaces an earlier plan."""
     now = int(now if now is not None else time.time())
     with db.connect() as conn:
-        if _owner(conn, project_id) != user_id:
+        if db.project_owner(conn, project_id) != user_id:
             return "missing"
         job = _job(conn, project_id)
         if job is not None and job["status"] in ("queued", "running"):
@@ -256,7 +251,7 @@ def state(user_id: int, project_id: int) -> Plan | None:
     """The newest job of the user's project and, when it is answered, the tree after the plan; status "none" if there
     is none, None if the project is not his. Nothing is changed: the plan runs inside a savepoint that is rolled back."""
     with db.connect() as conn:
-        if _owner(conn, project_id) != user_id:
+        if db.project_owner(conn, project_id) != user_id:
             return None
         job = _job(conn, project_id)
         if job is None:
@@ -286,7 +281,7 @@ def apply(user_id: int, project_id: int) -> int | None:
     """Carry out the answered plan of the user's project and drop it. Returns how many rows moved; None if there is no
     answered plan or the project is not his."""
     with db.connect() as conn:
-        if _owner(conn, project_id) != user_id:
+        if db.project_owner(conn, project_id) != user_id:
             return None
         job = _job(conn, project_id)
         if job is None or job["status"] != "done":
@@ -299,7 +294,7 @@ def apply(user_id: int, project_id: int) -> int | None:
 def discard(user_id: int, project_id: int) -> bool:
     """Drop the plan (or a job on its way: the runner's late answer finds nothing). False if not his project."""
     with db.connect() as conn:
-        if _owner(conn, project_id) != user_id:
+        if db.project_owner(conn, project_id) != user_id:
             return False
         conn.execute("DELETE FROM chat_messages WHERE project_id = ? AND kind = ?", (project_id, KIND))
     return True
