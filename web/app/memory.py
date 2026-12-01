@@ -32,7 +32,16 @@ old text exactly for the earlier <find>/<replace>; a heading they copy easily. A
 grows). `check_edits` says what would fail, `apply_edits` does it.
 
 In a package (`inline`, 20.11.2026) MEMORY.md always comes whole; the other memory files only while MAX_INLINE lasts
-and ARCHIVE.md never (only named): an AI with tools opens them in /files, one without asks with <read>.
+and ARCHIVE.md and the continuation files never (only named): an AI with tools opens them in /files, one without
+asks with <read>.
+
+Continuation (Janis, 01.12.2026: nothing may be left out because a file is long): a memory file has room for MAX_MEMORY
+characters, the amount a package carries. What the manager writes beyond that is never cut off: the hub moves whole
+sections from the end of the file into NAME.2.md (then NAME.3.md ...), appended there, and writes a first line into
+NAME.md that names them ("Continued in ..."), so the AI knows they exist without reading them. Continuation files are
+ordinary memory files that a package only names, like ARCHIVE.md; the AI opens one when it needs it, and each holds at
+most MAX_MEMORY, so <read> can show it whole. ARCHIVE.md continues the same way instead of refusing at MAX_ARCHIVE.
+The hub does it, no AI: nothing is summarised or ranked, so nothing can be lost on the way.
 
 Versions (Janis, 16.11.2026): before a memory file is replaced (by the manager or by the user in the tile), its old
 text goes into `memory_versions` (at most MAX_VERSIONS per file). The user sees and restores them in the archive of
@@ -50,9 +59,9 @@ from . import db, files
 
 MEMORY_NAME = "MEMORY.md"
 ARCHIVE_NAME = "ARCHIVE.md"   # the history of the project; only ever added to (see above)
-MAX_ARCHIVE = 100_000       # characters ARCHIVE.md may grow to; beyond that new entries are refused
-MAX_ARCHIVE_ENTRY = 4000    # characters of what one answer adds to it
-MAX_MEMORY = 16000          # characters of the memory file that are read and kept
+MAX_ARCHIVE = 100_000       # characters ARCHIVE.md may grow to; beyond that the next part (ARCHIVE.2.md) takes the entries
+MAX_ARCHIVE_ENTRY = 16000   # characters of what one answer adds to it
+MAX_MEMORY = 16000          # characters of a memory file (a package carries that much); more goes to the next part
 MAX_FILE_CHARS = 20000      # characters of one requested file that go to the manager
 MAX_READ_BYTES = 400_000    # a larger file is not opened (it would only be cut)
 MAX_REQUESTED = 60000       # characters of all requested files together
@@ -70,6 +79,12 @@ MAX_EDIT_BLOCKS = 3         # <memory-edit> blocks taken from one answer
 MAX_EDIT_CHANGES = 10       # <find>/<replace> pairs and <append> parts in one block
 MAX_VERSIONS = 20           # earlier versions kept per memory file
 VERSIONS_SHOWN = 200        # versions the archive lists at most (newest)
+_PART = re.compile(r"(.+)\.([2-9]|[1-9][0-9])\.md", re.IGNORECASE)   # NAME.2.md: the continuation of NAME.md
+MAX_PARTS = 99
+NOTE_ROOM = 300             # characters kept free at the top of a file for the line that names its continuation
+_NOTE = re.compile(r"\A> (?:Fortsetzung in|Continued in) [^\n]*\n+")   # that line, as the hub writes it
+NOTES = {"de": "> Fortsetzung in {names}. Nur bei Bedarf öffnen: dort steht der Rest dieser Datei, nichts ist gelöscht.",
+         "en": "> Continued in {names}. Open only when needed: the rest of this file is there, nothing is deleted."}
 _EDIT_TAG = re.compile(r"<memory-edit\s+file=\"([^\"<>]{1,80})\">(.*?)</memory-edit>", re.DOTALL)
 _CHANGE_TAG = re.compile(r"<section\s+title=\"([^\"<>]{1,120})\">(.*?)</section>|<append>(.*?)</append>", re.DOTALL)
 _HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$")
@@ -197,16 +212,25 @@ def excerpt(conn: sqlite3.Connection, user_id: int, project_id: int, name: str, 
 
 def save_memory(user_id: int, project_id: int, text: str, name: str = MEMORY_NAME) -> bool:
     """Keep what the manager wrote as a memory file: replaces the file of that name or makes it (in the area Memory).
-    Longer than MAX_MEMORY it is cut at a line end. False if it could not be saved (a name that is not allowed, not
-    the user's project, disk nearly full)."""
+    What does not fit in MAX_MEMORY moves to the continuation files (see above), nothing is cut. A file the user made
+    longer by hand than a package shows: the part the AI never saw moves there first, so a new text can not wipe it.
+    False if it could not be saved (a name that is not allowed, not the user's project, disk nearly full)."""
     text = text.strip()
     if not text or not _MEMORY_NAME.fullmatch(name):
         return False
     if name.lower() == ARCHIVE_NAME.lower():
         return _append_archive(user_id, project_id, text)
-    if len(text) > MAX_MEMORY:
-        text = text[:MAX_MEMORY].rsplit("\n", 1)[0]
-    return _write(user_id, project_id, name, text + "\n", "manager")
+    try:
+        with db.connect() as conn:
+            row = _find(conn, user_id, project_id, name)
+        old = _NOTE.sub("", files.read_text(user_id, row["id"]) or "") if row is not None else ""
+        if len(old) > MAX_MEMORY:
+            unseen = _split(old, MAX_MEMORY - NOTE_ROOM)[1]
+            if not _overflow(user_id, project_id, name, unseen, "manager"):
+                return False
+    except files.FileError:
+        return False
+    return _store(user_id, project_id, name, text + "\n", "manager")
 
 
 def _write(user_id: int, project_id: int, name: str, text: str, author: str) -> bool:
@@ -226,6 +250,105 @@ def _write(user_id: int, project_id: int, name: str, text: str, author: str) -> 
         return True
     except files.FileError:
         return False
+
+
+def _stem(name: str) -> tuple[str, int]:
+    """("MEMORY", 1) for MEMORY.md, ("MEMORY", 2) for MEMORY.2.md."""
+    found = _PART.fullmatch(name)
+    return (found.group(1), int(found.group(2))) if found else (name[:-3], 1)
+
+
+def _part_name(stem: str, number: int) -> str:
+    return f"{stem}.md" if number == 1 else f"{stem}.{number}.md"
+
+
+def _split(text: str, limit: int) -> tuple[str, str]:
+    """(head, rest): head is at most `limit` characters and ends before a heading in its second half, else before a
+    line, so a section is never torn apart if it can be avoided. rest is "" when everything fits."""
+    if len(text) <= limit:
+        return text, ""
+    cut = max((m.start() for m in re.finditer(r"(?m)^#{1,6}[ \t]", text[:limit + 1]) if m.start() > limit // 4), default=0)
+    if not cut:
+        cut = text.rfind("\n", 0, limit) + 1 or limit
+    return text[:cut].rstrip("\n") + "\n", text[cut:].lstrip("\n")
+
+
+def _parts(user_id: int, project_id: int, stem: str) -> dict[int, sqlite3.Row]:
+    """The continuation files that exist for NAME.md: {number: row}."""
+    with db.connect() as conn:
+        rows = [(_stem(r["name"]), r) for r in _folder_rows(conn, user_id, project_id)]
+    return {number: row for (found, number), row in rows if found.lower() == stem.lower() and number > 1}
+
+
+def _note(user_id: int, project_id: int, stem: str, text: str) -> str:
+    """`text` of NAME.md with the line that names its continuation files, or without one when there are none."""
+    body = _NOTE.sub("", text)
+    parts = _parts(user_id, project_id, stem)
+    if not parts:
+        return body
+    with db.connect() as conn:
+        found = conn.execute("SELECT u.language FROM users u JOIN projects p ON p.user_id = u.id WHERE p.id = ?",
+                             (project_id,)).fetchone()
+    lang = found["language"] if found and found["language"] in NOTES else "de"
+    names = ", ".join(parts[n]["name"] for n in sorted(parts))
+    return NOTES[lang].format(names=names) + "\n\n" + body
+
+
+def _read(user_id: int, row: sqlite3.Row | None) -> str:
+    return (files.read_text(user_id, row["id"]) or "") if row is not None else ""
+
+
+def _overflow(user_id: int, project_id: int, name: str, rest: str, author: str) -> bool:
+    """Put `rest`, which did not fit in `name`, at the end of the continuation of that file: into the last part if it
+    has room, else into a new one. Appended, never replaced. False if it could not be done (too many parts, disk)."""
+    stem, current = _stem(name)
+    limit = MAX_MEMORY - NOTE_ROOM
+    while rest.strip():
+        parts = _parts(user_id, project_id, stem)
+        number = max([n for n in parts if n > current] or [current + 1])
+        if number > MAX_PARTS:
+            return False
+        old = _read(user_id, parts.get(number))
+        joined = (old.rstrip("\n") + "\n\n" + rest) if old.strip() else rest
+        if old.strip() and len(joined) > MAX_MEMORY:       # that part is full: the next one
+            current = number
+            continue
+        piece, rest = _split(joined, MAX_MEMORY)
+        if not _write(user_id, project_id, _part_name(stem, number), piece, author):
+            return False
+        current = number
+    return True
+
+
+def _store(user_id: int, project_id: int, name: str, text: str, author: str) -> bool:
+    """Write a memory file the way the hub keeps it: what does not fit goes to the continuation files first (so a failure
+    loses nothing), the line that names them stays at the top of NAME.md."""
+    stem, _ = _stem(name)
+    head, rest = _split(_NOTE.sub("", text), MAX_MEMORY - NOTE_ROOM)
+    try:
+        if rest and not _overflow(user_id, project_id, name, rest, author):
+            return False
+        if not _write(user_id, project_id, name, head, author):
+            return False
+    except files.FileError:                    # a part the editor can not open (over files.TEXT_MAX)
+        return False
+    _refresh_note(user_id, project_id, stem)
+    return True
+
+
+def _refresh_note(user_id: int, project_id: int, stem: str) -> None:
+    """Make the first line of NAME.md name the continuation files there are now (none: no line)."""
+    with db.connect() as conn:
+        row = _find(conn, user_id, project_id, f"{stem}.md")
+    if row is None:
+        return
+    try:
+        old = _read(user_id, row)
+        new = _note(user_id, project_id, stem, old)
+        if new != old:
+            files.write_text(user_id, row["id"], new)      # the line alone is no new version of the file
+    except files.FileError:
+        pass
 
 
 def _keep_version(project_id: int, name: str, text: str, author: str, now: int | None = None) -> None:
@@ -272,7 +395,8 @@ def _section(text: str, title: str, body: str) -> tuple[str | None, str]:
 
 
 def _edited(old: str, changes: list) -> tuple[str | None, str]:
-    """(new text, "") or (None, reason) for one block: sections replaced and parts appended, in order."""
+    """(new text, "") or (None, reason) for one block: sections replaced and parts appended, in order. The hub splits
+    what is too long afterwards (_store)."""
     if not changes or len(changes) > MAX_EDIT_CHANGES:
         return None, "empty" if not changes else "too_long"
     text = old
@@ -285,7 +409,7 @@ def _edited(old: str, changes: list) -> tuple[str | None, str]:
         text, reason = _section(text, title, body)
         if text is None:
             return None, reason
-    return (text, "") if len(text) <= MAX_MEMORY else (None, "too_long")
+    return text, ""
 
 
 def _plan(user_id: int, project_id: int, edits: list) -> list[tuple[EditResult, str | None, str]]:
@@ -323,7 +447,7 @@ def apply_edits(user_id: int, project_id: int, edits: list, author: str = "manag
     """Apply each block that fits (whole or not at all); the old text of a changed file becomes a version."""
     results = []
     for result, new, name in _plan(user_id, project_id, edits):
-        if result.ok and not _write(user_id, project_id, name, new, author):
+        if result.ok and not _store(user_id, project_id, name, new, author):
             result = EditResult(result.file, False, "not_saved")
         results.append(result)
     return results
@@ -333,7 +457,7 @@ def edit_failures(results: list[EditResult]) -> str:
     """The failed edits for the AI (another round in the chat, or the run's report), in English."""
     why = {"not_found": "there is no memory file of that name (make it with <memory file=...>)",
            "not_unique": "that heading stands more than once in the file (write the whole file instead)",
-           "too_long": "the file would get too long, or too many changes",
+           "too_long": "too many changes in one block, or the file is too big to change here",
            "archive": "ARCHIVE.md only grows: use <memory file=\"ARCHIVE.md\">", "bad_name": "not a memory file name",
            "empty": "no <section> or <append> in it", "not_saved": "the file could not be saved"}
     return "\n".join(f'<edit-failed file="{r.file.replace(chr(34), chr(39))}">{why.get(r.reason, r.reason)}'
@@ -383,27 +507,39 @@ def restore(user_id: int, version_id: int) -> int | None:
 
 def _append_archive(user_id: int, project_id: int, text: str, today: str | None = None) -> bool:
     """Add an entry at the end of ARCHIVE.md under today's date (make the file if there is none). Nothing in it is
-    replaced. False if not saved: not the user's project, the file would grow beyond MAX_ARCHIVE, disk nearly full."""
+    replaced. When the last part would grow beyond MAX_ARCHIVE the entry starts the next one (ARCHIVE.2.md ...). False if
+    not saved: not the user's project, disk nearly full."""
     text = _LEADING_DATE.sub("", text)   # the AI dated it itself (first real run, 15.11.2026): the hub's date counts
     if not text.strip():
         return False
     if len(text) > MAX_ARCHIVE_ENTRY:
         text = text[:MAX_ARCHIVE_ENTRY].rsplit("\n", 1)[0]
     entry = f"## {today or time.strftime('%Y-%m-%d')}\n{text}\n"
-    with db.connect() as conn:
-        row = _find(conn, user_id, project_id, ARCHIVE_NAME)
     try:
-        if row is not None:
-            old = files.read_text(user_id, row["id"])
-            if old is not None:
-                new = old.rstrip() + "\n\n" + entry
-                return len(new) <= MAX_ARCHIVE and files.write_text(user_id, row["id"], new)
-            files.delete(user_id, row["id"])              # a row whose file is gone: make it anew
-            files.purge(user_id, row["id"])
-        files.create_text_file(user_id, project_id, ARCHIVE_NAME, entry)
+        parts = {1: _row_named(user_id, project_id, ARCHIVE_NAME), **_parts(user_id, project_id, "ARCHIVE")}
+        number = max(n for n, row in parts.items() if row is not None) if any(parts.values()) else 1
+        old = _read(user_id, parts.get(number))
+        if parts.get(number) is None:
+            files.create_text_file(user_id, project_id, _part_name("ARCHIVE", number), entry)
+        elif files.read_text(user_id, parts[number]["id"]) is None:   # a row whose file is gone: make it anew
+            files.delete(user_id, parts[number]["id"])
+            files.purge(user_id, parts[number]["id"])
+            files.create_text_file(user_id, project_id, _part_name("ARCHIVE", number), entry)
+        elif len(old.rstrip()) + 2 + len(entry) <= MAX_ARCHIVE:
+            files.write_text(user_id, parts[number]["id"], old.rstrip() + "\n\n" + entry)
+        elif number >= MAX_PARTS:
+            return False
+        else:                                                  # that part is full: the entry starts the next
+            files.create_text_file(user_id, project_id, _part_name("ARCHIVE", number + 1), entry)
+        _refresh_note(user_id, project_id, "ARCHIVE")
         return True
     except files.FileError:
         return False
+
+
+def _row_named(user_id: int, project_id: int, name: str) -> sqlite3.Row | None:
+    with db.connect() as conn:
+        return _find(conn, user_id, project_id, name)
 
 
 def _folder_rows(conn: sqlite3.Connection, user_id: int, project_id: int) -> list[sqlite3.Row]:
@@ -421,7 +557,7 @@ def _folder_rows(conn: sqlite3.Connection, user_id: int, project_id: int) -> lis
 def inline(conn: sqlite3.Connection, user_id: int, project_id: int, only: tuple[str, ...] | None = None,
            budget: int = MAX_INLINE, can_open: bool = True) -> str:
     """Memory files for a package as <file> blocks: MEMORY.md whole (up to MAX_MEMORY), the others while `budget`
-    lasts, ARCHIVE.md never (it only grows; it is named). `only`: just these files (names, any case). What does not fit
+    lasts, ARCHIVE.md and the continuation files never (they are named). `only`: just these files (names, any case). What does not fit
     is named with its size: to open in /files (`can_open`) or to ask for with <read>. "" when there is nothing."""
     wanted = {n.lower() for n in only} if only else None
     blocks, used = [], 0
@@ -432,7 +568,7 @@ def inline(conn: sqlite3.Connection, user_id: int, project_id: int, only: tuple[
             continue
         shown = row["name"].replace('"', "'")
         main = name == MEMORY_NAME.lower()
-        text = None if name == ARCHIVE_NAME.lower() else _text_of(row, MAX_MEMORY)
+        text = None if name == ARCHIVE_NAME.lower() or _PART.fullmatch(name) else _text_of(row, MAX_MEMORY)
         if text is not None and (main or used + len(text) <= budget):
             used += 0 if main else len(text)
             blocks.append(f'<file name="{shown}">\n{text.strip() or "(empty)"}\n</file>')
