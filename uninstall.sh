@@ -20,7 +20,9 @@ get() { sed -n "s/^$1=//p" "$ENV_FILE" 2>/dev/null | tail -1; }
 BASE=$(get HUB_BASE_HOST_DIR)
 # Only a hub made by install.sh knows its places; the first hub (data inside the code folder) is never removed here.
 [ -n "$BASE" ] && [ -n "$(get HUB_DATA_HOST_DIR)" ] || { echo "Das ist keine Installation von install.sh. Abbruch." >&2; exit 1; }
-case "$BASE" in /|/opt|/home|/root|/usr|/var|/etc) echo "Ungültiger Ordner: $BASE" >&2; exit 1 ;; esac
+BASE=$(realpath -m "$BASE")
+# The folder is deleted as root: it must be a folder of its own (two levels), never /, /opt or /opt/ itself.
+[[ "$BASE" =~ ^/[^/]+/[^/]+ ]] || { echo "Ungültiger Ordner: $BASE" >&2; exit 1; }
 NAME=$(get HUB_NAME); NAME=${NAME:-agent-hub}
 NETWORK=$(get HUB_WEB_NETWORK)
 
