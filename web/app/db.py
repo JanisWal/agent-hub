@@ -303,6 +303,16 @@ CREATE TABLE IF NOT EXISTS code_exports (
     size       INTEGER NOT NULL DEFAULT 0,
     created_at INTEGER NOT NULL
 );
+-- A project brought in from a ZIP (projectzip.py, 01.12.2026): status queued, working, code (the runner still has to commit
+-- the code), ok or failed; `reason` says why it failed. The ZIP lies in files/.imports/<id>.zip until it is done.
+CREATE TABLE IF NOT EXISTS project_imports (
+    id         INTEGER PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    status     TEXT NOT NULL,
+    reason     TEXT NOT NULL DEFAULT '',
+    project_id INTEGER,
+    created_at INTEGER NOT NULL
+);
 -- Addresses in the server's network that further AIs may use (netaddresses.py, 21.11.2026); user_id NULL = every account.
 CREATE TABLE IF NOT EXISTS net_addresses (
     id         INTEGER PRIMARY KEY,
