@@ -292,7 +292,7 @@ def payload(user_id: int, device_id: int, origin: str = "human") -> dict | None:
     password = row["pass_enc"] if origin == "human" or row["ai_password"] else ""   # the password is the human's
     if origin == "ai" and not row["key_enc"] and not password:
         return None
-    return {"id": row["id"], "host": row["hostname"], "ip": row["ip"], "port": row["ssh_port"],
+    return {"id": row["id"], "user_id": user_id, "host": row["hostname"], "ip": row["ip"], "port": row["ssh_port"],
             "user": row["ssh_user"], "secret": row["key_enc"], "password": password, "host_key": row["host_key"],
             "pinned_ip": row["pinned_ip"], "lan_ok": bool(row["home"]), "family": row["os_family"],
             "ai_password": bool(row["ai_password"])}

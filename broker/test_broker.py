@@ -131,6 +131,26 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any(c.startswith("sudo -S -p ''") for c in COMMANDS))     # the password goes on stdin
         self.assertEqual((await self.ask("test", self.device(secret="", password=B.seal("bad"))))[0]["error"], "auth")
 
+    async def test_guessing_logins_at_one_address_stops_and_stops_for_everybody(self):
+        B._TRIES.clear()
+        bad = self.device(secret="", password=B.seal("wrong"))
+        for _ in range(B.BAD_LOGINS[0]):
+            self.assertEqual((await self.ask("test", bad))[0]["error"], "auth")
+        self.assertEqual((await self.ask("test", bad))[0]["error"], "too_many")                 # no further guess is made
+        self.assertEqual((await self.ask("test", self.device(id=2)))[0]["error"], "too_many")  # also not with the right key
+        other = self.device(port=self.port + 1)                                                  # another port is another place
+        self.assertEqual((await self.ask("test", other))[0]["error"], "refused")
+        B._TRIES.clear()
+        self.assertTrue((await self.ask("test", self.device()))[0]["ok"])
+
+    async def test_reading_host_keys_is_limited_for_each_user(self):
+        B._TRIES.clear()
+        for _ in range(B.PROBES[0]):
+            self.assertTrue((await self.ask("hostkey", self.device(host_key="", user_id=7)))[0]["ok"])
+        self.assertEqual((await self.ask("hostkey", self.device(host_key="", user_id=7)))[0]["error"], "too_many")
+        self.assertTrue((await self.ask("hostkey", self.device(host_key="", user_id=8)))[0]["ok"])   # somebody else may
+        B._TRIES.clear()
+
     async def test_an_action_runs_as_a_job_with_the_profile_command(self):
         self.assertTrue((await self.ask("start", self.device(), action="updates_check", key="d1"))[0]["ok"])
         for _ in range(50):
