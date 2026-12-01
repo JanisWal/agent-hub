@@ -19,7 +19,8 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
     user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    expires_at INTEGER NOT NULL
+    expires_at INTEGER NOT NULL,
+    started_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS projects (
     id         INTEGER PRIMARY KEY,
@@ -446,6 +447,7 @@ NEW_COLUMNS = {
     "questions": {"via": "TEXT NOT NULL DEFAULT 'user'", "blocks": "INTEGER NOT NULL DEFAULT 0",
                   "recommended": "INTEGER NOT NULL DEFAULT -1", "answered_by": "TEXT NOT NULL DEFAULT ''"},
     "power_requests": {"result": "TEXT"},                    # unused since 27.11.2026 (the backup is a host job now)
+    "sessions": {"started_at": "INTEGER NOT NULL DEFAULT 0"},   # the login; 0 (older sessions) = over the weekly limit, log in again
     "claude_connections": {"expires_at": "INTEGER"},         # when the user's Claude token runs out (claude_link.py)
     # The broker's side of a device (devices.py, 17.11.2026): login, the trusted host key and address, the system it
     # runs, what the AI may do, the found updates. `key_enc` holds the key or the password (`auth`), sealed by vault.py.

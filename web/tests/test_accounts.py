@@ -168,6 +168,48 @@ class AccountsTest(unittest.TestCase):
         self.assertTrue(again.must_change)
         self.assertIsNone(users.check_login("user@example.com", "Start1234"))
 
+    def _age(self, token, started_ago, ends_in):
+        """Make a session look as if it started `started_ago` seconds ago and runs out in `ends_in` seconds."""
+        import time
+        now = int(time.time())
+        with db.connect() as conn:
+            conn.execute("UPDATE sessions SET started_at = ?, expires_at = ? WHERE token_hash = ?",
+                         (now - started_ago, now + ends_in, users.hash_token(token)))
+
+    def _session_end(self, token):
+        with db.connect() as conn:
+            return conn.execute("SELECT expires_at FROM sessions WHERE token_hash = ?", (users.hash_token(token),)).fetchone()[0]
+
+    def test_a_session_ends_a_day_after_its_last_use(self):
+        token = users.create_session(self.user.id)
+        self.assertIsNotNone(users.get_user(token))
+        self._age(token, 2 * 86400, -1)                      # unused for more than a day
+        self.assertIsNone(users.get_user(token))
+
+    def test_using_a_session_keeps_it_alive_but_not_past_a_week(self):
+        import time
+        token = users.create_session(self.user.id)
+        self._age(token, 3 * 86400, 600)                     # nearly out, three days after the login
+        self.assertIsNotNone(users.get_user(token))
+        self.assertGreater(self._session_end(token), time.time() + users.SESSION_IDLE - 60)   # pushed out a day
+        self._age(token, 6 * 86400 + 80000, 600)             # 6 days 22 h after the login: the week caps it
+        self.assertIsNotNone(users.get_user(token))
+        self.assertLessEqual(self._session_end(token), time.time() + 7200 + 60)
+        self._age(token, 7 * 86400 + 60, 80000)              # past the week: over, though it was used a minute ago
+        self.assertIsNone(users.get_user(token))
+
+    def test_a_session_is_not_written_on_every_request(self):
+        token = users.create_session(self.user.id)
+        before = self._session_end(token)
+        users.get_user(token)
+        self.assertEqual(self._session_end(token), before)
+
+    def test_a_session_without_a_login_time_is_over(self):          # sessions from before the limit existed
+        token = users.create_session(self.user.id)
+        with db.connect() as conn:
+            conn.execute("UPDATE sessions SET started_at = 0")
+        self.assertIsNone(users.get_user(token))
+
     def _count(self, sql, *args):
         with db.connect() as conn:
             return conn.execute(sql, args).fetchone()[0]
