@@ -389,7 +389,7 @@ dialog.archive-day[open] { display: flex; flex-direction: column; width: min(760
 .file-status { flex: none; min-height: 1.35em; margin: 0; font-size: 0.82rem; font-weight: 600; letter-spacing: 0.01em; text-align: center; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0; }
 /* Enlarging or shrinking the tile: the browser's view transition glides the tile and blends the page around it. */
 ::view-transition-group(files-tile) { animation-duration: 0.5s; animation-timing-function: var(--spring-soft); }
-::view-transition-group(files-tile) { border-radius: var(--radius-card, 28px); overflow: clip; }
+::view-transition-group(files-tile) { border-radius: var(--radius-card); overflow: clip; }
 ::view-transition-old(files-tile), ::view-transition-new(files-tile) { mix-blend-mode: normal; }
 .m-files.vt-run { box-shadow: none; }
 .m-files.vt-run::before { opacity: 0; }

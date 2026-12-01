@@ -368,7 +368,7 @@ class ProjectPageTest(unittest.TestCase):
     def test_gear_handle_is_an_oval_with_the_outline_of_the_round_buttons(self):
         app = css_of("app.css")
         handle = app[app.index(".drawer-handle {"):app.index(".drawer-handle:hover")]
-        for part in ("height: 38px", "border: 1px solid var(--glass-border)", "border-radius: 999px", "margin-top: 3px"):
+        for part in ("height: 38px", "border: var(--bw) solid var(--glass-border)", "border-radius: var(--radius-pill)", "margin-top: 3px"):
             self.assertIn(part, handle)
         extra = app[app.index(".drawer-extra {"):app.index(".drawer-extra svg")]
         self.assertIn("width: 38px", extra)                                     # same height as the round buttons
