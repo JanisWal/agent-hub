@@ -6,10 +6,10 @@
 .setup-dots { display: flex; gap: 8px; margin: 0 0 calc(var(--space) * 3); padding: 0; list-style: none; }
 .setup-dots li { width: 8px; height: 8px; border-radius: 50%; background: var(--field); box-shadow: inset 0 0 0 1px var(--glass-border); }
 .setup-dots li.done { background: color-mix(in srgb, var(--accent) 55%, transparent); }
-.setup-dots li.now { width: 22px; border-radius: 4px; background: var(--accent); }
+.setup-dots li.now { width: 22px; border-radius: calc(4px * var(--round)); background: var(--accent); }
 .setup-checks { margin: 0 0 calc(var(--space) * 2); padding: 0; list-style: none; }
 .setup-check { display: grid; grid-template-columns: 12px auto 1fr; align-items: center; gap: 10px; padding: 10px 14px;
-  margin-bottom: 6px; background: var(--field); border: 1px solid var(--glass-border); border-radius: var(--radius-button); }
+  margin-bottom: 6px; background: var(--field); border: var(--bw) solid var(--glass-border); border-radius: var(--radius-button); }
 .setup-lamp { width: 10px; height: 10px; border-radius: 50%; background: var(--go); box-shadow: 0 0 8px color-mix(in srgb, var(--go) 60%, transparent); }
 .setup-check[data-state="warn"] .setup-lamp { background: var(--warn); box-shadow: 0 0 8px color-mix(in srgb, var(--warn) 60%, transparent); }
 .setup-check[data-state="bad"] .setup-lamp { background: var(--danger); box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 60%, transparent); }
@@ -47,7 +47,7 @@
 .setup-ways { display: grid; gap: 10px; margin: 0 0 calc(var(--space) * 2); }
 .setup-way {
   position: relative; display: grid; grid-template-columns: 22px 1fr; column-gap: 12px; align-items: start; margin: 0;
-  padding: 14px 16px; cursor: pointer; color: var(--text); border: 1px solid var(--glass-border); border-radius: var(--radius-button);
+  padding: 14px 16px; cursor: pointer; color: var(--text); border: var(--bw) solid var(--glass-border); border-radius: var(--radius-button);
   background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 16%, transparent), transparent 60%), var(--glass);
   box-shadow: var(--shadow), inset 0 1px 0 color-mix(in srgb, var(--shine) 35%, transparent);
   transition: border-color 0.25s, box-shadow 0.25s, filter 0.2s;
@@ -72,13 +72,13 @@
 .setup-way-text { grid-column: 2; margin-top: 3px; font-size: 0.86rem; color: var(--muted); }
 /* "Recommended": a small glossy pill like the main button, with its glow. */
 .setup-badge {
-  margin-left: 8px; padding: 2px 9px; font-size: 0.72rem; font-weight: 700; color: var(--on-accent); border-radius: 999px; vertical-align: 1px;
+  margin-left: 8px; padding: 2px 9px; font-size: 0.72rem; font-weight: 700; color: var(--on-accent); border-radius: var(--radius-pill); vertical-align: 1px;
   background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 42%, transparent), transparent 60%), var(--accent);
   box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 45%, transparent), inset 0 1px 0 color-mix(in srgb, var(--shine) 55%, transparent);
 }
 
 /* Guides: quiet, the hub's two-stroke arrow (as in the drawer) turns, the body glides with the spring (setup.js). */
-.setup-guide { padding: 2px 14px; background: color-mix(in srgb, var(--field) 55%, transparent); border: 1px solid var(--glass-border); border-radius: var(--radius-button); }
+.setup-guide { padding: 2px 14px; background: color-mix(in srgb, var(--field) 55%, transparent); border: var(--bw) solid var(--glass-border); border-radius: var(--radius-button); }
 .setup-guide .fold-body ol { margin: 0; padding: 0 0 12px 20px; font-size: 0.9rem; line-height: 1.5; color: var(--text); }
 .setup-guide .fold-body li + li { margin-top: 7px; }
 
@@ -90,7 +90,7 @@
 .setup-pem {
   display: block; width: 100%; box-sizing: border-box; min-height: 128px; margin: 0; padding: 12px 14px; resize: vertical;
   font: 0.8rem/1.45 ui-monospace, "SF Mono", Menlo, monospace; color: var(--text); white-space: pre; overflow: auto;
-  background: color-mix(in srgb, var(--text) 7%, var(--field)); border: 1px solid var(--glass-border); border-radius: var(--radius-button);
+  background: color-mix(in srgb, var(--text) 7%, var(--field)); border: var(--bw) solid var(--glass-border); border-radius: var(--radius-button);
   box-shadow: inset 0 1px 3px color-mix(in srgb, var(--shade-deep) 18%, transparent);
 }
 .setup-pem:focus, .setup-pem:focus-visible { outline: none; border-color: color-mix(in srgb, var(--text) 32%, var(--glass-border)); box-shadow: inset 0 1px 3px color-mix(in srgb, var(--shade-deep) 18%, transparent); }
