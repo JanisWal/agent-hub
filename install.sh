@@ -33,6 +33,9 @@ while [ $# -gt 0 ]; do
 done
 [ "$(id -u)" = 0 ] || { echo "Bitte mit sudo starten: sudo bash install.sh" >&2; exit 1; }
 case "$HUB_DIR" in /*) ;; *) echo "--dir braucht einen absoluten Pfad" >&2; exit 2 ;; esac
+HUB_DIR=$(realpath -m "$HUB_DIR")
+# uninstall.sh deletes this folder as root: it must be a folder of its own, never /, /opt or /opt/ itself.
+[[ "$HUB_DIR" =~ ^/[^/]+/[^/]+ ]] || { echo "--dir braucht einen eigenen Ordner, zum Beispiel /opt/agent-hub" >&2; exit 2; }
 case "$HUB_PORT" in ''|*[!0-9]*) echo "--port braucht eine Zahl" >&2; exit 2 ;; esac
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)
