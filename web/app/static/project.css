@@ -290,7 +290,7 @@ html .card.drag-clone::after { display: none; }
 /* As a round button with a globe (Janis, 14.11.2026: title, switch and capsule in one row): 30 px like the capsule. */
 /* The same globe in the manager chat and in every role's tab (19.11.2026: in the tabs it lacked its symbol and looked
    like a lamp). */
-.m-globe { width: 30px; padding: 0; border-radius: 50%; display: inline-grid; place-items: center; }
+.m-globe { width: 30px; padding: 0; border-radius: var(--radius-round); display: inline-grid; place-items: center; }
 .m-globe svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* An open list of a drop-down lies above the tiles that come after its own (each glass tile is a layer of its own). */
 .glass:has(.has-select.open) { position: relative; z-index: 30; }

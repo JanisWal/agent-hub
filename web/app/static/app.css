@@ -29,6 +29,7 @@
   --orb-b: #e6bf8c;
   --orb-c: #e8845a;
   --orb-opacity: 0.36;
+  --orb-blur: 70px;                           /* how soft the coloured background discs are */
   --orb-c-opacity: 0.45;
   --round: 1;                                 /* scales every corner radius: 0 = square, 1 = as designed */
   --radius-pill: 999px;                       /* pills and capsules */
@@ -121,7 +122,7 @@ body {
 .orbs i {
   position: absolute;
   border-radius: 50%;
-  filter: blur(calc(70px * var(--frost)));
+  filter: blur(var(--orb-blur));
   opacity: var(--orb-opacity);
 }
 .orbs i:nth-child(1) {
@@ -184,7 +185,7 @@ body {
 }
 /* "All projects", right of the brand: quiet, it only takes you back. */
 /* The way back is a round arrow button, the same kind as trash and archive on the other side of the bar. */
-.topbar-back { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; margin-left: 16px; margin-top: calc(var(--line) - 19px); color: var(--muted); text-decoration: none; border: var(--bw) solid var(--glass-border); border-radius: 50%; background: color-mix(in srgb, var(--glass) 70%, transparent); transition: color 0.2s, translate 0.25s var(--spring-hard), border-color 0.2s; }
+.topbar-back { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; margin-left: 16px; margin-top: calc(var(--line) - 19px); color: var(--muted); text-decoration: none; border: var(--bw) solid var(--glass-border); border-radius: var(--radius-round); background: color-mix(in srgb, var(--glass) 70%, transparent); transition: color 0.2s, translate 0.25s var(--spring-hard), border-color 0.2s; }
 .topbar-back::after { content: ""; position: absolute; inset: -4px; border-radius: 50%; } /* 46 px hit area */
 .topbar-back:hover { color: var(--text); border-color: var(--accent); }
 .topbar-back svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -456,7 +457,7 @@ main { padding-bottom: 96px; } /* room for the toggle */
   padding: 0;
   position: relative;
   color: var(--muted);
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   background: color-mix(in srgb, var(--glass) 70%, transparent);
   box-shadow: none;
   transition: transform 0.25s var(--spring-hard), color 0.2s, border-color 0.2s, background 0.2s;
@@ -573,7 +574,7 @@ main { padding-bottom: 96px; } /* room for the toggle */
    standard, where the first row has its arrow, so the row keeps one line; it glows like the green buttons of the board. */
 .ai-default {
   position: absolute; top: 7px; right: 10px; width: 24px; height: 24px; min-width: 0; min-height: 0; margin: 0; padding: 0;
-  display: grid; place-items: center; border-radius: 50%; border: var(--bw) solid color-mix(in srgb, var(--shine) 35%, transparent); cursor: pointer;
+  display: grid; place-items: center; border-radius: var(--radius-round); border: var(--bw) solid color-mix(in srgb, var(--shine) 35%, transparent); cursor: pointer;
   color: var(--on-go); background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 30%, transparent), transparent 55%), var(--go);
   box-shadow: 0 4px 12px color-mix(in srgb, var(--go) 50%, transparent), inset 0 1px 0 color-mix(in srgb, var(--shine) 45%, transparent);
 }
@@ -883,7 +884,7 @@ main { overflow: clip; } /* shadows may reach to the window edge, but their empt
 /* The "i": a small round button that explains a setting (tip on hover, focus, click or tap). */
 .info-dot {
   display: grid; place-items: center; width: 36px; height: 36px; min-width: 0; min-height: 0; margin: 0; padding: 0;
-  color: var(--muted); background: none; border: 0; box-shadow: none; border-radius: 50%; cursor: help;
+  color: var(--muted); background: none; border: 0; box-shadow: none; border-radius: var(--radius-round); cursor: help;
   transition: color 0.2s;
 }
 .info-dot:hover, .info-dot:focus-visible { color: var(--text); }
