@@ -52,7 +52,12 @@ JOB_KEEP = 3600                      # finished jobs are kept this long for the 
 SHELL_IDLE = 15 * 60                 # a shell without input is closed after this
 MAX_SHELLS = 4
 ERRORS = ("token", "bad", "target", "address_changed", "unreachable", "refused", "timeout", "auth", "host_key_unknown",
-          "host_key_changed", "secret", "unsupported", "sudo", "busy", "not_allowed", "failed", "missing", "exists")
+          "host_key_changed", "secret", "unsupported", "sudo", "busy", "not_allowed", "failed", "missing", "exists",
+          "too_many")
+# The hub must not become a tool against other people's servers (the connection leaves from the owner's address):
+BAD_LOGINS = (5, 600)       # failed logins at one address and port in 10 minutes, then it waits, for everybody
+PROBES = (30, 3600)         # new addresses a user may read a host key from in an hour
+_TRIES: dict[str, list[float]] = {}
 CGNAT = ipaddress.ip_network("100.64.0.0/10")   # Tailscale's addresses: closed like the home network
 HUMAN_ONLY = ("shell", "ls", "get", "put", "rename", "delete", "mkdir", "read", "write", "logs", "keygen", "test",
               "browser_key", "reseal")
@@ -162,6 +167,25 @@ def _port(device: dict) -> int:
 
 
 # --- connections ---------------------------------------------------------------------------------------------------
+def _tries(key: str, limit: tuple[int, int]) -> list[float]:
+    """The times (newest window only) something was tried under `key`."""
+    now = time.time()
+    kept = [t for t in _TRIES.get(key, []) if now - t < limit[1]]
+    _TRIES[key] = kept
+    if len(_TRIES) > 5000:                      # never grows without end: the oldest keys go
+        for old in sorted(_TRIES, key=lambda k: _TRIES[k][-1:] or [0])[:1000]:
+            _TRIES.pop(old, None)
+    return kept
+
+
+def _allow(key: str, limit: tuple[int, int]) -> None:
+    """BrokerError("too_many") when `key` was used `limit[0]` times in the last `limit[1]` seconds; else it counts."""
+    kept = _tries(key, limit)
+    if len(kept) >= limit[0]:
+        raise BrokerError("too_many")
+    kept.append(time.time())
+
+
 def _check_origin(op: str, device: dict, origin: str) -> None:
     if origin not in ("human", "ai"):
         raise BrokerError("bad")
@@ -185,6 +209,9 @@ async def connect(device: dict) -> tuple[asyncssh.SSHClientConnection, str]:
     except (ValueError, asyncssh.KeyImportError):
         raise BrokerError("host_key_unknown") from None
     address = await target(device)
+    place = f"login:{address}:{_port(device)}"
+    if len(_tries(place, BAD_LOGINS)) >= BAD_LOGINS[0]:
+        raise BrokerError("too_many")           # others keep failing there: not a guessing tool
     key = unseal(device["secret"]) if device.get("secret") else ""
     password = unseal(device["password"]) if device.get("password") else ""
     options = {"username": device.get("user") or None, "known_hosts": ([trusted], [], []),
@@ -201,6 +228,7 @@ async def connect(device: dict) -> tuple[asyncssh.SSHClientConnection, str]:
     except asyncssh.HostKeyNotVerifiable:
         raise BrokerError("host_key_changed") from None
     except asyncssh.PermissionDenied:
+        _tries(place, BAD_LOGINS).append(time.time())
         raise BrokerError("auth") from None
     except (asyncio.TimeoutError, TimeoutError):
         raise BrokerError("timeout") from None
@@ -237,8 +265,10 @@ def _sudo_refused(out: str) -> bool:
 
 # --- ops -----------------------------------------------------------------------------------------------------------
 async def op_hostkey(device: dict, args: dict) -> dict:
-    """Read the device's host key (no login), for the user to compare and trust."""
+    """Read the device's host key (no login), for the user to compare and trust. A user may do it 30 times an hour: else
+    the hub would be a way to look at what answers on other people's addresses."""
     address = await target(device)
+    _allow(f"probe:{int(device.get('user_id') or 0)}", PROBES)
     try:
         key = await asyncio.wait_for(asyncssh.get_server_host_key(address, _port(device)), CONNECT_TIMEOUT + 2)
     except (asyncio.TimeoutError, TimeoutError):

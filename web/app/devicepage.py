@@ -263,7 +263,7 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
 
 ERROR_CODES = ("off", "target", "address_changed", "unreachable", "refused", "timeout", "auth", "host_key_unknown",
                "host_key_changed", "secret", "unsupported", "sudo", "busy", "not_allowed", "failed", "missing", "exists",
-               "grant", "too_big", "picture")
+               "grant", "too_big", "picture", "too_many")
 FIELD_ERRORS = ("name", "kind", "ip", "hostname", "description", "key", "duplicate", "limit", "vault", "user", "port",
                 "mac", "auth", "other")
 HISTORY = ("trust", "forget_host", "test", "keygen", "secret", "shell", "file_get", "file_put", "file_rename",
