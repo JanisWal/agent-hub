@@ -23,7 +23,9 @@ from dataclasses import dataclass
 
 from . import agents, ai_link, claude_link, db, files
 
-SESSION_SECONDS = 14 * 24 * 3600
+SESSION_IDLE = 24 * 3600          # a session ends after this long without use ...
+SESSION_MAX = 7 * 24 * 3600       # ... and in any case this long after the login, however often it is used
+SESSION_RENEW = 3600              # use extends the idle time at most this often (one write per hour, not per request)
 MIN_PASSWORD_LENGTH = 6      # floor for every password, also a start password given by an admin
 MIN_DIGITS = 2               # extra rule for passwords people choose themselves (password_problem)
 MAX_DISPLAY_NAME = 40
@@ -443,28 +445,35 @@ def hash_token(token: str) -> str:
 
 
 def create_session(user_id: int) -> str:
-    """Store a new session for 14 days and return its random token (the cookie value)."""
+    """Store a new session and return its random token (the cookie value). It lasts a day from its last use
+    (`SESSION_IDLE`) and a week from the login at the most (`SESSION_MAX`)."""
     token = secrets.token_urlsafe(32)
     now = int(time.time())
     with db.connect() as conn:
         conn.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
         conn.execute(
-            "INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
-            (hash_token(token), user_id, now + SESSION_SECONDS),
+            "INSERT INTO sessions (token_hash, user_id, expires_at, started_at) VALUES (?, ?, ?, ?)",
+            (hash_token(token), user_id, now + SESSION_IDLE, now),
         )
     return token
 
 
 def get_user(token: str | None) -> User | None:
-    """Return the user of a valid, unexpired session token, else None."""
+    """Return the user of a valid session token, else None. Using a session pushes its end out to a day from now,
+    but never past a week after the login."""
     if not token:
         return None
+    now = int(time.time())
     with db.connect() as conn:
         row = conn.execute(
-            "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id"
-            " WHERE s.token_hash = ? AND s.expires_at > ? AND u.deleted_at IS NULL",
-            (hash_token(token), int(time.time())),
+            "SELECT u.*, s.expires_at AS session_end, s.started_at AS session_start"
+            " FROM sessions s JOIN users u ON u.id = s.user_id"
+            " WHERE s.token_hash = ? AND s.expires_at > ? AND s.started_at + ? > ? AND u.deleted_at IS NULL",
+            (hash_token(token), now, SESSION_MAX, now),
         ).fetchone()
+        if row and row["session_end"] < now + SESSION_IDLE - SESSION_RENEW:
+            conn.execute("UPDATE sessions SET expires_at = ? WHERE token_hash = ?",
+                         (min(now + SESSION_IDLE, row["session_start"] + SESSION_MAX), hash_token(token)))
     return _to_user(row) if row else None
 
 
