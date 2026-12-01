@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from app import catalog, chat, db, files, i18n, memory, projects, prompts
+from app import catalog, chat, db, files, i18n, memory, projects, prompts, users
 from tests.helpers import upload_part
 from app.routes import chat as chat_routes
 from tests.test_chat import Base
@@ -46,6 +46,9 @@ class MemoryBase(Base):
     def ask(self, text="Question?"):
         chat.send(self.a.id, self.pa.id, text)
         return chat.claim_next()
+
+    def text(self, name="MEMORY.md"):
+        return next(files.read_text(self.a.id, f.id) for f in files.list_files(self.a.id, self.pa.id) if f.name == name)
 
     def stored(self):
         with db.connect() as conn:
@@ -141,12 +144,9 @@ class ArchiveTest(MemoryBase):
                                                today="2026-11-15"))
         self.assertEqual(self.text(), "## 2026-11-15\n## Task\n- x\n")
 
-    def test_without_a_file_it_is_made_and_it_stops_at_its_size(self):
+    def test_without_a_file_it_is_made(self):
         self.assertTrue(memory._append_archive(self.a.id, self.pa.id, "- first", today="2026-11-15"))
         self.assertEqual(self.text(), "## 2026-11-15\n- first\n")
-        with mock.patch.object(memory, "MAX_ARCHIVE", len(self.text()) + 10):
-            self.assertFalse(memory.save_memory(self.a.id, self.pa.id, "- far too long " * 5, "ARCHIVE.md"))
-        self.assertEqual(self.text(), "## 2026-11-15\n- first\n")                    # nothing changed
         self.assertFalse(memory._append_archive(self.b.id, self.pa.id, "- planted"))   # never in someone else's project
 
     def test_the_archive_is_only_named_and_the_others_while_the_budget_lasts(self):
@@ -219,7 +219,7 @@ class MemoryTest(MemoryBase):
         self.assertIn("- Relay guide: https://docs.example.com/relay (link, a source)", listing)
         self.assertNotIn("MEMORY.md", listing)                                   # it is already above
 
-    def test_a_long_memory_file_is_cut(self):
+    def test_a_long_memory_file_written_by_hand_is_shown_cut(self):
         self.put(self.a, self.pa, "MEMORY.md", b"line\n" * 8000)
         text = self.ask().prompt
         start = text.index('<file name="MEMORY.md">')
@@ -247,13 +247,68 @@ class MemoryTest(MemoryBase):
         files.write_text(self.a.id, item.id, "# Status\nEdited by hand")
         self.assertIn("Edited by hand", self.ask().prompt)
 
-    def test_a_memory_that_is_too_long_is_cut_at_a_line_end(self):
-        text = "\n".join(f"line {n}" for n in range(5000))
-        self.assertTrue(memory.save_memory(self.a.id, self.pa.id, text))
-        saved = files.read_text(self.a.id, files.list_files(self.a.id, self.pa.id)[0].id)
-        self.assertLessEqual(len(saved), memory.MAX_MEMORY + 1)
-        self.assertTrue(saved.rstrip().rsplit("\n", 1)[-1].startswith("line "))
-        self.assertTrue(saved.endswith("\n") and not saved.rstrip().endswith("line 49"[:0] + " "))
+    def test_a_memory_that_is_too_long_continues_in_a_second_file_and_nothing_is_cut(self):
+        sections = [f"# Teil {n}\n" + f"Zeile {n:02d}\n" * 300 for n in range(1, 16)]       # about 40,000 characters
+        self.assertTrue(memory.save_memory(self.a.id, self.pa.id, "\n".join(sections)))
+        names = sorted(f.name for f in files.list_files(self.a.id, self.pa.id))
+        self.assertEqual(names, ["MEMORY.2.md", "MEMORY.3.md", "MEMORY.md"])
+        first, second, third = (self.text(n) for n in ("MEMORY.md", "MEMORY.2.md", "MEMORY.3.md"))
+        self.assertTrue(first.startswith("> Fortsetzung in MEMORY.2.md, MEMORY.3.md."))      # what the AI reads first
+        self.assertTrue(all(len(x) <= memory.MAX_MEMORY for x in (first, second, third)))   # each opens whole with <read>
+        every = first.split("\n\n", 1)[1] + second + third
+        for n in range(1, 16):
+            self.assertEqual(every.count(f"Zeile {n:02d}\n"), 300, n)                       # all of it is there, once
+        self.assertTrue(first.split("\n\n", 1)[1].startswith("# Teil 1\n"))                # the start stays where it was
+
+    def test_a_package_names_the_continuation_but_does_not_carry_it(self):
+        memory.save_memory(self.a.id, self.pa.id, "\n".join(f"# T{n}\n" + "x" * 3000 for n in range(10)))
+        text = self.ask().prompt
+        self.assertIn("> Fortsetzung in MEMORY.2.md", text)
+        self.assertIn('<file name="MEMORY.2.md" size=', text)                              # named, with its size ...
+        self.assertNotIn('<file name="MEMORY.2.md">', text)                                # ... not carried
+
+    def test_what_comes_later_is_appended_to_the_continuation_and_the_first_file_keeps_its_note_line(self):
+        memory.save_memory(self.a.id, self.pa.id, "\n".join(f"# T{n}\n" + "x" * 3000 for n in range(10)))
+        before = self.text("MEMORY.2.md")
+        [result] = memory.apply_edits(self.a.id, self.pa.id, [memory.Edit("MEMORY.md", [("T0", "y" * 5000)])])
+        self.assertTrue(result.ok)
+        self.assertTrue(self.text().startswith("> Fortsetzung in"))
+        self.assertEqual(self.text().count("> Fortsetzung"), 1)                            # never doubled
+        self.assertTrue(self.text("MEMORY.2.md").startswith(before.rstrip("\n")[:200]))   # what was there is still there
+        self.assertTrue(memory.save_memory(self.a.id, self.pa.id, "# Neu\nein kleiner Stand"))   # a rewrite: note stays
+        self.assertTrue(self.text().startswith("> Fortsetzung in"))
+        self.assertTrue(self.text("MEMORY.2.md").startswith(before.rstrip("\n")[:200]))   # the rewrite wiped nothing
+
+    def test_a_file_the_user_made_longer_than_a_package_shows_keeps_its_end_when_the_ai_rewrites_it(self):
+        item = self.put(self.a, self.pa, "MEMORY.md", b"# Stand\nkurz")
+        long_text = "# Stand\nkurz\n\n# Hinten\n" + "wichtig\n" * 4000                            # by hand, about 32,000
+        files.write_text(self.a.id, item.id, long_text)
+        shown = memory._split(long_text, memory.MAX_MEMORY - memory.NOTE_ROOM)[0]        # what the AI saw and may replace
+        self.assertTrue(memory.save_memory(self.a.id, self.pa.id, "# Stand\nneu geschrieben"))
+        everything = "".join(self.text(f.name) for f in files.list_files(self.a.id, self.pa.id))
+        self.assertEqual(everything.count("wichtig\n"), 4000 - shown.count("wichtig\n"))   # the rest it never saw is kept
+        self.assertGreater(len(memory.versions(self.a.id, self.pa.id)), 0)                  # and what it replaced is a version
+
+    def test_the_archive_goes_on_in_a_second_file_instead_of_refusing(self):
+        self.assertTrue(memory._append_archive(self.a.id, self.pa.id, "- first", today="2026-11-15"))
+        with mock.patch.object(memory, "MAX_ARCHIVE", len(self.text("ARCHIVE.md")) + 10):
+            self.assertTrue(memory.save_memory(self.a.id, self.pa.id, "- far too long " * 5, "ARCHIVE.md"))
+            self.assertTrue(memory.save_memory(self.a.id, self.pa.id, "- and one more " * 5, "ARCHIVE.md"))
+        self.assertIn("- first", self.text("ARCHIVE.md"))                                  # the first file is untouched
+        self.assertIn("far too long", self.text("ARCHIVE.2.md"))
+        self.assertIn("and one more", self.text("ARCHIVE.3.md"))
+        self.assertTrue(self.text("ARCHIVE.md").startswith("> Fortsetzung in ARCHIVE.2.md, ARCHIVE.3.md."))
+
+    def test_the_english_note_for_an_english_user(self):
+        users.set_profile(self.a.id, "A", "en")
+        memory.save_memory(self.a.id, self.pa.id, "\n".join(f"# T{n}\n" + "x" * 3000 for n in range(10)))
+        self.assertTrue(self.text().startswith("> Continued in MEMORY.2.md"))
+
+    def test_the_continuation_belongs_to_the_project_and_goes_with_it(self):
+        memory.save_memory(self.a.id, self.pa.id, "\n".join(f"# T{n}\n" + "x" * 3000 for n in range(10)))
+        self.assertFalse(memory.save_memory(self.b.id, self.pa.id, "# planted\n" + "y" * 20000))      # not B's project
+        self.assertEqual(sorted(f.name for f in files.list_files(self.a.id, self.pa.id)).count("MEMORY.2.md"), 1)
+        self.assertEqual(files.list_files(self.b.id, self.pa.id), [])
 
     def test_a_memory_row_whose_file_is_gone_does_not_block_saving(self):
         item = self.put(self.a, self.pa, "MEMORY.md", b"# Status\nOld")

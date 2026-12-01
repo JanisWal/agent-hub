@@ -18,7 +18,7 @@ from . import (agents, ai_link, aichoice, autofolders, board, catalog, credentia
 
 # The manager is the role "chef": model and effort level are settings of the user (agents.py, list in catalog.py).
 # What the manager is told (rules, memory, project) is built in prompts.py, the same for every AI.
-MAX_PROMPT = 2000
+MAX_PROMPT = 8000          # characters of one question (a long list of defects must fit: nothing may get lost)
 MAX_THOUGHTS = 20000      # characters of thoughts kept per question (what the AI showed while it thought)
 MAX_ANSWER = 8000
 KEEP = 10                # messages shown per project
