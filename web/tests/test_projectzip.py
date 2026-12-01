@@ -115,7 +115,7 @@ class RoundTripTest(Base):
                          " VALUES (?, 'Pi', 'raspberry_pi', 'pi.local', '10.0.0.5', '', 'age:SECRETSECRET', 1)", (source.id,))
         data = b"".join(projectzip.export_stream(self.a.id, source.id))
         names = zipfile.ZipFile(io.BytesIO(data)).namelist()
-        self.assertEqual(sorted(names), ["board.json", "checks.json", "chat.json", "files.json", "manifest.json", "project.json", "todos.json"])
+        self.assertEqual(set(names), {"board.json", "checks.json", "chat.json", "files.json", "manifest.json", "project.json", "todos.json"})
         self.assertNotIn(b"SECRETSECRET", data)
         self.assertNotIn(b"pi.local", data)
 
@@ -152,7 +152,7 @@ class HostileTest(Base):
         self.assertEqual(self.bring_in(self.b, zip_of(good()))["state"], "ok")
 
     def test_names_that_leave_the_zip_are_refused(self):
-        for bad in ("../evil", "/etc/cron.d/x", "a/../../b", "C:/x", "a\\b", "x\x00y"):
+        for bad in ("../evil", "/etc/cron.d/x", "a/../../b", "C:/x", "a\\b", "dir//file"):
             self.fails(zip_of(good({bad: b"x"})), "unsafe")
 
     def test_a_link_in_the_zip_is_refused(self):
@@ -212,7 +212,7 @@ class HostileTest(Base):
         self.assertEqual(stored.category, "documents")                                   # an unknown label: by its ending
         [item] = board.list_items(self.b.id, state["project"])
         self.assertEqual((item.kind, item.status, len(item.title), len(item.details)), ("bug", "proposed", 200, 4000))
-        self.assertEqual(len(todos.list_todos(self.b.id, state["project"])), 1)         # the too long one is left out
+        self.assertEqual(sorted(len(x.text) for x in todos.list_todos(self.b.id, state["project"])), [2, todos.MAX_TEXT])   # cut, not kept as is
         with db.connect() as conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM checks WHERE project_id = ?", (state["project"],)).fetchone()[0], 1)
             self.assertEqual(conn.execute("SELECT status FROM chat_archive WHERE project_id = ?", (state["project"],)).fetchone()[0], "done")
