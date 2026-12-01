@@ -190,6 +190,8 @@ class BackupTest(unittest.TestCase):
         self.assertFalse(backups.newer_than_us({"schema": ours}))
         older = dict(ours, users=[c for c in ours["users"] if c != "deleted_at"])
         self.assertFalse(backups.newer_than_us({"schema": older}))               # db.py adds what is missing
+        from_before = dict(ours, board_items=ours["board_items"] + ["needs"], agent_tasks=ours["agent_tasks"] + ["needs"])
+        self.assertFalse(backups.newer_than_us({"schema": from_before}))         # columns taken out since (db.RETIRED)
         self.assertTrue(backups.newer_than_us({"schema": dict(ours, users=ours["users"] + ["future"])}))
         self.assertTrue(backups.newer_than_us({"schema": dict(ours, future_table=["id"])}))
 

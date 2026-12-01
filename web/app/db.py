@@ -364,6 +364,11 @@ CREATE TABLE IF NOT EXISTS server_settings (
 """
 
 # Columns added after the first release; added to existing databases on first use.
+# Columns the program no longer has. Databases made before keep them (their defaults let new rows do without them), so
+# a backup that still has one does not come from a newer hub (backups.newer_than_us). Whatever is taken out of the
+# schema goes in here.
+RETIRED = {"agent_tasks": {"needs"}, "board_items": {"needs"}}
+
 NEW_COLUMNS = {
     "users": {
         "display_name": "TEXT",

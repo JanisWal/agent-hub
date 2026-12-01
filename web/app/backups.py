@@ -235,13 +235,14 @@ def summary() -> dict | None:
 
 def newer_than_us(found: dict) -> bool:
     """True when the backup has a table or column this hub does not know: it comes from a newer version and would
-    lose data here. An older backup is fine (db.py adds what is missing on the first start)."""
+    lose data here. An older backup is fine (db.py adds what is missing on the first start, and what was taken out of
+    the schema since is named in db.RETIRED)."""
     with db.connect() as conn:
         tables = [row[0] for row in conn.execute(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")]
         ours = {t: {row[1] for row in conn.execute(f'PRAGMA table_info("{t}")')} for t in tables}
     for table, columns in (found.get("schema") or {}).items():
-        if table not in ours or not set(columns) <= ours[table]:
+        if table not in ours or not set(columns) <= ours[table] | db.RETIRED.get(table, set()):
             return True
     return False
 

@@ -120,6 +120,23 @@ class ScopeTest(Base):
         job = chat.claim_next()
         self.assertEqual(job.provider, "mistral")
 
+    def test_an_api_key_used_by_one_ai_is_not_carried_to_the_next_ones_question(self):
+        claude_link.begin(self.a.id)
+        claude_link.complete(self.a.id, True)
+        ai_link.begin_login(self.a.id, "chatgpt")
+        ai_link.complete(self.a.id, "chatgpt", True)
+        self.claude_key("all")
+        self.key("chatgpt-api", "sk-proj-" + "Z9y8X7w6" * 5)
+        aichoice.set_default(self.a.id, "claude")
+        chat.send(self.a.id, self.pa.id, "Hallo")
+        job = chat.claim_next()
+        chat.finish(job.chat_id, False, "Claude usage limit reached", 10, 0)
+        job = chat.claim_next()
+        self.assertEqual((job.provider, job.credential), ("claude", "api"))
+        chat.finish(job.chat_id, False, "API Error: 429 rate limit", 10, 0)
+        job = chat.claim_next()
+        self.assertEqual((job.provider, job.credential), ("chatgpt", "plan"))     # its plan is there and fresh
+
     def test_a_key_alone_takes_the_work_it_is_allowed_for(self):
         self.claude_key("runs")
         self.assertEqual((self.usable(kind="run"), self.usable(kind="chat")), (True, False))

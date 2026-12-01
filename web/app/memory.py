@@ -304,7 +304,11 @@ def _plan(user_id: int, project_id: int, edits: list) -> list[tuple[EditResult, 
             if row is None:
                 plans.append((EditResult(name, False, "not_found"), None, name))
                 continue
-            old = files.read_text(user_id, row["id"]) or ""
+            try:
+                old = files.read_text(user_id, row["id"]) or ""
+            except files.FileError:                    # over files.TEXT_MAX: too big to change
+                plans.append((EditResult(name, False, "too_long"), None, row["name"]))
+                continue
             new, reason = _edited(old, edit.changes)
             plans.append((EditResult(name, new is not None, reason), new, row["name"]))
     return plans
