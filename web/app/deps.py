@@ -74,6 +74,25 @@ def plain_from_outside(request) -> bool:
         return False
 
 
+def arrived_plain(request) -> bool:
+    """Did this request reach the proxy in front of the hub (Cloudflare, through the tunnel) as plain HTTP? The proxy
+    says how the visitor came: X-Forwarded-Proto and CF-Visitor. Only believed from the proxy (`via_proxy`). Whatever
+    the visitor typed then, nothing on this hub is to be served over HTTP: a password would cross the internet in the
+    clear up to the proxy."""
+    if not throttle.via_proxy(request):
+        return False
+    if request.headers.get("x-forwarded-proto", "").strip().lower() == "http":
+        return True
+    return '"scheme":"http"' in request.headers.get("cf-visitor", "").replace(" ", "").lower()
+
+
+def https_address(request) -> str:
+    """The same address over HTTPS: the hub's own name (HUB_BASE_URL) if set, never a Host header a visitor made up."""
+    base = urlsplit(os.environ.get("HUB_BASE_URL", "").strip())
+    netloc = base.netloc if base.scheme in ("http", "https") and base.netloc else request.headers.get("host", "")
+    return f"https://{netloc}{request.url.path}" + (f"?{request.url.query}" if request.url.query else "")
+
+
 class LoginRequired(Exception):
     """A page was asked for without a login: send the visitor to /login."""
 
