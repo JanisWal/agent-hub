@@ -248,7 +248,7 @@ class MemoryTest(MemoryBase):
         self.assertIn("Edited by hand", self.ask().prompt)
 
     def test_a_memory_that_is_too_long_continues_in_a_second_file_and_nothing_is_cut(self):
-        sections = [f"# Teil {n}\n" + f"Zeile {n}\n" * 300 for n in range(1, 13)]          # about 40,000 characters
+        sections = [f"# Teil {n}\n" + f"Zeile {n:02d}\n" * 300 for n in range(1, 16)]       # about 40,000 characters
         self.assertTrue(memory.save_memory(self.a.id, self.pa.id, "\n".join(sections)))
         names = sorted(f.name for f in files.list_files(self.a.id, self.pa.id))
         self.assertEqual(names, ["MEMORY.2.md", "MEMORY.3.md", "MEMORY.md"])
@@ -256,8 +256,8 @@ class MemoryTest(MemoryBase):
         self.assertTrue(first.startswith("> Fortsetzung in MEMORY.2.md, MEMORY.3.md."))      # what the AI reads first
         self.assertTrue(all(len(x) <= memory.MAX_MEMORY for x in (first, second, third)))   # each opens whole with <read>
         every = first.split("\n\n", 1)[1] + second + third
-        for n in range(1, 13):
-            self.assertEqual(every.count(f"Zeile {n}\n"), 300, n)                          # all of it is there, once
+        for n in range(1, 16):
+            self.assertEqual(every.count(f"Zeile {n:02d}\n"), 300, n)                       # all of it is there, once
         self.assertTrue(first.split("\n\n", 1)[1].startswith("# Teil 1\n"))                # the start stays where it was
 
     def test_a_package_names_the_continuation_but_does_not_carry_it(self):
@@ -281,10 +281,13 @@ class MemoryTest(MemoryBase):
 
     def test_a_file_the_user_made_longer_than_a_package_shows_keeps_its_end_when_the_ai_rewrites_it(self):
         item = self.put(self.a, self.pa, "MEMORY.md", b"# Stand\nkurz")
-        files.write_text(self.a.id, item.id, "# Stand\nkurz\n\n# Hinten\n" + "wichtig\n" * 4000)   # by hand, about 32,000
+        long_text = "# Stand\nkurz\n\n# Hinten\n" + "wichtig\n" * 4000                            # by hand, about 32,000
+        files.write_text(self.a.id, item.id, long_text)
+        shown = memory._split(long_text, memory.MAX_MEMORY - memory.NOTE_ROOM)[0]        # what the AI saw and may replace
         self.assertTrue(memory.save_memory(self.a.id, self.pa.id, "# Stand\nneu geschrieben"))
         everything = "".join(self.text(f.name) for f in files.list_files(self.a.id, self.pa.id))
-        self.assertEqual(everything.count("wichtig\n"), 4000)                              # the unseen end is not lost
+        self.assertEqual(everything.count("wichtig\n"), 4000 - shown.count("wichtig\n"))   # the rest it never saw is kept
+        self.assertGreater(len(memory.versions(self.a.id, self.pa.id)), 0)                  # and what it replaced is a version
 
     def test_the_archive_goes_on_in_a_second_file_instead_of_refusing(self):
         self.assertTrue(memory._append_archive(self.a.id, self.pa.id, "- first", today="2026-11-15"))
