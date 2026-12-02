@@ -1,0 +1,89 @@
+# Agent-Hub schlank: Messung, Plan und Zielstruktur (02.12.2026)
+
+Auftrag von Janis (02.12.2026): prüfen, ob die vielen Container nötig sind, weil sie Arbeitsspeicher und Ressourcen kosten; ein Konzept von Grund auf neu entwerfen, mit gleicher Sicherheit und gleichen Funktionen; das neue Repo enthält am Ende nur README, Installationsdatei und eine saubere Quellcode-Struktur (keine Doku-Dateien, keine Tests, keine Namen). Dieses Blatt hält die Messung, den Entwurf und die Reihenfolge fest. **Umgesetzt ist davon noch nichts.**
+
+## 1. Messung (Pi 4 mit 1 GB, live, 02.12.2026)
+
+**Dauerhaft laufende Container** (`docker stats`, ohne Last):
+
+| Container | Arbeitsspeicher | Aufgabe |
+|---|---|---|
+| web | 53 MB | Oberfläche und Daten (aus dem Internet erreichbar) |
+| runner | 24 MB | startet die Wegwerf-Container (hat den Docker-Zugang, also Root-Rechte auf dem Server) |
+| egress | 9 MB | einziger Ausgang der KI-Läufe (Filter und Gateways) |
+| broker | 2 MB | einziger Ort, der Gerätegeheimnisse entschlüsselt und SSH öffnet |
+| gate | 1 MB | die eine Tür (nginx), Wartungsseite |
+| tunnel | 19 MB | Cloudflare, nur wenn gewählt |
+| **zusammen** | **ca. 108 MB** | rund 12 % des Speichers |
+
+Dazu das Programm Docker selbst (`dockerd` 91 MB, `containerd` 44 MB, nicht vermeidbar, solange Docker die Grundlage ist). Ein KI-Lauf bekommt höchstens 480 MB (Einstellung `run_memory_mb`), es läuft einer zugleich (`ai_parallel` = 1). **Spitze: ca. 108 + 135 + 480 = rund 720 MB plus das Betriebssystem. Das ist die Enge, nicht die Zahl der Dauer-Container.**
+
+**Kein „Docker im Docker“:** Der Runner startet keine Container in sich, er steuert über den Docker-Zugang des Servers gleichrangige Container neben sich. Es gibt keine geschachtelte Ebene und keinen Aufschlag dafür.
+
+**Wegwerf-Container:** je Chat-Frage, je KI-Lauf, je Test des Projekts, je Anmeldung; jeder mit eigenem Netz. Start und Netz kosten Sekunden, ein Lauf dauert Minuten bis Stunden. Kein Hebel.
+
+**Platte (hier liegt die Verschwendung):** `docker system df`: Images 10,4 GB (davon 8,7 GB freizugeben), Build-Cache 15,9 GB (davon 7,9 GB freizugeben); belegt 36 von 57 GB. Ursache: 18 Test- und Vorschau-Images aus meinen Prüfläufen (`agent-hub-*-test-*`) und Bauzwischenstände. Dazu drei KI-Images à 2,2 bis 2,3 GB, **jedes mit eigener Kopie von Chromium (708 MB) und Node**, weil sie auf verschiedenen Grundlagen (Debian, Python-Slim) einzeln gebaut werden.
+
+## 2. Was sich zusammenlegen ließe, und warum nicht
+
+Jeder Dauer-Container ist eine **Vertrauensgrenze**; ihre Zusammenlegung würde Speicher in der Größe eines Python-Programms sparen (10 bis 40 MB insgesamt) und Schutz kosten:
+
+- **egress in runner:** egress sieht die feindlichen Wegwerf-Container, runner hat den Docker-Zugang. Ein Fehler im Filter wäre dann Root auf dem Server. Nein.
+- **broker in web oder runner:** nur der Vermittler darf Gerätegeheimnisse entschlüsseln; web ist aus dem Internet erreichbar, runner hat den Docker-Zugang. Nein.
+- **web und runner:** web nimmt fremde Eingaben an. Nein.
+- **gate in web:** die Tür bleibt stehen, wenn web neu startet, und zeigt die Wartungsseite (1 MB). Nein.
+- **tunnel:** fremdes Programm von Cloudflare, bleibt eigener Container (und ist optional).
+
+Ergebnis: **Die Aufteilung ist schon die kleinste, die die heutige Sicherheitsstufe erlaubt.** Ein Neuentwurf von Grund auf landet bei denselben fünf bis sechs Containern. Ich empfehle deshalb **keine Neuschreibung des Codes** (Risiko für Fehler, null Gewinn an Speicher), sondern Aufräumen und Umbau der Struktur.
+
+## 3. Wo tatsächlich gespart wird (in dieser Reihenfolge)
+
+1. **P0 Pi aufräumen (sofort, ca. 16 GB):** die 18 Test- und Vorschau-Images und den Build-Cache löschen. **Ursache beheben:** die Testskripte (`wtib.sh`, `rtsec.sh`, `btsec.sh` …) löschen ihr Image am Ende selbst (`trap`), damit sich nichts mehr ansammelt. Braucht Janis' Ja (Löschen).
+2. **P1 Eine gemeinsame Grundlage für die KI-Images (ca. 4 GB Platte, kürzere Bauzeit):** `agent-base` (Debian trixie-slim, Git, ripgrep, Python 3, Node 20.19, poppler, Chromium mit Playwright, `hub_tools`, `hub_browser`) wird einmal gebaut; `claude`, `codex` und `vibe` setzen nur ihr Programm obendrauf (Claude 340 MB, Codex und Vibe je einige 100 MB). Statt 6,8 GB nur etwa 3 GB; Chromium wird auf dem Pi einmal statt dreimal gebaut. Änderung: drei Dockerfiles, `deploy/steps/images.list`, Tests `runner/test_sandbox.py`.
+3. **P2 Browser-Schicht nur dort, wo gebraucht (optional):** Chromium (708 MB) braucht nur, wer das Aussehen prüft. Entscheidung später; die gemeinsame Grundlage macht es schon billig.
+4. **P3 Ein Dockerfile für die vier Python-Dienste (optional, nur Platte, ca. 0,5 GB):** web, broker, runner und egress aus einem Image mit je eigenem Befehl, statt vier Bauten. **Nicht empfohlen**, solange dadurch Programme (Docker-Programm, Git) in Container kommen, die sie nicht brauchen; das Weglassen ist das Ziel.
+5. **P4 Für 1-GB-Geräte:** komprimierter Auslagerungsspeicher (zram) im Installer, Mindestanforderung und Empfehlung (2 GB) im README. Das bringt am Engpass mehr als jede Zusammenlegung.
+
+Was **nicht** geht, ohne Sicherheit zu verlieren: Docker als Grundlage der Wegwerf-Container ersetzen (bubblewrap, systemd-run). Es ist auf Debian und Ubuntu ohne Docker möglich, aber die Grenzen für Speicher, Netz, Rechte und Zeit müssten selbst gebaut und auf jedem Server verschieden gepflegt werden. Docker ist hier der tragbare Weg.
+
+## 4. Zielstruktur des neuen, öffentlichen Repos (einmal gebaut, nicht aus dem Alten gewachsen)
+
+```
+agent-hub/
+  README.md            Was es ist, wie man es installiert (ein Befehl), Mindestanforderung
+  LICENSE              AGPL-3.0
+  install.sh           Einstieg (Installieren); update.sh und uninstall.sh daneben
+  compose.yml          die Dienste
+  hub/                 der gesamte Quellcode, ein Python-Paket
+    web/               Oberfläche, Routen, Vorlagen, static/
+    runner/            Starter der Wegwerf-Container, Gateways (egress)
+    broker/            Vermittler zu Geräten
+    common/            Gemeinsames (zum Beispiel device_profiles)
+  images/              base/, claude/, codex/, vibe/, hub/ (Dockerfiles)
+  gate/                nginx
+  deploy/steps/        die Schritte des Installierens und Aktualisierens
+```
+
+Nicht darin: Tests, Doku-Dateien (PROJEKT, PROTOKOLL, DESIGN, KONZEPT, MAILS, Übergabe), Vorschau-Skripte, Namen in Kommentaren, Verlauf.
+
+**Wie das neue Repo entsteht (eine Quelle, zwei Sichten):** Das vollständige Repo mit Tests, Doku und Verlauf bleibt **privat** (die Arbeitsquelle). Das öffentliche Repo ist ein **Export**: ein Skript (`tools/export-public.sh`) nimmt den Stand eines Tags, lässt die Ausnahmeliste weg und legt ihn ohne Verlauf in das neue Repo; derselbe Export wird die **signierte Version** für Updates (Ziel 0.1.1000). So gibt es nie zwei Fassungen zum Abgleichen, und Testreste gelangen nicht hinaus.
+
+## 5. Reihenfolge und Nachweis
+
+1. **P0** (Janis' Ja nötig), danach `docker system df` und Platte nachmessen.
+2. **P1** auf einem Zweig: gemeinsame Grundlage; Nachweis: Größe der Images, Bauzeit, Runner-Tests, ein echter Lauf je KI (offen: ein echter Lauf mit KI ist noch nie in dieser Prüfung gelaufen).
+3. **Umbau der Ordner** (`web/app` nach `hub/web` und so weiter, Importe, Compose, Installer-Schritte, Testskripte) auf einem Zweig in einem Zug, danach alle Tests (Web 867, Runner 253, Vermittler 13) und dieselben Seiten im Browser. Fürs Aktualisieren bestehender Server tauscht die neue Version ihre Schritte (`deploy/steps/`), der Einstieg bleibt.
+4. **Export-Skript und neues Repo**, GitHub: Zwei-Faktor-Anmeldung, Branch-Schutz, Tags signiert.
+5. **Abnahme:** gleiche Tests grün, `docker stats` vor und nachher, Platte, Bauzeit, dazu Janis' Testliste (`TESTLISTE-JANIS.md`).
+
+## 6. Erwartung, ehrlich
+
+| Wo | Vorher | Danach |
+|---|---|---|
+| Dauer-Container, Speicher | ca. 108 MB | ca. 108 MB (unverändert, jede Grenze bleibt) |
+| Platte durch Images und Cache | 26 GB (davon 16 GB freizugeben) | unter 8 GB |
+| KI-Images | 3 × 2,2 GB, Chromium dreimal | etwa 3 GB, Chromium einmal |
+| Bauzeit auf dem Pi | drei volle Bauten | Grundlage einmal, dann je KI kurz |
+| Repo | 10 Doku-Dateien, Tests, Namen | README, Installer, Quellcode |
+
+Der Speicher am Engpass wird durch Aufräumen und zram verbessert, nicht durch weniger Container.

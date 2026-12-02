@@ -1,0 +1,37 @@
+# Testliste für Janis (selbst durchzugehen, vor dem öffentlichen Start)
+
+Stand 01.12.2026. Häkchen setzen, Fundstellen ans Ende schreiben. Dinge, die nur du in der echten Welt prüfen kannst; alles andere prüfen die Tests.
+
+## Installation und Betrieb
+- [ ] Installation über den Befehl in einer frischen VM: `curl -fsSL https://raw.githubusercontent.com/JanisWal/agent-hub/main/install.sh | sudo bash` (geht erst, wenn das Repo öffentlich ist)
+- [ ] Installation aus dem ZIP: Code als ZIP laden, in einen Ordner legen, entpacken, `sudo bash install.sh`
+- [ ] Einrichtungsassistent bis zum ersten Projekt
+- [ ] Update über den Knopf (neue Version, danach Anmeldung und Projekte noch da)
+- [ ] Backup anlegen, auf einer zweiten Instanz einspielen
+- [ ] Nach einem Tag ohne Nutzung wird man abgemeldet; bei täglicher Nutzung nach einer Woche
+
+## Mails
+- [ ] Einladung an eine Gmail-, eine Yahoo- und eine Outlook-Adresse: im Posteingang? In den Kopfzeilen `spf=pass dkim=pass dmarc=pass`? (Hinweise: MAILS.md Abschnitt 9)
+- [ ] Resend: Verfolgen von Öffnungen und Klicks ist aus; Rückläufer und Beschwerden ansehen
+
+## Projekte
+- [ ] Projekt exportieren (ZIP), auf einer zweiten Instanz oder unter einem zweiten Konto wieder importieren: Chat-Archiv, Dateien, Markdown, Code kommen an
+- [ ] Ein Memory-Datei so lang machen, dass `MEMORY.2.md` entsteht; der Manager findet die Zeile oben
+
+## Geräte (ausgiebig, mehrere Arten)
+- [ ] Raspberry Pi (Debian): hinzufügen, Einrichtung durchgehen, Updates prüfen, Shell, Dateien, Logs
+- [ ] Ein Linux-Server oder eine VM (Debian oder Ubuntu)
+- [ ] Ein Mac (macOS, „Entfernte Anmeldung“ einschalten)
+- [ ] Ein Windows-PC (OpenSSH-Server)
+- [ ] Ein Linux ohne apt (Fedora oder Alpine), falls eines da ist
+- [ ] Die KI kann ein Gerät nur über freigegebene Aktionen ansprechen, nie mit Schlüssel oder Passwort
+- [ ] Zu viele falsche Anmeldungen bei einem Gerät: „Zu viele Versuche“ erscheint
+
+## Netze (VPN)
+- [ ] Tailscale: Gerät im fremden Netz erreichen
+- [ ] Zweiter, offener VPN (Variante ohne Lizenzkosten, vom Server gehostet): sobald gebaut, dasselbe Gerät darüber erreichen (PROJEKT.md 3z)
+
+## Noch zu bauen, bevor es hier etwas zu testen gibt
+- Geräte-Shell für die KI im Programmierer-Kontext **mit Ticket** (wie bei Kerberos): Der Agent bekommt nie Schlüssel oder Passwort, er bittet den Vermittler um ein kurzes Ticket für ein freigegebenes Gerät, und nur der Vermittler verbindet (PROJEKT.md 11a, Stufe 4).
+- Zweiter VPN (Headscale, NetBird oder WireGuard; Entscheidung steht aus).
+- Freigabe der Projekte per Link, später Zusammenarbeit (gleiche Instanz oder verschiedene Instanzen).

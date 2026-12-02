@@ -115,3 +115,27 @@ Skins sollen später das Aussehen austauschen (CLAUDE.md „Skins mitdenken“, 
 - Ungetestet: Gmail Web und Android, Outlook.com im Browser, Outlook für Windows, GMX, WEB.DE, T-Online, Samsung.
 - Outlook-App und Gmail-App dunkel: trübes Oliv durch deren eigenes Umfärben; nur über einen anderen Farbton der hellen Grundlage zu ändern (nicht gemacht, verändert Hell überall).
 - Yahoo: Spam bei neuer Domain (Ruf baut sich mit der Zeit auf).
+
+## 9. Zustellung: damit Mails nicht im Spam landen (Stand 02.12.2026)
+
+Diese Hinweise stehen auch im Einrichtungsassistenten, Schritt E-Mail (aufklappbare Anleitung, Schritte 4, 7 und 8). Ein Spam-Urteil hängt vom Ruf der Absender-Domain und der Versandadresse ab, kaum vom Inhalt; deshalb zuerst das Fundament, dann die Gewohnheiten.
+
+**Fundament (einmalig)**
+1. **Eine Domain, die dir gehört, am besten eine Subdomain nur für den Versand** (`mail.deine-domain.de`): ihr Ruf ist vom Rest getrennt. Eigener Mailserver zu Hause scheidet aus (Privat-IPs stehen auf Sperrlisten, kein Rückwärtseintrag); deshalb Resend.
+2. **SPF, DKIM und DMARC müssen bestehen** und zur Absender-Domain passen („aligned“): bei Resend die Domain bis „Verified“ bestätigen, DNS-Einträge genau übernehmen, bei Cloudflare mit grauer Wolke („Nur DNS“), dazu `_dmarc` als TXT mit `v=DMARC1; p=none`. Prüfen: in der Kopfzeile der Mail (Gmail: „Original anzeigen“, Yahoo: „Rohtext“) `spf=pass dkim=pass dmarc=pass`.
+3. **Absender aus derselben Domain**, immer derselbe (`Agent-Hub <noreply@mail.deine-domain.de>`), kein fremder oder wechselnder Absender.
+
+**Inhalt (so gebaut, nicht ändern)**
+4. Immer Text- und HTML-Fassung mit gleichem Inhalt (`mail.py`); keine Bilder, keine Anhänge, kein Skript, kleines sauberes HTML (`mailtext.py`).
+5. **Links nur zur eigenen Adresse** (`HUB_BASE_URL`), keine Kurzlinks, keine fremden Domains. **In Resend das Verfolgen von Öffnungen und Klicks ausgeschaltet lassen:** es ersetzt jeden Link durch einen Link über eine fremde Domain, das sieht aus wie Phishing.
+6. Ehrlicher, ruhiger Betreff (kein GROSSBUCHSTABEN, keine Ausrufezeichen, keine Werbewörter), Name und Zweck der Mail stehen im Text.
+
+**Gewohnheiten (laufender Betrieb)**
+7. **Eine neue Domain hat keinen Ruf:** zuerst wenige Mails (Einladungen an echte Menschen), nicht sofort viele. Yahoo und Outlook sind die strengsten (belegt am 15.11.2026: Yahoo Spam, Gmail Posteingang).
+8. **Nur an Adressen senden, die der Nutzer selbst genannt hat** (Einladung, „Passwort vergessen“); Tippfehler-Adressen erzeugen Rückläufer, die den Ruf senken. Der Hub begrenzt offene Routen mit `throttle.py`.
+9. Empfänger, bei denen eine Mail im Spam landet: **„Kein Spam“ markieren und den Absender in die Kontakte** aufnehmen; das lernt der Filter am schnellsten.
+10. In Resend regelmäßig auf **Rückläufer (Bounces) und Beschwerden** schauen; steigen sie, Ursache beseitigen, bevor weiter gesendet wird.
+11. DMARC bleibt bei `p=none`, solange Mails ankommen sollen; `p=quarantine` ändert am Spam-Urteil nichts, `rua` ist nicht nötig (15.11.2026 geprüft).
+
+**Prüfen mit fremden Augen:** eine Einladung an je eine Adresse bei Gmail, Yahoo und Outlook (Testliste, `TESTLISTE-JANIS.md`).
+

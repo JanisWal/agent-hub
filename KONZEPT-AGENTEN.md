@@ -242,7 +242,7 @@ Jede Rolle bekommt nur, was sie braucht; die Regeln stehen vorne (gleich für ei
 | Prüfer | Rolle, Funde, `RESULT`; bei kleinem Diff ohne Werkzeuge | RULES.md, Aufgabe, Diff, Testergebnis |
 | Manager nach der Freigabe | Erinnerung, `RESULT`; ohne Werkzeuge | MEMORY.md, ROADMAP.md, Aufgabe, Berichte, Übersicht des Diffs |
 
-Der Hub liest aus einer Antwort nur die Markierungen der Rolle (`prompts.ALLOWED`). Hat der Manager im Web gelesen, warten seine neuen Board-Punkte auf das Ja.
+Der Hub liest aus einer Antwort nur die Markierungen, die er für diesen Auftrag auswertet (`agents.py`, `chat.finish`). Hat der Manager im Web gelesen, warten seine neuen Board-Punkte auf das Ja.
 
 ### 9.4 Rückfragen, unabhängig von der KI („Wartet auf dich“)
 
@@ -308,6 +308,8 @@ Der Hub liest aus einer Antwort nur die Markierungen der Rolle (`prompts.ALLOWED
 ## 10. Die Kette neu (Janis' Ablauf, gebaut und live seit 22.11.2026, Branch `chain`)
 
 Anlass: Durchsicht der echten Läufe (7 von 10 Eskalationen waren unlösbare Merge-Konflikte). Janis: alles zur Kette neu aufbauen, Funktionierendes übernehmen, keine Altlasten. Ersetzt die Abschnitte 3 bis 5 und 9.4/9.5, soweit sie die Kette betreffen. **Abweichungen beim Bau:** die kurzen Aufträge des Managers (`decide`, `explain`) gehen vor die Arbeitsläufe; sind alle KIs des Nutzers verbraucht, wartet der Lauf in der Warteschlange (auch ein Lauf auf dem API-Schlüssel wartet nicht auf das ruhende Abo); „Abbrechen“ steht im Programmierer-Tab nur in der Aufgabenkachel; der Vergleich „derselbe Einwand zweimal“ wurde nicht gebaut (bei langen Berichten unzuverlässig), stattdessen gilt „nach einer Rückgabe nichts geändert“ als festgefahren.
+
+**Geändert am 30.11.2026 (gilt vor dem Text darunter):** (1) Es gibt keine Mac-Aufgaben mehr (`needs`, `can_mac` entfernt), bis das Mac-Programm gebaut wird; ein markierter Punkt hielt sonst das ganze Projekt an. (2) Die Konfliktbehandlung ist entfernt: je Projekt läuft eine Aufgabe und nur ihr Zusammenführen ändert `main`, der Branch ist also immer voraus. Zusammengeführt wird nur geradeaus; scheitert das (Fehler auf dem Server), entscheidet der Nutzer, „Weiter“ versucht es noch einmal. Ausnahme: alte offene Aufgaben von vor dem 22.11.2026, mehrere im selben Projekt (nur auf dem Live-Pi); ist eine davon zusammengeführt, lassen sich die älter begonnenen nur noch abbrechen.
 
 ### 10.1 Ablauf (Janis)
 
