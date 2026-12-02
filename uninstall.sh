@@ -39,7 +39,7 @@ for net in $(docker network ls -q --filter "label=hub.jobnet=$NAME"); do
   docker network rm "$net" > /dev/null 2>&1 || true
 done
 docker compose --project-directory "$HERE" -p "$NAME" --profile tunnel down --remove-orphans --volumes --rmi all || true
-docker ps -aq --filter "name=^${NAME}-hubctl-" --filter "name=^agent-run-" --filter "name=^agent-chat-" --filter "name=^agent-test-" \
+docker ps -aq --filter "name=^${NAME}-hubctl-" --filter "name=^${NAME}-job-" \
   | xargs -r docker rm -f > /dev/null
 while read -r tag _; do
   case "$tag" in ''|'#'*) continue ;; esac

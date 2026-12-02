@@ -447,7 +447,7 @@ class HelloTest(unittest.TestCase):
         finally:
             runner.subprocess.run = real
         self.assertEqual(calls, ["/runner/hello"])
-        self.assertIn("--filter=name=agent-hub-job-run-", commands[0])
+        self.assertIn("--filter=name=^agent-hub-job-", commands[0])
         self.assertEqual(commands[1], ["docker", "rm", "-f", "abc", "def"])
 
 
