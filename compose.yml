@@ -49,7 +49,8 @@ services:
       retries: 3
       start_period: 20s
     networks:
-      default:
+      default: {}                # the runner reaches the hub here (HUB_URL)
+      front:
         aliases: [hub-web]       # the gate passes everything here
       devices: {}                # only to reach the broker
 
@@ -161,7 +162,7 @@ services:
       - ./gate/maintenance.html:/etc/nginx/hub/maintenance.html:ro
       - ${HUB_TLS_HOST_DIR:-./gate/tls-off}:/etc/nginx/tls:ro   # certificate, key and enable.on (runner/hubctl.py)
     networks:
-      default: {}
+      front: {}                  # shared with the web service only: the gate can not reach the runner
       web:
         aliases: [agent-hub]     # the tunnel's route points to http://agent-hub:8000
     restart: unless-stopped
@@ -197,9 +198,10 @@ volumes:
       o: "size=1m,mode=0711"
 
 networks:
+  front: {}                        # gate <-> web (the one door in)
   egress: {}                       # the filter's way to the internet; the jobs' own networks are made by the runner (jobnet.py)
   web:
     name: ${HUB_WEB_NETWORK:-web}   # made by the installer (deploy/steps/50-build.sh); shared with the tunnel
     external: true
   devices:                         # web <-> broker only; the broker's way to the devices (17.11.2026)
-    name: agent-hub-devices
+    name: ${HUB_NAME:-agent-hub}-devices

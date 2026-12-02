@@ -46,7 +46,7 @@ while read -r tag _; do
   docker image rm -f "$tag" > /dev/null 2>&1 || true
 done < "$HERE/deploy/steps/images.list"
 docker image rm -f agent-hub-hub-runner > /dev/null 2>&1 || true
-for net in agent-hub-devices ${NETWORK:+"$NETWORK"}; do
+for net in "${NAME}-devices" ${NETWORK:+"$NETWORK"}; do
   [ "$net" = web ] && continue   # a network of that name may belong to something else
   docker network rm "$net" > /dev/null 2>&1 || true
 done

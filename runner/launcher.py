@@ -215,6 +215,8 @@ def sandbox(*, name: str, user_id: int, image: str, program: list[str], proxy: s
     uid = run_uid(user_id)
     if not re.fullmatch(r"[0-9]+[mg]", memory) or not re.fullmatch(r"[a-z0-9][a-z0-9_.-]*", image + network):
         raise ValueError("bad image, network or memory")
+    # The label is hub.job, never the Compose project label: `compose up --remove-orphans` (deploy/steps/60-start.sh)
+    # would remove running jobs that carry that one.
     command = ["docker", "run", "--rm", "--init", "--pull=never", *(["-t"] if terminal else []),
                *(["-i"] if stdin else []), "--name", name, "--label", f"hub.job={HUB}", "--user", f"{uid}:{uid}",
                "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",
