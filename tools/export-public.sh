@@ -3,18 +3,29 @@
 # README, without tests, project documents, history or anything that names a person. The full repository stays the
 # place of work; this tree is what is published (and what an update installs, later signed).
 #
-#   tools/export-public.sh <ref> <target folder> [--commit]
+#   tools/export-public.sh <ref> <target folder> [--repo <owner/name>] [--commit]
 #
-# The target must be missing or empty. --commit makes it a Git repository with one commit (a neutral author), ready
-# to be pushed to the new public repository; nothing is pushed here. The script checks the result and stops with a
+# The target must be missing or empty. --repo puts the address of the new public repository (GitHub, owner/name) in
+# place of the old one (installer, update source, footer link, README). --commit makes it a Git repository with one
+# commit (a neutral author), ready to be pushed; nothing is pushed here. The script checks the result and stops with a
 # list of what is wrong.
 set -euo pipefail
-REF=${1:?"Usage: tools/export-public.sh <ref> <target folder> [--commit]"}
-OUT=${2:?"Usage: tools/export-public.sh <ref> <target folder> [--commit]"}
-COMMIT=0; [ "${3:-}" = "--commit" ] && COMMIT=1
+die() { printf 'Stopped: %s\n' "$*" >&2; exit 1; }
+USAGE="Usage: tools/export-public.sh <ref> <target folder> [--repo <owner/name>] [--commit]"
+REF=${1:?"$USAGE"}
+OUT=${2:?"$USAGE"}
+shift 2
+COMMIT=0; REPO=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --commit) COMMIT=1; shift ;;
+    --repo) REPO=${2:?"--repo needs owner/name"}; shift 2 ;;
+    *) die "unknown option: $1" ;;
+  esac
+done
+OLD_REPO="JanisWal/agent-hub"
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(git -C "$HERE" rev-parse --show-toplevel)
-die() { printf 'Stopped: %s\n' "$*" >&2; exit 1; }
 
 [ ! -e "$OUT" ] || [ -z "$(ls -A "$OUT" 2> /dev/null)" ] || die "$OUT is not empty"
 git -C "$ROOT" rev-parse --verify --quiet "$REF^{commit}" > /dev/null || die "unknown ref: $REF"
@@ -33,6 +44,14 @@ find "$OUT" -type d -name '__pycache__' -prune -exec rm -rf {} +
 find "$OUT" -type f \( -name '*.pyc' -o -name '.DS_Store' \) -delete
 find "$OUT" -type d -empty -delete
 
+# 1b. the address of the new public repository
+if [ -n "$REPO" ]; then
+  [[ "$REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "--repo must look like owner/name"
+  while IFS= read -r file; do
+    sed -i.bak "s#$OLD_REPO#$REPO#g" "$file" && rm -f "$file.bak"
+  done < <(grep -rIl "$OLD_REPO" "$OUT" || true)
+fi
+
 # 2. check the result
 problems=()
 [ -f "$OUT/README.md" ] || problems+=("README.md is missing")
@@ -43,7 +62,7 @@ extra=$(find "$OUT" -type f \( -name 'test_*.py' -o -name '*_test.py' -o -name '
 docs=$(find "$OUT" -type f -name '*.md' ! -path "$OUT/README.md" | sed "s|$OUT/||")
 [ -z "$docs" ] || problems+=("documents are still in: $docs")
 # Names of people: only the address of the project on GitHub may stay (installer, update source, footer link).
-names=$(grep -rIn -i -E "janis|walczyk" "$OUT" | grep -v -E "github.com/JanisWal/agent-hub|githubusercontent.com/JanisWal/agent-hub|repos/JanisWal/agent-hub" | sed "s|$OUT/||" || true)
+names=$(grep -rIn -i -E "janis|walczyk" "$OUT" | grep -v -E "$OLD_REPO" | sed "s|$OUT/||" || true)
 [ -z "$names" ] || problems+=("a name is still in: $(echo "$names" | head -5 | cut -c1-120 | tr '\n' '|')")
 # a real key file has the BEGIN line alone on its line; the same words inside a sentence or a placeholder are texts
 secrets=$(grep -rIl -E "BEGIN [A-Z ]*PRIVATE KEY-----$|re_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{40,}" "$OUT" | sed "s|$OUT/||" || true)
