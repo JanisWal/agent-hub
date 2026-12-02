@@ -10,6 +10,17 @@ esac
 mem=$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo)
 [ "$mem" -ge 850 ] || die "Zu wenig Arbeitsspeicher: $mem MB (mindestens 1 GB)."
 note "Arbeitsspeicher: $mem MB"
+# Swap space matters on a small server: a run of an AI may use 480 MB next to the services. Only said here, never changed
+# (the server may carry other things); Raspberry Pi OS sets up compressed swap (zram) by itself.
+swap=$(awk 'NR > 1 {total += $3} END {print int(total / 1024)}' /proc/swaps 2>/dev/null || echo 0)
+if [ "${swap:-0}" -gt 0 ]; then
+  if awk 'NR > 1 {print $1}' /proc/swaps | grep -q zram; then kind="komprimiert, im Arbeitsspeicher"; else kind="auf dem Datenträger"; fi
+  note "Auslagerungsspeicher: $swap MB ($kind)"
+elif [ "$mem" -lt 2048 ]; then
+  note "Kein Auslagerungsspeicher. Bei so wenig Arbeitsspeicher empfohlen (komprimiert, im Arbeitsspeicher):"
+  note "  sudo apt-get install -y systemd-zram-generator && printf '[zram0]\nzram-size = ram / 2\n' | sudo tee /etc/systemd/zram-generator.conf && sudo systemctl daemon-reload && sudo systemctl start systemd-zram-setup@zram0"
+fi
+[ "$mem" -ge 1800 ] || note "Mit 2 GB oder mehr läuft der Hub entspannter (ein KI-Lauf braucht bis zu 480 MB)."
 mkdir -p "$HUB_DIR"
 free=$(df -Pk "$HUB_DIR" | awk 'NR==2 {print int($4/1024/1024)}')
 if [ "$MODE" = install ]; then
