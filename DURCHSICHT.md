@@ -177,3 +177,5 @@ Der Zweig `tailscale` (nie mit echtem Tailscale geprüft, jetzt ohnehin Teil von
 **U1 (behoben, live `main` 4db17a4):** `uninstall.sh` löschte als root einen Ordner aus der `.env` und prüfte nur eine kurze Liste; mit `--dir /opt/` bei der Installation wäre `/opt` weg gewesen. Beide Skripte verlangen jetzt einen eigenen Ordner (zwei Ebenen). Handarbeit an den übrigen fünf Skripten bleibt offen (`restore.sh`).
 
 **N7 (behoben, live `main` b653b91):** Der Ausgangsfilter lag im selben Netz wie Web, Runner und Tür (gemessen: `web:8000` und `gate:8000` erreichbar). Jetzt eigenes Netz. Gegenprobe der Läufe: `~/probe-net2.sh` (siehe PROTOKOLL.md `stack-names`).
+
+**Reste vom 02.12.2026 erledigt:** Netze von Tür und Runner getrennt, Netzname des Vermittlers, `50-build.sh`, `60-start.sh`, `restore.sh` von Hand gelesen (kein Fund). **Weiter offen:** die Oberfläche Seite für Seite und der Zweig `tailscale` (nie mit echtem Tailscale geprüft).
