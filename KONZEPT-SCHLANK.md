@@ -100,3 +100,19 @@ Der Speicher am Engpass wird durch Aufräumen und zram verbessert, nicht durch w
 
 **Empfehlung:** A bauen (klein, sofort nützlich), C im README nennen, B nicht bauen. In den Installer gehört außerdem eine Prüfung „läuft schon ein Hub mit diesem Namen?“ (gibt es: der zweite Lauf lehnt ab) und die Ausgabe der Beschriftung am Ende.
 
+## 8. Verschachtelung: Prüfung der Voraussetzungen (02.12.2026, Janis wählt Weg B)
+
+Janis hat Weg B (echte Verschachtelung) gewählt: ein äußerer Container „agent-hub“, darin ein eigenes Docker mit allen Diensten und den Wegwerf-Containern; auf einem Server mit vielen VMs und Containern soll nur dieser eine Container sichtbar sein. Vor dem Bau geprüft (Quellen: Sysbox-Dokumentation `distro-compat.md`, `install-package.md`, `security.md`, Stand Master, gelesen 02.12.2026; Docker-Dokumentation zu rootless):
+
+**Wie es ohne `--privileged` geht:** nur mit der Laufzeit **Sysbox** (Version 0.7.1, Pakete auch für arm64). Der „rootless“-Docker-in-Docker braucht weiterhin `--privileged`. Ein äußerer Container mit `--privileged` ist praktisch Root auf dem Server und schwächer als heute: **nicht verwenden**.
+
+**Was Sysbox verlangt:**
+- Offiziell unterstützt: Ubuntu 22.04 und 24.04 (ab Kernel 5.15 und 6.8), Debian 11 und 10; **Debian 12 und 13 stehen nicht in der Liste, Raspberry Pi OS wird nicht erwähnt.** Der Pi läuft mit Debian 13 (Kernel 6.18): dort wäre es ungeprüft.
+- Systemd auf dem Host, Docker nicht als Snap.
+- **Eingriff in den Server:** Das Paket trägt die Laufzeit in `/etc/docker/daemon.json` ein und lässt Docker die Einstellung neu laden (Signal, ggf. Neustart); die Dokumentation empfiehlt, **vorher alle Container zu entfernen**. Auf einem Server mit vielen anderen Containern ist das ein Eingriff, der Zustimmung braucht. Sysbox wird nicht zur Standard-Laufzeit; der Hub verlangt sie nur für seinen äußeren Container (`runtime: sysbox-runc`).
+- Grenzen im Container: keine Geräte des Servers (der USB-Stick-Zugriff für Backups muss anders gelöst werden), kein eigenes Seccomp-Profil.
+
+**Folge für den Bau:** Der Installer erkennt Sysbox (`docker info`: Laufzeit `sysbox-runc`). Ist es da, wird verschachtelt installiert. Ist es nicht da, zeigt der Installer, was die Installation von Sysbox am Server ändert, und fragt; lehnt der Nutzer ab oder ist das System nicht unterstützt, läuft der Hub als Stack (Weg A), mit gleichen Funktionen. Beide Wege teilen sich die einheitliche Benennung der Container (Voraussetzung für Weg A und für saubere Wegwerf-Container).
+
+**Noch zu klären (Janis):** das System seiner VM (Ubuntu 22.04/24.04 oder Debian 11 wäre unterstützt), und ob dort der Docker-Neustart für Sysbox in Ordnung ist. Ohne eine Testmaschine mit Sysbox lässt sich die Verschachtelung nicht prüfen; auf dem Live-Pi (Debian 13, Hub in Betrieb) wird nichts davon ausprobiert.
+
