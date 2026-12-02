@@ -1,4 +1,4 @@
-"""Live numbers of the server for the administration page (Janis, 23.11.2026): memory, processor, temperature, disk.
+"""Live numbers of the server for the administration page: memory, processor, temperature, disk.
 
 Standard library only: /proc and /sys of the host (the web container sees the host's numbers there, it has no limit of
 its own), `shutil` for the disk. Every function returns plain numbers or None; the page formats them

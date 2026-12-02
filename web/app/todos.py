@@ -1,4 +1,4 @@
-"""The "For you" list of a project (Janis, 16.11.2026): work the user does himself, physically or technically
+"""The "For you" list of a project: work the user does himself, physically or technically
 (hardware, fitting, errands, the tester's checklists). An entry is done once, and the user writes down what he did.
 Decisions are not here: they wait in "waiting for you" in the Manager view.
 

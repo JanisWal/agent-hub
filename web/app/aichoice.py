@@ -1,4 +1,4 @@
-"""Which AIs a user has connected and which one is his standard (Janis, 15.11.2026). Standard library only.
+"""Which AIs a user has connected and which one is his standard. Standard library only.
 
 Every user may have one AI or several (Claude, Mistral, later ChatGPT). One of them is his *standard*: the manager
 chat and the agent runs use it, and the model picker shows only its models. When the standard can not answer (not
@@ -13,7 +13,7 @@ import time
 from . import catalog, credentials, db, serversettings
 
 KEY = "ai.default"
-PREVIOUS = "ai.previous"   # the standard before the current one (Janis, 21.11.2026: it moves to the second place)
+PREVIOUS = "ai.previous"   # the standard before the current one (it moves to the second place)
 REST = "ai.rest."   # + provider: until when its quota is used up (unix time), agent_settings
 
 
@@ -52,7 +52,7 @@ def rest_left(conn: sqlite3.Connection, user_id: int, provider: str, now: int | 
 
 
 def acting_in(conn: sqlite3.Connection, user_id: int, provider: str, now: int | None = None) -> str:
-    """The AI that answers for `provider` now (Janis, 22.11.2026: "ChatGPT is my current AI for a while"): itself, or
+    """The AI that answers for `provider` now ("ChatGPT is my current AI for a while"): itself, or
     while its quota rests the first other AI of the user that is connected and not resting (order_in). The pickers and
     the role pills show this one, so the next question goes straight to it; when the rest is over it is `provider`
     again. Itself, too, when no other AI can."""
@@ -64,7 +64,7 @@ def acting_in(conn: sqlite3.Connection, user_id: int, provider: str, now: int | 
 
 def rest(conn: sqlite3.Connection, user_id: int, provider: str, now: int | None = None) -> None:
     """The AI said its quota is used up: for serversettings.ai_rest minutes the user's other AIs go first, so new
-    questions and runs do not fail at it again and again (Janis, 21.11.2026). It is still asked when no other can."""
+    questions and runs do not fail at it again and again. It is still asked when no other can."""
     minutes = serversettings.ai_rest()
     if not minutes:
         return
@@ -74,7 +74,7 @@ def rest(conn: sqlite3.Connection, user_id: int, provider: str, now: int | None 
 
 
 def ranked_in(conn: sqlite3.Connection, user_id: int) -> list[str]:
-    """The user's connected AIs in the order they are shown and asked (Janis, 21.11.2026: it arranges itself, nobody
+    """The user's connected AIs in the order they are shown and asked (it arranges itself, nobody
     moves it by hand): the standard, the one that was the standard before it, then the others in the catalog's order."""
     have = connected_list(conn, user_id)
     if not have:

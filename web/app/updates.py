@@ -5,7 +5,7 @@ runs (web/app/VERSION, written by deploy/steps/30-code.sh). This module asks the
 once a day by itself, or when the owner asks) and says whether it is newer. The update itself is a host job (hubctl
 `update`): it fetches the code and runs that version's own steps, as update.sh would.
 
-For now every commit on the branch is an update (Janis, 28.11.2026: while the hub is still being built and tested). Later
+For now every commit on the branch is an update (while the hub is still being built and tested). Later
 only released versions count; that decision lives in `latest` alone.
 """
 import json

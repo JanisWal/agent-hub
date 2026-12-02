@@ -39,7 +39,7 @@ class SetupTest(unittest.TestCase):
     # --- before there is an owner
     def test_open_only_without_owner_not_through_the_tunnel_and_for_an_hour(self):
         self.assertTrue(setup.open_for(request()))
-        # Also from a public address for now (Janis, 28.11.2026; limiting it is noted for later, Merkliste 3v)
+        # Also from a public address for now (limiting it is noted for later, Merkliste 3v)
         self.assertTrue(setup.open_for(request(ip="93.184.216.34")))
         self.assertFalse(setup.open_for(request(**{"cf-connecting-ip": "93.184.216.34"})))
         self.assertFalse(setup.open_for(request(), now=setup.STARTED + setup.WINDOW_SECONDS + 1))

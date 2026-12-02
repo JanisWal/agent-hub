@@ -86,7 +86,7 @@
     return item;
   }
 
-  // The thoughts of the AI (Janis, 18.11.2026): open while it works, folded above the answer once it is there, a click
+  // The thoughts of the AI: open while it works, folded above the answer once it is there, a click
   // opens them again. The log is rebuilt on every poll, so the user's choice, the last shown state (a change turns
   // the arrow with a spring) and where a box was scrolled are kept here by message id. Thoughts are plain text.
   var opened = {};
@@ -189,7 +189,7 @@
     if (open) timer = setTimeout(load, 2000);
   }
 
-  // The chat stands at the newest answer (Janis, 15.11.2026). The answers may arrive while the Manager view is still
+  // The chat stands at the newest answer. The answers may arrive while the Manager view is still
   // hidden (the page opens on the board): a hidden list has no height, so scrolling does nothing then. When the list
   // gets its size (the view opens, a tile is resized) it goes to the end again, unless the user scrolled up to read.
   var follow = true;
@@ -216,7 +216,7 @@
     errorBox.textContent = text || "";
   }
 
-  // The field grows with what is written, up to three lines (Janis, 14.11.2026), then it scrolls inside.
+  // The field grows with what is written, up to three lines, then it scrolls inside.
   // max-height in project.css sets the limit; scrollHeight is read after the height went back to one line.
   function fit() {
     input.style.height = "auto";

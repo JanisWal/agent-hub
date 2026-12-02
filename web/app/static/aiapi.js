@@ -23,7 +23,7 @@
         .catch(function () { say(form.dataset.failed); });
     });
 
-    // Remove only the key (Janis, 21.11.2026): the field opens again in place for a new one; the page comes again
+    // Remove only the key: the field opens again in place for a new one; the page comes again
     // when the dialog closes (claude.js, ailink.js read dataset.apiChanged).
     var remove = panel.querySelector("[data-api-remove]");
     if (remove) remove.addEventListener("click", function () {

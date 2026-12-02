@@ -8,7 +8,7 @@
   function $(selector, root) { return (root || document).querySelector(selector); }
   function cards() { return Array.prototype.slice.call(document.querySelectorAll("#board .card")); }
   // Only the board and the trash/archive change (no reload, a running upload goes on); if that fails, the page reloads.
-  // Janis, 19.11.2026 ("like the user list"): every card glides from where it was to its new place (FLIP), a new one
+  // ("like the user list"): every card glides from where it was to its new place (FLIP), a new one
   // fades in, and a context that was unfolded stays unfolded.
   function reload(quietly) {
     var before = {}, open = {};
@@ -96,7 +96,7 @@
     if (add) openItemDialog({ action: "/projects/" + projectId + "/items", kind: add.dataset.kind });
   });
 
-  // A click on a bullet unfolds the context behind it (Janis, 19.11.2026); a double click renames it.
+  // A click on a bullet unfolds the context behind it; a double click renames it.
   document.addEventListener("click", function (event) {
     var title = event.target.closest(".card .card-title.has-details");
     if (!title || event.target.closest(".info-dot")) return;
@@ -231,7 +231,7 @@
   });
 
   // While a task is on its way (the line above the board) or items wait in the queue, the board looks again every few
-  // seconds and swaps in what changed (Janis, 19.11.2026: "I do not see that he works"; 22.11.2026: an item leaves the
+  // seconds and swaps in what changed ("I do not see that he works"; 22.11.2026: an item leaves the
   // board when the programmer takes it); not while dragging, typing or the tab is hidden.
   // Through the page's one timer (core.js): the swap leaves the board alone when nothing changed, and lets cards glide
   // when something did; a failed look waits for the next one instead of reloading the page.

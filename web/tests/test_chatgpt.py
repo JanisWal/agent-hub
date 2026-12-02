@@ -1,4 +1,4 @@
-"""ChatGPT through Codex, the model lists per user and the measured tools (Janis, 21.11.2026)."""
+"""ChatGPT through Codex, the model lists per user and the measured tools."""
 import os
 import tempfile
 import unittest
@@ -163,7 +163,7 @@ class ModelListTest(Base):
 
 
 class StrengthTest(Base):
-    """Weak, middle, strong instead of levels for an AI whose models have none (Janis, 27.11.2026)."""
+    """Weak, middle, strong instead of levels for an AI whose models have none."""
 
     def test_the_strength_comes_from_general_marks_only(self):
         cases = {"mistral-tiny-2701": "fast", "magistral-medium-2609": "balanced", "glm-6-flash": "fast",

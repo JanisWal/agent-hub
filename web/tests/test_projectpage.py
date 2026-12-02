@@ -1,4 +1,4 @@
-"""The project page as Janis sketched it (07.11.2026): name in the top bar, trash and archive next to
+"""The project page as sketched (07.11.2026): name in the top bar, trash and archive next to
 the gear, a board of lines with green and red buttons, angular stations on the left."""
 import dataclasses
 import os
@@ -79,7 +79,7 @@ class ProjectPageTest(unittest.TestCase):
 
     def test_suggestions_stand_in_the_list_with_two_pills(self):
         page = self.html()
-        idea = page[page.index("An idea") - 300:page.index("An idea") + 700]   # Janis, 19.11.2026: text pills
+        idea = page[page.index("An idea") - 300:page.index("An idea") + 700]   # text pills
         self.assertIn('class="sq-btn go" type="button" data-action="accept">Annehmen', idea)   # square, green
         self.assertIn('class="sq-btn stop" type="button" data-action="reject">Ablehnen', idea)  # square, red
         self.assertIn("proposed", idea)
@@ -215,7 +215,7 @@ class ProjectPageTest(unittest.TestCase):
             self.assertNotIn(gone, page)                                       # the old Web/Code buttons are gone
         header = page[page.index('id="chat"'):]
         header = header[:header.index('id="chat-log"')]
-        # a pill next to the model in the chat header (Janis, 14.11.2026), red while pressed (open internet)
+        # a pill next to the model in the chat header, red while pressed (open internet)
         tools = header[header.index('class="m-chat-tools"'):header.index("</header>")]
         self.assertIn('id="manager-net"', tools)
         self.assertLess(tools.index('id="manager-net"'), tools.index('id="manager-model"'))   # left of the model
@@ -231,7 +231,7 @@ class ProjectPageTest(unittest.TestCase):
         self.assertNotIn(".m-switch", css_of("project.css"))
 
     def test_the_waiting_line_names_the_ai_in_use(self):
-        """Janis, 14.11.2026: "Claude answers" must follow the provider, another AI brings its own name."""
+        """"Claude answers" must follow the provider, another AI brings its own name."""
         html = self.html()
         self.assertIn('data-waiting="{name} antwortet" data-ai="Claude"', html)   # chat.js fills in the chosen model's AI
 
@@ -268,7 +268,7 @@ class ProjectPageTest(unittest.TestCase):
         self.assertIn("[hidden] { display: none !important; }", css_of("project.css"))
 
     def test_each_view_has_its_own_pair_of_round_buttons(self):
-        """Janis, 11.11.2026: each area keeps its own controls. Since 14.11.2026 the Manager view has the same two
+        """each area keeps its own controls. Since 14.11.2026 the Manager view has the same two
         buttons with its own jobs (chat archive, trash of the files); the board's pair is hidden there and vice versa."""
         script = css_of("stations.js")
         self.assertIn('document.body.classList.toggle("manager-open", name === "manager")', script)

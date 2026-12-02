@@ -143,9 +143,9 @@ class ProjectsTest(unittest.TestCase):
 
     def test_profile(self):
         self.assertEqual(self.me.name, "me")
-        users.set_profile(self.me.id, "  Janis ", "en")
+        users.set_profile(self.me.id, "  Alex ", "en")
         user = users.check_login("me@example.com", "correct horse")
-        self.assertEqual((user.name, user.language), ("Janis", "en"))
+        self.assertEqual((user.name, user.language), ("Alex", "en"))
         users.set_profile(self.me.id, "", "de")
         self.assertEqual(users.check_login("me@example.com", "correct horse").name, "me")
         with self.assertRaises(ValueError):

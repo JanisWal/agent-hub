@@ -1,4 +1,4 @@
-"""The project's code as a ZIP for the user (Janis, 21.11.2026): only his own projects, the runner makes it, it goes after
+"""The project's code as a ZIP for the user: only his own projects, the runner makes it, it goes after
 an hour and with its project."""
 import io
 import os

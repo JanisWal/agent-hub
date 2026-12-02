@@ -1,4 +1,4 @@
-// Splitters between two tiles of a column (DESIGN.md, "Trenner"; Janis, 14.11.2026): a thin rounded bar that shows
+// Splitters between two tiles of a column (DESIGN.md, "Trenner"): a thin rounded bar that shows
 // when the pointer is over the gap; drag it up or down to give one tile more height than the other, like the divider
 // between two windows. It snaps to a fine grid (every line of the tiles, 22.11.2026), arrow keys go from line to line,
 // a double click puts it back. The choice is kept per browser
@@ -16,12 +16,12 @@
     var col = split.parentNode, name = split.dataset.split;
     var a = split.previousElementSibling, b = split.nextElementSibling;
     if (!a || !b) return;
-    // A tile may give way down to its header (Janis, 14.11.2026): below its usual minimum its content fades out
+    // A tile may give way down to its header: below its usual minimum its content fades out
     // (--fold from 1 to 0), so the other tile can show all it has. The usual minimum is read before the CSS of a
     // shared column sets it to 0.
     var natural = [a, b].map(function (tile) { return parseFloat(getComputedStyle(tile).minHeight) || 80; });
     function extra(tile) { return tile.querySelector(":scope > .split-extra"); }
-    // A tile with a part marked .split-extra (the status text, Janis 17.11.2026) rests where everything but that part
+    // A tile with a part marked .split-extra (the status text) rests where everything but that part
     // shows, with its own padding below (harmonious, not cut), and opens only as far as that part reaches (no empty
     // block). Measured from where the children really are, margins included.
     function bottom(tile, withoutExtra) {
@@ -40,7 +40,7 @@
     function folded(tile) {   // where the content starts to fade (with an extra: all but the extra shows)
       return extra(tile) ? bottom(tile, true) : headerOnly(tile);
     }
-    // Snap points, a fine grid (Janis, 22.11.2026: "much, much finer"): every line of text and every element without
+    // Snap points, a fine grid ("much, much finer"): every line of text and every element without
     // children inside each part of the tile (a bar, a row of numbers, a list entry), and the bottom of each part, with
     // the tile's own padding below, so a snapped tile never cuts a line in half. Each point knows its part and its line
     // there, so the tile can find the same place again when the content changes (resnap).
@@ -151,12 +151,12 @@
       return best ? best.s : null;
     }
     // A tile with an extra (the status) always opens at its resting height, never at a height pulled for another
-    // project with a longer or shorter text (Janis, 18.11.2026): its choice lasts only while the page is open.
+    // project with a longer or shorter text: its choice lasts only while the page is open.
     var kept = !extra(a), pulled = null;
     function chosen() { return kept ? load(name) : pulled; }
     function keep(value) { if (kept) store(name, value); else pulled = value; }
     if (!kept) store(name, null);   // a height saved before 18.11.2026 is not read any more; remove after 01.01.2027
-    // The edge it snapped to, not a number (Janis, 22.11.2026): when the text of a part changes (a new status, other
+    // The edge it snapped to, not a number: when the text of a part changes (a new status, other
     // numbers), the tile follows that edge and stays at the same part.
     var snapped = null;
     function place(list) {   // the point of the same part and line; a part that got shorter: its last line

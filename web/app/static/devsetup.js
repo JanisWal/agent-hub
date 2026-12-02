@@ -1,4 +1,4 @@
-// The setup assistant of a device (Janis, 17.11.2026): one step at a time with "back" and "next", opened after a new
+// The setup assistant of a device: one step at a time with "back" and "next", opened after a new
 // device and from the device window, never by itself. Steps: system and SSH user, switch on SSH, own user, access
 // (make a key: only its public line comes back; or a password; or an own key), rights for the buttons (or the
 // Windows module for updates), password sign-in off (optional), trust the host key, test. Commands come from the

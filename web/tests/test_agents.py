@@ -138,7 +138,7 @@ CHANGE = ("app.py | 2 +-", "diff --git a/app.py b/app.py\n+print(1)\n")
 
 
 class ChainTest(Base):
-    """The chain as Janis describes it (KONZEPT-AGENTEN.md 10): the board is the queue, the item leaves it when the
+    """The chain as described (KONZEPT-AGENTEN.md 10): the board is the queue, the item leaves it when the
     programmer takes it, programmer -> tests -> tester -> reviewer until all agree, then merge and documentation."""
 
     def run_stage(self, result, report="", change=True, **kw):

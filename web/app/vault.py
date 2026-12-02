@@ -1,4 +1,4 @@
-"""Encryption of secrets kept in the database (device keys and passwords; Janis, 17.11.2026: asymmetric).
+"""Encryption of secrets kept in the database (device keys and passwords; asymmetric).
 
 age, through the package `pyrage` (no own cryptography). The web service has only the PUBLIC key (`HUB_VAULT_PUBLIC`,
 an "age1…" recipient from the .env): it can lock a secret away but never open it again, not even by mistake. The

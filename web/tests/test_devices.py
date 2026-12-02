@@ -304,7 +304,7 @@ class DevicesTest(unittest.TestCase):
         html = devicepage.tile("de", devices.list_devices(self.user.id, self.project.id))
         self.assertIn('class="dev-led"', html)
         self.assertIn('data-btn="power"', html)
-        self.assertNotIn('192.168.1.5', html)                                   # no IP in the row (Janis)
+        self.assertNotIn('192.168.1.5', html)                                   # no IP in the row
         plain = self.make("Plain", "plain.local")
         self.assertIn("disabled", devicepage.row("de", devices.get(self.user.id, plain.id)))   # nothing before setup
         self.assertIn("Diesen Namen", devicepage.dialogs("de"))

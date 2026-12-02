@@ -1,4 +1,4 @@
-"""The written status of a project (KONZEPT-AGENTEN.md 9.7; Janis 17.11.2026): a headline and one or two sentences that
+"""The written status of a project (KONZEPT-AGENTEN.md 9.7): a headline and one or two sentences that
 an AI writes from a short digest of the project, shown in bold on the Status tile instead of the counted wording.
 
 Why a digest and not the manager chat's context: the status only needs the gist of everything (state, topic, open
@@ -10,7 +10,7 @@ to-dos, due checks, the devices by name and the previous status. The AI answers 
 When a round runs (`scan`, called from the runner's chat poll, at most every SCAN_EVERY seconds): only for projects
 whose facts changed since the last round (`fingerprint`, a hash of the digest without dates). While the project is
 worked on (`active`: a task of it is on its way, or its manager chat was used in the last ACTIVE_WINDOW seconds) every
-ACTIVE_GAP (Janis, 22.11.2026: write, check whether work goes on, wait two minutes, write ...); otherwise at most every
+ACTIVE_GAP (write, check whether work goes on, wait two minutes, write ...); otherwise at most every
 MIN_GAP, after an important event (a task waits for the user, escalated or finished, a run failed) already after
 URGENT_GAP and whatever the cap, and at most DAILY_MAX such quiet rounds per user and day. The user's "write it again" has no limit
 (`request`). A round needs no free AI slot: it is small and runs beside the agent runs (chat.claim_next). A project
@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from . import aichoice, catalog, checks, db, devices, memory, reply, status as statusmod, workflow
 
 SCAN_EVERY = 60           # seconds between two looks for projects that need a round
-ACTIVE_GAP = 120          # a project being worked on gets a new round this often (Janis, 22.11.2026)
+ACTIVE_GAP = 120          # a project being worked on gets a new round this often
 ACTIVE_WINDOW = 600       # its manager chat used this recently counts as being worked on
 MIN_GAP = 6 * 3600        # a project gets a new round at most this often (3 h until 20.11.2026: tokens)
 URGENT_GAP = ACTIVE_GAP   # ... or this soon after an important event, without the daily cap (20 min until 22.11.2026)
@@ -293,7 +293,7 @@ def scan(conn: sqlite3.Connection, now: int | None = None, force: bool = False) 
 
 
 def request(user_id: int, project_id: int, now: int | None = None) -> str:
-    """The user asks for a new status now, as often as he likes (Janis, 22.11.2026). 'queued', 'wait' (one is on its
+    """The user asks for a new status now, as often as he likes. 'queued', 'wait' (one is on its
     way: that one comes), 'none' (no AI connected) or 'missing' (not his project)."""
     now = int(now if now is not None else time.time())
     with db.connect() as conn:

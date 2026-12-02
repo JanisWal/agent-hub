@@ -1,4 +1,4 @@
-"""What the hub tells an AI: one package per role and occasion, with only what that role needs (Janis, 20.11.2026).
+"""What the hub tells an AI: one package per role and occasion, with only what that role needs.
 
 The hub is the brain, the AI only does the work (KONZEPT-AGENTEN.md 9). Every package is built here, the same for every
 AI, from the data of the job's owner only, and goes to the AI on stdin. Order: the rules (the same for a role, so the
@@ -117,7 +117,7 @@ ASK_RULE = (
     "end with RESULT: question; the task waits and its next run gets the answer. If it does not, do what is safest, go "
     "on, and the answer comes with a later run."
 )
-# Janis 22.11.2026: roles waited for files nobody had and left browser checks to the user. <env> is only for the real
+# roles waited for files nobody had and left browser checks to the user. <env> is only for the real
 # world; a missing file gets a sample, a look gets a screenshot.
 ENV_RULE = (
     "<env>what is needed and what for</env> is only for what no role can do with its tools, out in the real world: "

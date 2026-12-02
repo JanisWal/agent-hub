@@ -1,4 +1,4 @@
-"""The settings a small server needs and a big one does not (Janis, 21.11.2026): chosen by owner or superadmin, given
+"""The settings a small server needs and a big one does not: chosen by owner or superadmin, given
 to every job, checked again by the runner; the test browser named only when it is on."""
 import asyncio
 import os

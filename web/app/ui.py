@@ -11,14 +11,14 @@ from . import ai_link, aichoice, claude_link, db, usage
 
 
 def info_dot(label: str, text: str) -> str:
-    """The "i" of DESIGN.md (section 4, Janis 14.11.2026): explains a control in our own tip on hover, focus, click or
+    """The "i" of DESIGN.md (section 4): explains a control in our own tip on hover, focus, click or
     tap, instead of a line of text that takes room. `label` and `text` are plain text (escaped here)."""
     return (f'<button type="button" class="info-dot" data-tip="{esc(text)}" aria-label="{esc(label)}: {esc(text)}">'
             f'{icon("info")}</button>')
 
 
 def fold(title: str, body: str, css: str = "", open_wide: bool = False) -> str:
-    """A part that folds open (Janis, 28./29.11.2026): a quiet head with the hub's two-stroke arrow, the body glides open
+    """A part that folds open: a quiet head with the hub's two-stroke arrow, the body glides open
     and shut with the spring (core.js). `title` is plain text, `body` HTML. `open_wide`: open from the start on a wide
     screen (the guides beside a step of the set-up)."""
     return (f'<div class="fold{" " + css if css else ""}"{" data-open-wide" if open_wide else ""}>'
@@ -52,8 +52,7 @@ def model_picker(lang: str, prefix: str, model: str, effort: str, *, label_model
                  label_effort: str = "picker_effort", css: str = "m-select", setting: bool = True,
                  providers: tuple[str, ...] = (catalog.DEFAULT_PROVIDER,), allowed: dict | None = None,
                  names: dict | None = None) -> str:
-    """Two drop-downs in our own style, AI model and effort level, built from the list in catalog.py (Janis,
-    14.11.2026). Used wherever a model is chosen: manager chat, regular checks, the roles. The level list holds every
+    """Two drop-downs in our own style, AI model and effort level, built from the list in catalog.py. Used wherever a model is chosen: manager chat, regular checks, the roles. The level list holds every
     level of the provider; levels the chosen model does not have are hidden, and static/picker.js keeps that right
     when the model changes (`data-levels`, `data-defaults`). For an AI chosen by strength (catalog.by_strength) a third
     box takes the place of the levels: weak, middle, strong (`data-strengths`), and picker.js shows only the models of
@@ -380,7 +379,7 @@ def _toggle(lang: str) -> str:
 
 
 def _make_default(lang: str, provider: str) -> str:
-    """"Use as standard" (Janis, 15.11.2026): a small round green button with a star at the top right of the row of a
+    """"Use as standard": a small round green button with a star at the top right of the row of a
     connected AI that is not the standard, above its "disconnect" (the spot of the arrow in the first row), so the
     row keeps one line (ailink.js). Name and explanation in the tip."""
     label = esc(i18n.t(lang, "ai_default_short"))
@@ -389,12 +388,12 @@ def _make_default(lang: str, provider: str) -> str:
 
 
 def _shown(state: str, api_on: bool) -> str:
-    """The state a row of an AI with a plan shows: connected also when only its API key is (Janis, 21.11.2026)."""
+    """The state a row of an AI with a plan shows: connected also when only its API key is."""
     return "connected" if api_on and state in ("none", "") else state
 
 
 def copy_button(lang: str) -> str:
-    """The copy button (Janis, 21.11.2026: codes, tokens and commands copy with one click). It copies the text of the
+    """The copy button (codes, tokens and commands copy with one click). It copies the text of the
     `[data-copy-text]` in its `.copy-box` (core.js); in a `.copy-box.copy-click` (a short code) a click on the text
     copies too. For a moment it shows "copied" in place. Scripts clone it from `#copy-tpl` (settings_bar)."""
     label, done = esc(i18n.t(lang, "copy")), esc(i18n.t(lang, "copied"))
@@ -403,7 +402,7 @@ def copy_button(lang: str) -> str:
 
 
 def _status(lang: str, text_key: str, attrs: str, manage: str = "", plan: str = "") -> str:
-    """The state of a row is its one button (Janis, 23.11.2026: no underlined links beside it): it glows under the
+    """The state of a row is its one button (no underlined links beside it): it glows under the
     pointer in the colour of its state and opens the dialog of the AI, which offers what fits the state (connect,
     renew, disconnect; claude.js, ailink.js). `attrs` say which dialog and how it starts; "connected" of an AI with a
     plan and a key (`manage`) opens the dialog with both halves as they are, `plan` tells whether the plan is signed in."""
@@ -448,9 +447,9 @@ def _key_row(lang: str, provider: str, state: str, first: bool = False, as_defau
     )
 
 
-# AIs that get an adapter of their own later (Janis, 21.11.2026): their programs do more than the general way.
+# AIs that get an adapter of their own later: their programs do more than the general way.
 SOON = ("GitHub Copilot",)
-# AIs that are a ready-made entry of the "Other AI" dialog (Janis, 23.11.2026): their name, the address of their API in
+# AIs that are a ready-made entry of the "Other AI" dialog: their name, the address of their API in
 # the OpenAI format and the page where the user makes a key. No adapter of their own: they work through the hub's tool
 # loop (runner/hubloop.py) in every role. Fixed here, never from a request.
 PRESETS = {"Gemini": {"endpoint": "https://generativelanguage.googleapis.com/v1beta/openai",
@@ -466,7 +465,7 @@ def _preset_row(lang: str, name: str, preset: dict) -> str:
 
 
 def _add_row(lang: str) -> str:
-    """The open tile (Janis, 21.11.2026): always there while a place is free, to connect one more AI of any kind with
+    """The open tile: always there while a place is free, to connect one more AI of any kind with
     an API in the OpenAI format."""
     status = _status(lang, "custom_add_line", 'data-key-open="custom" data-status="none"')
     return (f'<div class="setting service" id="key-row-custom"><span class="setting-label">'
@@ -497,7 +496,7 @@ def _api_lines(lang: str, user_id: int) -> dict[str, str]:
 
 
 def api_panel(lang: str, provider: str, user_id: int) -> str:
-    """The right half of the dialog of Claude and ChatGPT (Janis, 21.11.2026): the user's API key next to the plan, its
+    """The right half of the dialog of Claude and ChatGPT: the user's API key next to the plan, its
     state and settings (credentials.py). Sent by aiapi.js; the key leaves the page once and is never shown again."""
     from . import credentials
     with db.connect() as conn:
@@ -536,7 +535,7 @@ def api_panel(lang: str, provider: str, user_id: int) -> str:
 
 
 def _disconnect_text(lang: str, provider: str, user_id: int, plain: str) -> str:
-    """"Disconnect" in the drawer removes the plan and the API key (Janis, 21.11.2026); the text says so when there
+    """"Disconnect" in the drawer removes the plan and the API key; the text says so when there
     is a key. One by one in the dialog behind "Connected"."""
     from . import credentials
     with db.connect() as conn:
@@ -590,8 +589,7 @@ def _parts(tokens: dict, seconds: dict, label) -> list[tuple[str, int, int]]:
 def _usage_block(lang: str, key: str, title: str, item: dict, project: bool, names: dict[str, str], now: int) -> str:
     """The window of one AI. The scope of the page comes first and big: on a project page that project (today, the last 7
     days, this project; all projects only quiet at the bottom), on any other page all projects, in more detail (taller
-    bars, the split by project). Important things in front with bars, the rest quiet and one at a time (Janis,
-    23.11.2026). Every number comes in two views (tokens and time), the window's switch picks one."""
+    bars, the split by project). Important things in front with bars, the rest quiet and one at a time. Every number comes in two views (tokens and time), the window's switch picks one."""
     t = lambda k: esc(i18n.t(lang, k))   # noqa: E731
     spent = item["time"]
     cards = [("usage_today", "today"), ("usage_week", "week"), ("usage_project", "project") if project else ("usage_total", "total")]
@@ -626,7 +624,7 @@ def _usage_block(lang: str, key: str, title: str, item: dict, project: bool, nam
 
 
 def _usage_dialog(lang: str, used: dict, names: dict[str, str], project: bool, now: int | None = None) -> str:
-    """What each AI used (Janis, 23.11.2026): a block per AI (the button of its row opens it) and below, small, all AIs
+    """What each AI used: a block per AI (the button of its row opens it) and below, small, all AIs
     together. Tokens are counted differently by each AI (how it cuts the text, what it takes from its cache), so the sum
     is a rough overview: the "i" says so. The switch at the top shows the same in time: the sum of the time of every call,
     so chats and runs that go at the same time all count (the "i" of the switch says so)."""
@@ -683,8 +681,8 @@ def _key_dialogs(lang: str, user_id: int) -> str:
 def _service_rows(lang: str, claude_state: str, key_states: dict[str, str] | None = None,
                   connected: tuple[str, ...] = (), api: dict | None = None,
                   custom: list[dict] | None = None, paused: bool = False, used: dict | None = None) -> str:
-    """The AIs and the chat history button (Janis, 15.11.2026). On top the standard AI with the arrow; below, folded
-    (Janis, 11.11.2026: the list grows with every AI), the others. The order arranges itself (Janis, 21.11.2026):
+    """The AIs and the chat history button. On top the standard AI with the arrow; below, folded
+    (the list grows with every AI), the others. The order arranges itself:
     `connected` comes ranked (aichoice.ranked: the standard, the one before it, the other connected ones), then the AIs
     that are not connected in a fixed order (Claude, Mistral, ChatGPT, the further AIs: ai_link.custom_rows), the open
     tile and the placeholders (SOON); nothing unconnected stands between connected ones.
@@ -733,7 +731,7 @@ def _service_rows(lang: str, claude_state: str, key_states: dict[str, str] | Non
     others = "\n        ".join(rest)
     clear = (f'<button class="clear-btn" type="button" id="chat-clear-open">'
              f'{esc(i18n.t(lang, "chat_clear"))}</button>')
-    # The emergency switch (Janis, 22.11.2026), like "delete chat history" above it: red while the agents may work,
+    # The emergency switch, like "delete chat history" above it: red while the agents may work,
     # green "go on" while they are paused (static/aipause.js swaps text and colour without a reload).
     pause = (f'<button class="clear-btn pause-btn{" paused" if paused else ""}" type="button" id="ai-pause" '
              f'aria-pressed="{"true" if paused else "false"}" data-pause="{esc(i18n.t(lang, "ai_pause"))}" '

@@ -102,7 +102,7 @@ class ChatQueueTest(Base):
         self.assertEqual((last.status, last.answer), ("failed", "Timeout: no answer in time."))
 
     def test_every_answer_goes_into_the_archive_and_stays_there(self):
-        """Janis, 14.11.2026: an archive of all chats, only for the user; clearing the chat leaves it alone, and the
+        """an archive of all chats, only for the user; clearing the chat leaves it alone, and the
         manager never reads it."""
         self.connect(self.a)
         first = chat.send(self.a.id, self.pa.id, "What about the relay?").id
@@ -358,7 +358,7 @@ class ChatRoutesTest(Base):
         self.assertIn("No AI is connected", routes.ask(self.pb.id, "x", user=english).body.decode())  # B has no AI
 
     def test_a_failure_shows_only_its_kind(self):
-        """Janis, 14.11.2026: a short text, not what Claude Code said; the menu learns of a lost sign-in."""
+        """a short text, not what Claude Code said; the menu learns of a lost sign-in."""
         self.connect(self.a)
         job_id = chat.send(self.a.id, self.pa.id, "q").id
         chat.claim_next()

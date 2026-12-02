@@ -1,4 +1,4 @@
-"""The account page (Janis, 18.11.2026): name, language, password, colour mode (placeholder) and deleting the own
+"""The account page: name, language, password, colour mode (placeholder) and deleting the own
 account; the drawer only leads there."""
 import dataclasses
 import os

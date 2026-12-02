@@ -1,4 +1,4 @@
-"""The project's code as a ZIP to download (Janis, 21.11.2026: "I can not get at what is being programmed"). Standard
+"""The project's code as a ZIP to download ("I can not get at what is being programmed"). Standard
 library only.
 
 Only the runner can read the code (its repos stay apart from the web service). So the user asks here (`request`): the

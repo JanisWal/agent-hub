@@ -97,7 +97,7 @@ def _switch(attr: str, label: str, text: str, on: bool, lang: str, off: bool = F
 
 
 def _row(actor: User, account: User, lang: str) -> str:
-    """One account. Every action has a fixed place, so the columns line up from row to row (Janis, 16.11.2026):
+    """One account. Every action has a fixed place, so the columns line up from row to row:
     Superadmin (owner only), Admin, then crown or invitation link (never both: the crown needs a chosen password,
     the link a start password), key, trash. A place that does not apply stays empty."""
     you = f' <span class="you">({esc(i18n.t(lang, "you"))})</span>' if account.id == actor.id else ""

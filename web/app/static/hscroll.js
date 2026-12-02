@@ -1,4 +1,4 @@
-// A row that scrolls sideways ([data-hscroll], Janis 22.11.2026: the AIs of a role): the side wheel of a mouse and
+// A row that scrolls sideways ([data-hscroll], the AIs of a role): the side wheel of a mouse and
 // shift with the wheel scroll it natively; the plain wheel scrolls it too while the row is wider than its box; with the
 // mouse it can be dragged. A drag is no click: a button in the row is not pressed when the row was moved.
 (function () {

@@ -56,7 +56,7 @@ class MemoryBase(Base):
 
 
 class MemoryFolderTest(MemoryBase):
-    """Janis, 14.11.2026: fixed memory files per project, all given to whatever AI answers, any of them kept up."""
+    """fixed memory files per project, all given to whatever AI answers, any of them kept up."""
 
     def test_the_fixed_files_are_made_once(self):
         self.assertEqual(memory.ensure_skeleton(self.a.id, self.pa.id, "de"), 5)
@@ -69,7 +69,7 @@ class MemoryFolderTest(MemoryBase):
         self.assertEqual(memory.ensure_skeleton(self.b.id, self.pa.id, "de"), 0)       # never in someone else's project
 
     def test_a_file_of_the_same_name_with_another_label_is_never_written(self):
-        """Janis, 16.11.2026: the manager writes only to the memory files; a manual elsewhere stays as it is."""
+        """the manager writes only to the memory files; a manual elsewhere stays as it is."""
         manual = self.put(self.a, self.pa, "anleitung.md", b"# Relais\nOriginal")
         files.update(self.a.id, manual.id, "anleitung.md", category="documents")
         self.assertFalse(memory.save_memory(self.a.id, self.pa.id, "# Neu", "anleitung.md"))   # its name at the top: no
@@ -109,7 +109,7 @@ class MemoryFolderTest(MemoryBase):
 
 
 class ArchiveTest(MemoryBase):
-    """Janis, 15.11.2026: ARCHIVE.md keeps what once existed, was dropped or changed, and why. It only grows."""
+    """ARCHIVE.md keeps what once existed, was dropped or changed, and why. It only grows."""
 
     def text(self, name="ARCHIVE.md"):
         return next(files.read_text(self.a.id, f.id) for f in files.list_files(self.a.id, self.pa.id) if f.name == name)
@@ -385,7 +385,7 @@ if __name__ == "__main__":
 
 
 class EditParseTest(unittest.TestCase):
-    """Janis, 16.11.2026: targeted changes instead of the whole text; by section since 20.11.2026."""
+    """targeted changes instead of the whole text; by section since 20.11.2026."""
 
     def test_sections_appends_and_line_breaks_inside_the_tags(self):
         parsed = memory.parse_answer(
@@ -493,7 +493,7 @@ class EditTest(MemoryBase):
 
 
 class AgentFilesTest(MemoryBase):
-    """Janis, 16.11.2026: the user's files go to every chat and run as a list; the runner mounts them read-only."""
+    """the user's files go to every chat and run as a list; the runner mounts them read-only."""
 
     def test_the_chat_job_names_the_files_and_links_of_its_project_only(self):
         manual = self.put(self.a, self.pa, "Anleitung.pdf", b"%PDF")

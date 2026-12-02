@@ -1,4 +1,4 @@
-"""ChatGPT through Codex (Janis, 21.11.2026): sign-in with the ChatGPT account (no API, no extra cost), tokens kept by the
+"""ChatGPT through Codex: sign-in with the ChatGPT account (no API, no extra cost), tokens kept by the
 runner only, runs with a ticket. Standard library only.
 
 Sign-in: `codex login --device-auth` in a throwaway container (launcher.build_codex_login_command) prints a link and a

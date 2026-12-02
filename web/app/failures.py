@@ -1,4 +1,4 @@
-"""Why an AI's answer or run failed, in one place for the manager chat and the agent runs (Janis, 21.11.2026: "You've hit
+"""Why an AI's answer or run failed, in one place for the manager chat and the agent runs ("You've hit
 your 5-hour limit" was not seen as a used-up quota, so neither the API key nor the next AI took over). Standard library.
 
 Kinds: "server" (our own fault: a saved credential the server can not read; nothing is deleted), "plan" (the account's

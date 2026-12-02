@@ -18,12 +18,12 @@
   });
 
   // Reload after our own change: no entrance animation again, and stay where you were (lists scroll).
-  // Reload as little as possible (Janis, 14.11.2026, a design rule: a reload broke a running upload). `swap(ids)`
+  // Reload as little as possible (a design rule: a reload broke a running upload). `swap(ids)`
   // fetches the page again and puts the new content of these elements in place; the elements themselves stay, so
   // listeners on them keep working. Work that a reload would break holds it (`hold(true)` ... `hold(false)`): a
   // reload asked for meanwhile waits until nothing is held.
   //
-  // One way to update every page (Janis, 22.11.2026: "fast, at once, without the user noticing a reload"):
+  // One way to update every page ("fast, at once, without the user noticing a reload"):
   // - swap(ids): all swaps asked for in the same moment share one request; a part whose content is what the server
   //   sent last time is left alone (nothing flickers, an opened detail stays open).
   // - act(url, body, {gone, parts}): an action the user sees at once. `gone` (a row, a card) folds away with a spring
@@ -259,7 +259,7 @@
     });
   }
 
-  // "Back" goes where you came from (Janis, 17.11.2026: from a project to /admin and back into the project, with its
+  // "Back" goes where you came from (from a project to /admin and back into the project, with its
   // view such as #manager). Every page with no back link of this kind notes itself; a link marked data-back-last
   // goes to the last noted page. A convenience: without storage it stays the link's own address.
   var backLink = document.querySelector("a[data-back-last]");
@@ -272,7 +272,7 @@
     } catch (e) {}
   }
 
-  // Codes, tokens and commands copy with one click (Janis, 21.11.2026): the copy button beside them (ui.copy_button),
+  // Codes, tokens and commands copy with one click: the copy button beside them (ui.copy_button),
   // in a .copy-click box also the text itself. The button says "copied" in place for a moment. Without the clipboard
   // (an old browser, no permission) the text is selected, ready for Cmd+C.
   function copyButton() {
@@ -329,7 +329,7 @@
 
   // "More AIs": the arrow in the Claude block of the drawer opens or closes the list of the other services.
   // On the document, so it still works after the rows were swapped (ailink.js, "use as standard").
-  // It glides (Janis, 22.11.2026: the tiles jumped apart and together): the first AI's block grows to its tools and
+  // It glides (the tiles jumped apart and together): the first AI's block grows to its tools and
   // usage, the list grows out of nothing, both with the spring and interruptible; closed, the list is hidden again.
   var aiSprings = [];
   function glideHeight(el, from, to, done) {
@@ -344,11 +344,11 @@
     aiSprings.push(s);
     s.to(to);
   }
-  // All AI tiles are as high as the highest one (Janis, 23.11.2026): with the list open, every tile gets the height of the
+  // All AI tiles are as high as the highest one: with the list open, every tile gets the height of the
   // highest as its minimum (--tile-h on the panel, app.css); folded, the top tile stays compact. Measured with the
   // minimum taken away, so a tile that got smaller (shorter text, another language) shrinks the others again.
   // When the open list does not fit the window, the tool lines of the tiles go (class "compact") and the tiles shrink: no
-  // scrolling where the window is big enough (Janis, 23.11.2026).
+  // scrolling where the window is big enough.
   function equalizeTiles() {
     var panel = document.getElementById("settings-panel"), more = document.getElementById("ai-more");
     if (!panel) return;
@@ -411,7 +411,7 @@
   var toggle = document.getElementById("settings-toggle");
   if (drawer && toggle) {
     var setOpen = function (open) {
-      if (open) foldAis();   // the list of the other AIs always starts folded (Janis, 23.11.2026)
+      if (open) foldAis();   // the list of the other AIs always starts folded
       drawer.classList.toggle("open", open);
       toggle.setAttribute("aria-expanded", String(open));
     };
@@ -474,7 +474,7 @@
       select.parentNode.classList.add("open");   // turns the arrow
       select.setAttribute("aria-expanded", "true");
     }
-    // Outside a dialog the list floats in its own holder under <body> while it is open (Janis, 21.11.2026): a tile
+    // Outside a dialog the list floats in its own holder under <body> while it is open: a tile
     // that clips (the manager chat pulled small) or lies below its neighbour can not cut it off. It opens below the
     // box, or above when there is more room there, and is never taller than the room it has. A dialog is in the
     // browser's top layer, so a list in a dialog stays where it is.
@@ -510,7 +510,7 @@
       if (isOpen() && !menu.contains(event.target)) close();
     }, true);
 
-    // Opened with mouse or finger, the focus goes again when the list closes (Janis, 14.11.2026: the glow of the
+    // Opened with mouse or finger, the focus goes again when the list closes (the glow of the
     // focus stayed on the capsule after closing). With the keyboard the focus stays, as it should.
     var byPointer = false;
     function close() {
@@ -531,9 +531,9 @@
     menu.addEventListener("pointerdown", function (event) { touched = event.pointerType === "touch"; });
 
     // The whole block opens the list, not only the line with the value: the arrow, the small label and the
-    // padding count too (Janis, 11.11.2026: same click area as the arrow of the AI list).
+    // padding count too (same click area as the arrow of the AI list).
     // The select itself takes no pointer at all (app.css: pointer-events: none): iPhone Safari opened its own
-    // picker on a tap, which preventDefault on mousedown cannot stop (Janis, 14.11.2026). The block takes the
+    // picker on a tap, which preventDefault on mousedown cannot stop. The block takes the
     // tap instead; its click is cancelled too, so the label never hands the tap on to the select. On a touch
     // screen the select is not focused either, so no system picker can come up; keyboards still use it.
     var box = select.parentNode;

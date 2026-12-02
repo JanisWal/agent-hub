@@ -1,4 +1,4 @@
-"""The manager chat of a project (Manager view, Janis 07.11.2026): the user's own Claude as the advising
+"""The manager chat of a project (Manager view): the user's own Claude as the advising
 manager of this project, hardware included.
 
 One question and one answer at a time, in a container with the project's files and code read-only (/files, /code). What the manager knows
@@ -28,10 +28,10 @@ MAX_STORED = 100         # messages kept per user, the oldest go first
 MODES = ("all", "apart")   # what a user may choose; "brief" (no tools) and "sort" (no web) are the hub's own
                            # jobs: status rounds and plans for the folders (statusnote.py, autofolders.py)
 NET_TO_MODE = {"together": "all", "apart": "apart"}
-# Why a question failed, read from the reason the runner sent (Janis, 14.11.2026: show a short text, not what Claude
+# Why a question failed, read from the reason the runner sent (show a short text, not what Claude
 # Code says). The reason stays in the answer column for looking into problems; the page only gets the kind.
 FAILURES = ("auth", "timeout", "steps", "limit", "server", "plan", "other")
-# A question whose AI fails like this goes to the user's next AI (aichoice.order_in), Janis 15.11.2026; the kinds and
+# A question whose AI fails like this goes to the user's next AI (aichoice.order_in), the kinds and
 # their patterns are shared with the agent runs (failures.py).
 FALLBACK_KINDS = failures.SWITCH
 
@@ -186,8 +186,8 @@ def claim_next(now: int | None = None) -> ChatJob | None:
         _drop_stale(conn, now)
         statusnote.scan(conn, now)   # the written status of projects that changed (statusnote.py), every minute or so
         # As many AI containers at once as the owner allows (agent runs included); a status round is small and runs
-        # beside them anyway (Janis, 22.11.2026: the status must not wait for a run of twenty minutes), and so does a
-        # plan for the folders (Janis, 25.11.2026: the user waits in front of the dialog).
+        # beside them anyway (the status must not wait for a run of twenty minutes), and so does a
+        # plan for the folders (the user waits in front of the dialog).
         free = agents.slot_free(conn)
         kinds = "" if free else f" AND kind IN ('status', '{autofolders.KIND}')"
         # but only one plan at a time on the whole server: it may run for many minutes beside a run (memory of the Pi)
@@ -248,7 +248,7 @@ def requeue_running(now: int | None = None) -> int:
 
 
 def add_thoughts(chat_id: int, text: str) -> bool:
-    """Runner: more of what the AI thinks while it answers (Janis, 18.11.2026: show the thoughts in the chat). Added to
+    """Runner: more of what the AI thinks while it answers (show the thoughts in the chat). Added to
     a question that is running, up to MAX_THOUGHTS characters; False if it is not running any more. The thoughts are
     only shown; they never go into the manager's context or into the archive."""
     if not text:
@@ -383,7 +383,7 @@ def finish(chat_id: int, ok: bool, answer: str, tokens_in: int = 0, tokens_out: 
     return cur.rowcount == 1
 
 
-# --- the chat archive (Janis, 14.11.2026): every question and answer of a project, only for the user. Clearing the
+# --- the chat archive: every question and answer of a project, only for the user. Clearing the
 # chat (delete_all) leaves it alone; the manager's context (prompts.manager_chat) never reads it.
 ARCHIVE_SHOWN = 2000      # entries a project's archive shows at most (newest)
 

@@ -27,8 +27,8 @@ def png(w=96, h=96):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 
-user = users.create_user("janis@example.com", "Aaaa!pass12")
-users.set_profile(user.id, "Janis", lang)
+user = users.create_user("alex@example.com", "Aaaa!pass12")
+users.set_profile(user.id, "Alex", lang)
 user = users.get_by_id(user.id)
 project = projects.create_project(user.id, "Roadster")
 

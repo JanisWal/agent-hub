@@ -1,4 +1,4 @@
-"""The chain of the agents as a pure state machine: no database, no HTTP (KONZEPT-AGENTEN.md 10; Janis, 22.11.2026).
+"""The chain of the agents as a pure state machine: no database, no HTTP (KONZEPT-AGENTEN.md 10).
 
 A task walks through stages; every stage but merging belongs to one role:
 
@@ -9,7 +9,7 @@ A failed test, a failing tester or an objection of the reviewer sends the task b
 return the whole chain runs again. There is no approval by the user: the reviewer's ok merges. A task can stand still
 without leaving its stage (`hold`): "question" (a role waits for an answer of the manager or the user), "todo" (a role
 waits for something only the user can do, in "For you") and "decision" (the user decides how it goes on: again, accept
-as it is, or cancel). Every role is always on (Janis, 22.11.2026: no switch for tester and reviewer). Ends: done,
+as it is, or cancel). Every role is always on (no switch for tester and reviewer). Ends: done,
 cancelled.
 """
 from dataclasses import dataclass

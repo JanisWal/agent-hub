@@ -8,7 +8,7 @@
 // The upload itself is upload.js (pieces, resume, retries); its settings come from the administration page. Before an
 // upload the server says which names already exist in the place; then a dialog asks: keep both, replace or skip.
 //
-// One folder tree and labels (Janis, 18.11.2026, `file-tags`): one list holds every row; this script shows the ones of
+// One folder tree and labels (`file-tags`): one list holds every row; this script shows the ones of
 // the tab. "All" goes folder by folder (path line with a back arrow); a label tab shows every file with that label,
 // flat, its folder under the name. Enlarged tile: the explorer, a tree of the folders on the left (each opened on its
 // own, scrolled apart from the list), columns on the right. Dropped folders keep their structure and every file in it
@@ -135,7 +135,7 @@
     context.drawImage(element, (width - w) / 2, (height - h) / 2, w, h, 0, 0, THUMB, THUMB);
     return new Promise(function (resolve) { canvas.toBlob(resolve, "image/jpeg", 0.8); });
   }
-  // The big preview of a TIFF, HEIC or raw picture for the viewer (Janis, 14.11.2026): the whole picture, its long
+  // The big preview of a TIFF, HEIC or raw picture for the viewer: the whole picture, its long
   // side at most LARGE pixels, as a JPEG the server keeps next to the file. Made once, here in the browser.
   var LARGE = 2048;
   function drawLarge(element, width, height, turn) {
@@ -270,7 +270,7 @@
   }, true);
 
   // --- tabs: the shared segment slider (segment.js): the highlight springs under the chosen tab, and the chosen tab
-  // can be dragged to another one (Janis, 14.11.2026)
+  // can be dragged to another one
   var segment = Segment.attach(tabsBox, {
     thumb: thumb,
     items: function () { return tabs; },
@@ -279,9 +279,9 @@
   });
   function placeThumb(instant) { segment.place(instant); }
 
-  // --- one folder tree for the project, labels as tabs (Janis, 18.11.2026, `file-tags`): "All" goes folder by folder
+  // --- one folder tree for the project, labels as tabs (`file-tags`): "All" goes folder by folder
   // (`current`, "" = the top) with the path line and a back arrow; in the small tile a label tab shows every file with
-  // that label, flat, its folder under the name. The explorer (Janis, 18.11.2026, `file-sections`) has no tabs: the
+  // that label, flat, its folder under the name. The explorer (`file-sections`) has no tabs: the
   // path line is on top, and the tree on the left has "All" (the whole tree) and one section per label, which holds
   // the folders with a file of that label somewhere inside; there a label is gone through folder by folder as well.
   // Each section and folder opens on its own (`openIds`, "cat:id"); tree and list scroll apart.
@@ -563,7 +563,7 @@
     }
   });
 
-  // --- same names (Janis, 13.11.2026): the server says which names the area already has (and a free name for each);
+  // --- same names: the server says which names the area already has (and a free name for each);
   // the dialog asks once for all of them. Closing it (Escape) skips them, like "Skip".
   var sameDialog = document.getElementById("file-same");
   var sameResolve = null;
@@ -619,7 +619,7 @@
       });
   }
 
-  // A folder dropped from outside (Janis, 13.11.2026: they came as empty files): its tree is read in the browser, the
+  // A folder dropped from outside (they came as empty files): its tree is read in the browser, the
   // folders are made on the server one after the other (an existing one of the same name is joined), then the files
   // of each folder go up into it. Each file gets the label of its ending (18.11.2026).
   function walk(entry, path, found) {
@@ -798,7 +798,7 @@
   // --- drag files out of the tile onto the desktop or a folder: the browser downloads them there (Chrome and Edge
   // understand "DownloadURL"; Safari and Firefox do not and simply do nothing). "DownloadURL" carries one file only, so
   // several marked files come as one ZIP that the server makes while sending (like Google Drive). Links drag addresses.
-  // Several rows dragged out flow together into the pointer like a stack in the Finder (Janis, 13.11.2026): each row
+  // Several rows dragged out flow together into the pointer like a stack in the Finder: each row
   // glides to the grip and fades (spring MOVE, a wave by distance as with the tiles), the picture under the pointer is a
   // small stack with the count; when the drag ends they spring back. Only transform and opacity; interruptible.
   var gathered = [];
@@ -950,7 +950,7 @@
     if (isFolder(row)) { event.preventDefault(); choose(row.dataset.id); return; }       // a folder opens
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;   // with a key held the browser decides
     var showable = viewable(row);
-    // Look without downloading (Janis, 18.11.2026): text, code and data open in the reader, a PDF in the viewer, also
+    // Look without downloading: text, code and data open in the reader, a PDF in the viewer, also
     // by its name; a picture, video or sound by its symbol (its name still downloads it).
     if (row.dataset.readable === "1") { event.preventDefault(); openReader(row); }
     else if (row.dataset.kind === "pdf" || (picture && showable)) { event.preventDefault(); openViewer(row); }
@@ -1213,7 +1213,7 @@
 
   function markedIds() { return Object.keys(selected); }
 
-  // --- the quiet download symbol left of the trash circle (Janis, 14.11.2026): it springs in while files are marked and
+  // --- the quiet download symbol left of the trash circle: it springs in while files are marked and
   // downloads them, one as itself, several as one ZIP. Works in every browser (dragging out only in Chrome and Edge).
   var downloadButton = document.getElementById("file-download");
   var downloadShown = false;

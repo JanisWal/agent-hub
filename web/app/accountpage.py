@@ -1,8 +1,8 @@
-"""HTML of the account page (Janis, 18.11.2026): everything about one's own account in one place, for every user.
+"""HTML of the account page: everything about one's own account in one place, for every user.
 Name and language, whether requests from the manager chat start at once, the password, the colour mode for red-green
 weakness (a placeholder) and deleting the account.
 It uses the rows of the system block (system.css), so it looks like the administration page; no "i" (all of it is
-plain). How the page is laid out is to be talked over again (Janis, 18.11.2026)."""
+plain). How the page is laid out is to be talked over again."""
 from html import escape as esc
 
 from . import i18n
@@ -65,7 +65,7 @@ ACCOUNT = """<div class="admin-wrap one acc-wrap">
 
 
 # The owner can not delete the account until he hands the role on (users.delete_self): he does not get the row at all
-# (Janis, 18.11.2026: no "i" on this page, so no greyed-out button that would need one).
+# (no "i" on this page, so no greyed-out button that would need one).
 DELETE_ROW = """<div class="sys-row sys-action">
         <button type="button" class="sys-btn danger-btn" data-account-delete>%LABEL%</button>
       </div>"""

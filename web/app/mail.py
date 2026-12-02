@@ -1,8 +1,8 @@
 """Sends e-mail through the Resend HTTP API. Standard library only.
 
 Settings come from the environment (in production from `.env`, passed on by compose.yml):
-RESEND_API_KEY (secret, never logged), MAIL_FROM (e.g. `Agent-Hub <noreply@janis-home.de>`) and
-HUB_BASE_URL (e.g. https://hub.janis-home.de, used for links in mails). Without key and sender
+RESEND_API_KEY (secret, never logged), MAIL_FROM (e.g. `Agent-Hub <noreply@example.com>`) and
+HUB_BASE_URL (e.g. https://hub.example.com, used for links in mails). Without key and sender
 nothing is sent: the hub keeps working, mail features just do nothing.
 """
 import json

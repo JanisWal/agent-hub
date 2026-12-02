@@ -82,7 +82,7 @@
       pass.addEventListener("close", closed);
     });
   }
-  // A picture dropped on a device becomes its picture (Janis, 17.11.2026, on purpose without a hint): the browser
+  // A picture dropped on a device becomes its picture (on purpose without a hint): the browser
   // makes it 96 x 96 first (a JPEG of a few KB), the server checks it is one (devices.set_picture).
   function setPicture(id, file) {
     if (!file || !/^image\//.test(file.type)) return Promise.resolve(false);
@@ -193,7 +193,7 @@
     })).then(function () { timer = setTimeout(poll, busy ? 3000 : 30000); });
   }
 
-  function press(r, button) {   // no password for the buttons (Janis, 17.11.2026)
+  function press(r, button) {   // no password for the buttons
     var name = button.dataset.btn === "power" && button.dataset.wake === "1" ? "wake" : button.dataset.btn;
     var body = new FormData();
     body.append("button", name);

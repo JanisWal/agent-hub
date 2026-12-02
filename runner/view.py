@@ -1,4 +1,4 @@
-"""The read-only folders a run or a chat gets besides its work (Janis, 16.11.2026): the user's files of the project as
+"""The read-only folders a run or a chat gets besides its work: the user's files of the project as
 /files and, for the manager chat, the project's code as /code. Standard library only.
 
 The hub sends the list (id, name, label as `area`, size, the names of its folders as `path`; links with their

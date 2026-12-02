@@ -57,7 +57,7 @@ class ServerSettingsTest(unittest.TestCase):
         html = systempage.render(self.owner)
         self.assertIn('<option value="8" selected>', html)
         self.assertIn('<option value="64" selected>', html)
-        # one "i" per row that needs it (Janis, 14.11.2026): backup, upload, AI runs, the limits of a small server
+        # one "i" per row that needs it: backup, upload, AI runs, the limits of a small server
         # (21.11.2026), the listed addresses (only the owner), restart, shut down (skins: none)
         # The windows behind the rows have their own (the backup window: schedule, drive, content; 29.11.2026).
         from app import systempage as page

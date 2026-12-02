@@ -1,5 +1,5 @@
 // The segment slider (DESIGN.md, "Segmentschalter"): a glass thumb lies under the chosen item and springs to a new one.
-// Two ways to choose, like iOS (Janis, 14.11.2026): click an item, or press the chosen one and drag the thumb to
+// Two ways to choose, like iOS: click an item, or press the chosen one and drag the thumb to
 // another, which lights up while the thumb is over it; on release the thumb glides there with the speed of the gesture.
 // Works across (file tabs) and upright (stations of the project page); the direction comes from the CSS of the box.
 // Springs from motion.js, only transform, interruptible; with reduced motion the thumb jumps.

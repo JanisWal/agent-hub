@@ -1,4 +1,4 @@
-// "For you" (rolepage.render_me, Janis 16.11.2026): the user's own work. Add and change with one dialog, mark as done
+// "For you" (rolepage.render_me): the user's own work. Add and change with one dialog, mark as done
 // with a note of what was done (the same dialog changes the note later), open again, delete after a confirmation.
 // Everything is sent with fetch; afterwards only the list, its count and the badge at the station are swapped. Needs core.js.
 (function () {

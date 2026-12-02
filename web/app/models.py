@@ -1,4 +1,4 @@
-"""Which models each user's AI offers, asked for by the runner once a day (Janis, 21.11.2026: a new model of an AI must
+"""Which models each user's AI offers, asked for by the runner once a day (a new model of an AI must
 appear in the drop-down by itself, without an update). Standard library only.
 
 The runner asks each connected AI with the user's own credential (runner/models.py: Claude and Mistral `GET /v1/models`,
@@ -91,7 +91,7 @@ _HEAVY = ("large", "pro", "max", "ultra")
 
 def strength(slug: str) -> str:
     """How strong a model is, as the catalog's hint: 'fast' (weak), 'balanced' (middle) or 'thorough' (strong).
-    Only general marks in the id count, never a list of models (Janis, 27.11.2026: a new model sorts itself in, no
+    Only general marks in the id count, never a list of models (a new model sorts itself in, no
     upkeep): a size in billions first (up to 15B weak, from 70B strong), then words; nothing known is the middle."""
     words = re.split(r"[-_.]", slug.lower())
     for word in words:

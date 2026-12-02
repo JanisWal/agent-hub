@@ -1,4 +1,4 @@
-"""Subscription or API key for one job (Janis, 21.11.2026): an AI with a plan (Claude, ChatGPT) may also have an API key
+"""Subscription or API key for one job: an AI with a plan (Claude, ChatGPT) may also have an API key
 of the user. The key can cost extra, so it is used only as the user set it. Standard library only.
 
 Settings per user and AI (agent_settings, `api.<provider>.<name>`):

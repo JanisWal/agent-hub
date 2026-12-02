@@ -1,5 +1,5 @@
 // A small picture out of TIFF and the camera formats built on it (DNG, CR2, NEF, ARW, ORF, RW2, PEF, ...), in the
-// browser, without a library (Janis, 14.11.2026: every file that is a picture gets a preview). Browsers other than
+// browser, without a library (every file that is a picture gets a preview). Browsers other than
 // Safari can not draw these files; most of them carry a finished JPEG preview inside, and a plain TIFF keeps its
 // pixels uncompressed, LZW or Deflate. The server never opens these files: all reading happens here, in the page.
 //   HubTiff.preview(arrayBuffer, large) -> Promise of { blob: JPEG Blob } or { image: ImageData } or null, plus `turn`

@@ -1,10 +1,10 @@
-"""The manager's memory and files (Janis, 13.11.2026; Phase 2 of the file storage, see files.py).
+"""The manager's memory and files (Phase 2 of the file storage, see files.py).
 
 Memory: the project has one memory file, `MEMORY.md` in the area Memory of the file storage. The hub puts it in
 front of every question of the manager chat (chat.build_input), so the manager always knows the current state.
 When the manager has finished some work it ends its answer with the complete new memory inside <memory> tags;
 the hub saves that as MEMORY.md (the manager itself never writes anywhere) and strips it from the answer. The
-file is an ordinary file: Janis can read and edit it in the tile. It is plain Markdown with fixed headings
+file is an ordinary file: the user can read and edit it in the tile. It is plain Markdown with fixed headings
 (Status, Decisions, Open questions, Notes) and not tied to Claude, so any other AI could use it as it is.
 
 Other files: the manager gets a list (name, area, size) and opens a file only when the question needs it, by
@@ -12,19 +12,19 @@ ending its answer with <read>file name</read> (up to MAX_READS names). The hub t
 files with the same question again (at most READ_ROUNDS times, chat.finish). PDFs, images and other files that
 are not text can not be opened this way. Links in the list are sources the manager can open with its web tools.
 
-Memory folder (Janis, 14.11.2026): every project gets a fixed set of Markdown files in the area Memory once
+Memory folder: every project gets a fixed set of Markdown files in the area Memory once
 (SKELETON: MEMORY.md, PROJEKT.md, ROADMAP.md, REGELN.md; English names for English users). The hub gives ALL
 Markdown files of that area with every question (`folder`, within MAX_FOLDER), so any AI can go on from them: the
 memory is files, not something of one provider. The manager updates any of them, or adds a new one, with
 <memory file="NAME.md">...</memory>; a plain <memory> is MEMORY.md. A file the user deleted is not made again.
 
-Archive (Janis, 15.11.2026): ARCHIVE.md is the history of the project: what once existed, what was dropped or changed,
+Archive: ARCHIVE.md is the history of the project: what once existed, what was dropped or changed,
 and why (security, structure, modularity, ...), so a later "why did we change that?" has an answer. It is the one
 file that only grows: what the manager writes into <memory file="ARCHIVE.md"> is added at its end under today's date
 (`_append_archive`), nothing in it is ever replaced by the manager (the user can still edit it in the tile). It comes
 last in the memory folder and, when it does not fit, its newest part is given.
 
-Targeted edits (Janis, 16.11.2026; by section since 20.11.2026): instead of the whole new text the manager changes a
+Targeted edits (by section since 20.11.2026): instead of the whole new text the manager changes a
 memory file with <memory-edit file="NAME.md"><section title="HEADING">new text</section><append>text</append>
 </memory-edit>. A section is a heading and everything up to the next heading of the same or a higher level; a heading
 that is not there yet is added at the end. A block is applied whole or not at all. Weaker models could not copy the
@@ -35,7 +35,7 @@ In a package (`inline`, 20.11.2026) MEMORY.md always comes whole; the other memo
 and ARCHIVE.md and the continuation files never (only named): an AI with tools opens them in /files, one without
 asks with <read>.
 
-Continuation (Janis, 01.12.2026: nothing may be left out because a file is long): a memory file has room for MAX_MEMORY
+Continuation (nothing may be left out because a file is long): a memory file has room for MAX_MEMORY
 characters, the amount a package carries. What the manager writes beyond that is never cut off: the hub moves whole
 sections from the end of the file into NAME.2.md (then NAME.3.md ...), appended there, and writes a first line into
 NAME.md that names them ("Continued in ..."), so the AI knows they exist without reading them. Continuation files are
@@ -43,7 +43,7 @@ ordinary memory files that a package only names, like ARCHIVE.md; the AI opens o
 most MAX_MEMORY, so <read> can show it whole. ARCHIVE.md continues the same way instead of refusing at MAX_ARCHIVE.
 The hub does it, no AI: nothing is summarised or ranked, so nothing can be lost on the way.
 
-Versions (Janis, 16.11.2026): before a memory file is replaced (by the manager or by the user in the tile), its old
+Versions: before a memory file is replaced (by the manager or by the user in the tile), its old
 text goes into `memory_versions` (at most MAX_VERSIONS per file). The user sees and restores them in the archive of
 the Manager view; the AIs never read them.
 
@@ -178,7 +178,7 @@ def _find(conn: sqlite3.Connection, user_id: int, project_id: int, name: str,
           memory_only: bool = True) -> sqlite3.Row | None:
     """A finished file (not a link) of this project, by its name (capital letters do not matter); the oldest if
     there are several. Only the user's own projects are searched. `memory_only`: only the area Memory, the one the
-    manager may write to (Janis, 16.11.2026: a manual of the same name in another area stays untouched); a file the
+    manager may write to (a manual of the same name in another area stays untouched); a file the
     manager asked for with <read> may come from any area."""
     area = " AND f.category = 'memory' AND f.parent_id IS NULL" if memory_only else ""   # the memory: top of Memory
     return conn.execute(

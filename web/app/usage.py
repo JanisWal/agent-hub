@@ -1,4 +1,4 @@
-"""The usage ledger (KONZEPT-AGENTEN.md 10.10; Janis, 22.11.2026: "this value has to be reliable"). Standard library only.
+"""The usage ledger (KONZEPT-AGENTEN.md 10.10; "this value has to be reliable"). Standard library only.
 
 One row per call of an AI, written where the runner reports its end (chat.finish, agents.finish_run): chat answers,
 status texts, folder plans, every agent run and the manager's short jobs, also a run the runner ended (`partial`: what
@@ -68,7 +68,7 @@ TOKENS = "tokens_in + tokens_out"   # what the usage numbers add up; "seconds" g
 
 def by_ai(user_id: int, now: int | None = None, project_id: int | None = None, expr: str = TOKENS) -> dict[str, dict]:
     """Per AI of the user (a further AI by its place, "custom-3"): tokens in and out today, in the last 7 days, in all
-    (all projects) and, when `project_id` is given, in that project (Janis, 23.11.2026). Only the user's own calls."""
+    (all projects) and, when `project_id` is given, in that project. Only the user's own calls."""
     now = int(now if now is not None else time.time())
     today, week = now - now % DAY, now - 7 * DAY
     out: dict[str, dict] = {}
@@ -135,7 +135,7 @@ EMPTY_VIEW = {"today": 0, "week": 0, "total": 0, "project": 0, "scope": 0, "days
 
 
 def detail(user_id: int, now: int | None = None, project_id: int | None = None) -> dict[str, dict]:
-    """What the usage window shows (Janis, 23.11.2026), per AI of the user: the numbers of `by_ai` plus, for the scope of
+    """What the usage window shows, per AI of the user: the numbers of `by_ai` plus, for the scope of
     the page, "scope" (the tokens of this project when `project_id` is given, else of all), "days" (the last 7 days,
     the oldest first, today last), and the split of the scope by "roles", "models", "ways" (plan or API key) and, on a
     page without a project, "projects" ({name: tokens}, the biggest first, at most five). "today" and "week" are those

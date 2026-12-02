@@ -1,4 +1,4 @@
-"""A whole project as one ZIP, and back (Janis, 01.12.2026): to move to another server, and to hand a project to a friend
+"""A whole project as one ZIP, and back: to move to another server, and to hand a project to a friend
 as a file. Not encrypted: the user makes it at his own risk. Standard library only.
 
 The ZIP (format "agent-hub-project", version 1):

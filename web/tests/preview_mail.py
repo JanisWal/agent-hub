@@ -14,8 +14,8 @@ from app import db, mailtext, resets, users  # noqa: E402
 
 out = sys.argv[1]
 db.DB_PATH = os.path.join(tempfile.mkdtemp(), "preview.db")
-user = users.create_user("janis@example.com", "Start1234")
-users.set_profile(user.id, "Janis", "de")
+user = users.create_user("alex@example.com", "Start1234")
+users.set_profile(user.id, "Alex", "de")
 user = users.get_by_id(user.id)
 for kind, seconds in (("reset", resets.TOKEN_SECONDS), ("invite", resets.INVITE_SECONDS)):
     html = mailtext.build(kind, user, "https://hub.example.com/reset/AbCdEf123456_example-token", seconds)[2]

@@ -1,4 +1,4 @@
-"""Why an AI failed and what happens then (Janis, 21.11.2026): the real messages of the programs, the next AI for chat
+"""Why an AI failed and what happens then: the real messages of the programs, the next AI for chat
 and runs, a used-up AI resting at the end of the order."""
 import os
 import tempfile
@@ -57,7 +57,7 @@ class Base(unittest.TestCase):
 
 
 class OrderTest(Base):
-    """The order arranges itself (Janis, 21.11.2026): the standard, the one before it, the other connected ones, then
+    """The order arranges itself: the standard, the one before it, the other connected ones, then
     the ones that are not connected; nobody moves it by hand."""
 
     def test_the_standard_before_moves_to_the_second_place(self):

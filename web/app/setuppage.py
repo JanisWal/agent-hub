@@ -8,7 +8,7 @@ from .layout import fill, page
 from .ui import fold, info_dot, logged_in_page
 from .users import User
 
-# Wide screens (Janis, 28.11.2026): the step on the left, its guide open on the right, little scrolling; a phone shows
+# Wide screens: the step on the left, its guide open on the right, little scrolling; a phone shows
 # the guide folded above the step. The aside comes first in the page so a narrow screen puts it on top (setup.css).
 CARD = """<section class="glass setup%WIDE%" data-setup data-step="%STEP%" data-failed="%t.setup_failed%">
   <ol class="setup-dots" aria-label="%t.setup_steps%">%DOTS%</ol>
@@ -137,7 +137,7 @@ def _field(label: str, name: str, value: str = "", kind: str = "text", placehold
 
 
 def _guide(lang: str, prefix: str, steps: int, summary: str = "setup_guide", wide_open: bool = True) -> str:
-    """A step-by-step guide that folds open (Janis, 27.11.2026: the formats and the way there right in the step;
+    """A step-by-step guide that folds open (the formats and the way there right in the step;
     28.11.2026: every step has one, together they cover everything from the first page to running the hub). The
     hub's own arrow and the spring (setup.js), no browser triangle; on a wide screen it starts open (`wide_open`)."""
     items = "".join(f"<li>{esc(i18n.t(lang, f'{prefix}_{n}'))}</li>" for n in range(1, steps + 1))
@@ -180,7 +180,7 @@ def _password_again(lang: str) -> str:
 
 
 def access_content(lang: str, here: str = "") -> str:
-    """Three ways (Janis, 27.11.2026): home network only (skip-able, the server's address), the Cloudflare tunnel as the
+    """Three ways: home network only (skip-able, the server's address), the Cloudflare tunnel as the
     recommended way, or an own public address (a server with a public IP and an own certificate)."""
     t = lambda key, **kw: i18n.t(lang, key, **kw)   # noqa: E731
     now, way = setup.current(), current_way()
@@ -253,7 +253,7 @@ def owner_page(user: User, step: str, here: str = "") -> str:
                    f'{esc(t("setup_finish"))}</button></div>')
         body = _card(lang, "done", "setup_done", t("setup_done_text"), content,
                      aside=_guide(lang, "setup_done_g", 5, "setup_guide_next"))
-    # A way out (Janis, 27.11.2026): opened again from the administration it leads back there; during the first set-up
+    # A way out: opened again from the administration it leads back there; during the first set-up
     # it finishes the assistant for now (everything can be set later).
     back = (f'<button class="link setup-back" type="button" data-setup-finish data-url="/setup/finish">{esc(t("setup_later"))}</button>'
             if setup.first_run() else f'<a class="link setup-back" href="/admin">{esc(t("setup_back"))}</a>')

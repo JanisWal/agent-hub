@@ -31,7 +31,7 @@
 .setup-way-title, .setup-way-text, .setup-badge, .setup-pem-name { -webkit-user-select: none; user-select: none; }
 
 
-/* Wide screens (Janis, 28.11.2026): the card uses the width, the step on the left, its guide on the right; a phone keeps
+/* Wide screens: the card uses the width, the step on the left, its guide on the right; a phone keeps
    the narrow card with the guide folded above the step. */
 .setup-body { display: grid; gap: calc(var(--space) * 2); }
 @media (min-width: 960px) {
@@ -42,7 +42,7 @@
 }
 .setup-aside { display: grid; gap: var(--space); min-width: 0; }
 
-/* "Reachable": the three ways as glass cards like the hub's buttons (Janis, 28.11.2026: not flat); the chosen one glows
+/* "Reachable": the three ways as glass cards like the hub's buttons (not flat); the chosen one glows
    in the accent, with the hub's own round mark instead of the browser's radio. Brighter under the pointer, no lift. */
 .setup-ways { display: grid; gap: 10px; margin: 0 0 calc(var(--space) * 2); }
 .setup-way {
@@ -83,7 +83,7 @@
 .setup-guide .fold-body li + li { margin-top: 7px; }
 
 /* Cloudflare's origin certificate and key (way "own"): the name as a heading, a calm terminal-like box of the same size
-   for both, full width; on focus only the edge brightens (Janis, 28.11.2026: no orange frame). */
+   for both, full width; on focus only the edge brightens (no orange frame). */
 .setup-pems { display: grid; gap: var(--space); margin-bottom: var(--space); }
 .setup-pem-field { display: grid; gap: 6px; margin: 0; }
 .setup-pem-name { font-weight: 600; color: var(--text); }

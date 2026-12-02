@@ -122,7 +122,7 @@ CREATE TABLE IF NOT EXISTS checks (
     created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS checks_by_project ON checks (project_id, id);
--- Devices of a project (devices.py, Janis 07.11.2026): name (what it is), kind, hostname, optional ip, description. `key_enc` is the key encrypted by
+-- Devices of a project (devices.py): name (what it is), kind, hostname, optional ip, description. `key_enc` is the key encrypted by
 -- vault.py ('' = none); it is never shown again and no AI reads it.
 CREATE TABLE IF NOT EXISTS devices (
     id          INTEGER PRIMARY KEY,
@@ -150,9 +150,9 @@ CREATE TABLE IF NOT EXISTS device_log (
     created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS device_log_by_device ON device_log (device_id, id);
--- What the manager asks to do on a device (devices.request_action, Janis 17.11.2026): it never happens on its own,
+-- What the manager asks to do on a device (devices.request_action): it never happens on its own,
 -- it waits in "waiting for you" until the user says yes or no. Goes with the device.
--- Questions of the manager or a role to the user (questions.py, KONZEPT-AGENTEN 9.4, Janis 19.11.2026): answered in
+-- Questions of the manager or a role to the user (questions.py, KONZEPT-AGENTEN 9.4): answered in
 -- "waiting for you" with a button or a free text; the answer goes to the manager or into the next run of the task.
 CREATE TABLE IF NOT EXISTS questions (
     id          INTEGER PRIMARY KEY,
@@ -186,7 +186,7 @@ CREATE TABLE IF NOT EXISTS device_wakes (
     created_at INTEGER NOT NULL,
     taken_at   INTEGER
 );
--- "For you" (todos.py, Janis 16.11.2026): work the user does himself (hardware, fitting, errands), done once,
+-- "For you" (todos.py): work the user does himself (hardware, fitting, errands), done once,
 -- with a note of what he did. Decisions are not here but in "waiting for you" (Manager view).
 CREATE TABLE IF NOT EXISTS todos (
     id         INTEGER PRIMARY KEY,
@@ -199,7 +199,7 @@ CREATE TABLE IF NOT EXISTS todos (
     done_at    INTEGER
 );
 CREATE INDEX IF NOT EXISTS todos_by_project ON todos (project_id, id);
--- Earlier versions of the memory files (memory.py, Janis 16.11.2026): before a memory file is replaced, its old text is
+-- Earlier versions of the memory files (memory.py): before a memory file is replaced, its old text is
 -- kept here (at most memory.MAX_VERSIONS per file); the user sees and restores them in the archive of the Manager view.
 -- The AIs never read them. `author`: who replaced it ('manager' or 'user').
 CREATE TABLE IF NOT EXISTS memory_versions (
@@ -236,7 +236,7 @@ CREATE TABLE IF NOT EXISTS power_requests (
     created_at   INTEGER NOT NULL,
     taken_at     INTEGER
 );
--- Every question to the manager and its answer, kept for looking things up later (Janis, 14.11.2026; chat.py).
+-- Every question to the manager and its answer, kept for looking things up later (chat.py).
 -- Only for the user: the manager never reads it. Clearing the chat does not touch it.
 CREATE TABLE IF NOT EXISTS chat_archive (
     id          INTEGER PRIMARY KEY,
@@ -391,7 +391,7 @@ NEW_COLUMNS = {
         "deleted_at": "INTEGER",                          # when the account was deleted; gone for good DELETED_DAYS later (users.py)
         "chat_autostart": "INTEGER NOT NULL DEFAULT 1",   # do pieces from the manager chat start without a yes? (account page)
     },
-    # The context behind a short board item and whether it starts on its own (Janis, 19.11.2026, manager-board):
+    # The context behind a short board item and whether it starts on its own (manager-board):
     # items the manager put on the board from the chat, and accepted suggestions, go to the programmer by themselves.
     # `held`: waits only because the user wants to confirm requests from the chat (board.release_held).
     "board_items": {"details": "TEXT NOT NULL DEFAULT ''", "held": "INTEGER NOT NULL DEFAULT 0"},
@@ -538,7 +538,7 @@ def _prepare(conn: sqlite3.Connection) -> None:
             " WHERE m.tokens_in + m.tokens_out > 0 AND m.status IN ('done', 'failed')")
         conn.execute("INSERT INTO server_settings (key, value) VALUES ('done.usage_ledger', '1')")
     if conn.execute("SELECT 1 FROM server_settings WHERE key = 'done.roles_on'").fetchone() is None:
-        # Once (22.11.2026, Janis): tester, reviewer and manager are always on; the old on/off settings go. Remove once
+        # Once: tester, reviewer and manager are always on; the old on/off settings go. Remove once
         # no backup from before can be restored (after 27.12.2026).
         conn.execute("DELETE FROM agent_settings WHERE key LIKE 'enabled.%'")
         conn.execute("INSERT INTO server_settings (key, value) VALUES ('done.roles_on', '1')")

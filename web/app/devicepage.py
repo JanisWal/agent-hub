@@ -1,4 +1,4 @@
-"""The devices of the Manager view (Janis, 17.11.2026; second round the same evening): the tile, the dialog for a new
+"""The devices of the Manager view (second round the same evening): the tile, the dialog for a new
 device, the setup assistant and the device window.
 
 - Tile: rows like the files (glass cards): a large pictogram (or the picture the user dropped on it), LED, name and

@@ -10,7 +10,7 @@ runner too) while it works. Its result is a file `<data>/jobs/<id>.json` the web
 backup writes `<data>/jobs/restore.json` into the data it put back, since the old database moved aside with the rest.
 
 The backup file (format 2): a ZIP encrypted with age to the owner's recovery key (the server keeps only the public half),
-of two kinds (Janis, 29.11.2026): `agent-hub-backup-YYYY-MM-DD-HHMM.zip.age` holds the data and the settings of the server
+of two kinds: `agent-hub-backup-YYYY-MM-DD-HHMM.zip.age` holds the data and the settings of the server
 (a move: everything comes back), `agent-hub-data-YYYY-MM-DD-HHMM.zip.age` only the data (put back, the server keeps its own
 address, tunnel, mail and administration settings). Which one a file is says its manifest (`config`). Inside:
     manifest.json      format, version, created, hub version, size and sha256 of every file, counts, database schema,
@@ -54,7 +54,7 @@ SECRET_KEYS = ("HUB_TOKEN_KEY", "HUB_VAULT_IDENTITY", "HUB_VAULT_PUBLIC", "RESEN
                "TUNNEL_TOKEN")
 # What the set-up assistant and the administration may write into .env (action "settings").
 SETTING_KEYS = ("HUB_BASE_URL", "RESEND_API_KEY", "MAIL_FROM", "TUNNEL_TOKEN")
-# A backup of the data only (Janis, 29.11.2026) holds just what opens the data; the server it goes onto keeps what it
+# A backup of the data only holds just what opens the data; the server it goes onto keeps what it
 # set up itself (address, tunnel, mail).
 DATA_KEYS = tuple(key for key in SECRET_KEYS if key not in SETTING_KEYS)
 TOP = ("manifest.json", "database/", "files/", "repos/", "logins/", "secrets.env")
@@ -834,7 +834,7 @@ def run(paths: Paths, job_id: int) -> int:
             result = apply_restore(paths)
             return 0   # the result is in the new data (jobs/restore.json); this job's database moved aside
         elif action in ("restart", "stop"):
-            # Only the hub's own services, never the server (Janis, 27./28.11.2026: on a shared server or a VM the
+            # Only the hub's own services, never the server (on a shared server or a VM the
             # server keeps running); the gate shows the maintenance page meanwhile. The answer comes first: the web
             # service that waits for it goes down too. After "stop" the hub starts again only on the server itself.
             write_result(paths, str(job_id), {"ok": True})

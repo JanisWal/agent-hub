@@ -10,11 +10,11 @@
 
 /* The project page fills the window down to the same line as the chat window (96 px above the bottom, clear of the theme button): main keeps that padding, the columns stretch to it. */
 .project-page main { display: flex; align-items: stretch; place-items: initial; padding-top: 4px; }
-/* The stations are as wide as their longest name plus the same room on both sides (Janis, 17.11.2026: it ends with
+/* The stations are as wide as their longest name plus the same room on both sides (it ends with
    symmetric space after "Programmierer"; in English or any later language too, nothing is cut). */
 .project { flex: 1; min-width: 0; width: 100%; max-width: none; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: calc(var(--space) * 3.5); align-items: stretch; }
 
-/* ===== Stations: the segment slider of the file tabs, upright (Janis, 14.11.2026: the same look, not only the same
+/* ===== Stations: the segment slider of the file tabs, upright (the same look, not only the same
    mechanics). A sunken glass groove holds the stations; the open one sits on a glass thumb (segment.js) that slides
    with a spring and can be dragged up or down. Values as .file-tabs / .file-thumb. Only transform moves. */
 .stations {
@@ -60,7 +60,7 @@ a.station:not(.active):hover { color: var(--text); }
 .open-list .card:hover { translate: 0 -1px; background: color-mix(in srgb, var(--field) 45%, transparent); }
 
 .card-title { flex: 1; min-width: 0; padding-top: 4px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; user-select: none; }
-/* A suggestion stands in the same list as the agreed items (Janis, 19.11.2026): "Vorschlag" under the bullet and the
+/* A suggestion stands in the same list as the agreed items: "Vorschlag" under the bullet and the
    two pills on their own line below; it can not be dragged until it is accepted. */
 .card.proposed, .card.proposed-like { flex-wrap: wrap; }
 .card-choice { flex: 1 0 100%; display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
@@ -103,7 +103,7 @@ a.station:not(.active):hover { color: var(--text); }
 .trash-title small { display: block; font-size: 0.78rem; font-weight: 500; color: var(--muted); }
 
 /* ===== Manager view: the second view of the page, tiles of the manager (DESIGN.md 10b) ===== */
-/* Three columns as Janis sketched them: status and devices | checks and files | chat above "waiting for you". The
+/* Three columns as sketched: status and devices | checks and files | chat above "waiting for you". The
    tall tiles (m-grow, m-chat) take the free height, so files and devices are "dynamic". */
 .manager { min-width: 0; display: grid; grid-template-columns: minmax(0, 1.22fr) minmax(0, 1.2fr) minmax(0, 1.6fr); gap: calc(var(--space) * 3); align-items: stretch; }
 .mcol { min-width: 0; display: flex; flex-direction: column; gap: calc(var(--space) * 3); }
@@ -114,10 +114,10 @@ a.station:not(.active):hover { color: var(--text); }
 .mtile header { display: flex; align-items: center; gap: 10px; }
 .mtile h2 { flex: 1; margin: 0; font-size: 1.2rem; letter-spacing: -0.01em; }
 .mtile p { margin: 0; line-height: 1.45; }
-/* Status and checks sit side by side and stay level while they are empty (Janis, 11.11.2026): the two hints wrap
+/* Status and checks sit side by side and stay level while they are empty: the two hints wrap
    differently (up to 4 lines in a narrow column) and the plus button makes the checks header taller, so both get the same room to start with: also enough for the first two checks. */
 .mtile.m-status, .mtile.m-checks { min-height: 190px; }
-/* Splitter between two tiles of a column (splitter.js, Janis 14.11.2026): it takes no room (the gap stays 24 px), its
+/* Splitter between two tiles of a column (splitter.js): it takes no room (the gap stays 24 px), its
    hit area is the gap. The bar (48 x 5 px, round ends) shows only while the pointer is over it or it has the focus,
    grows to full length with a spring-like curve and turns accent while dragged. */
 .m-split { position: relative; flex: none; height: 0; margin: calc(var(--space) * -1.5) 0; z-index: 2; cursor: row-resize; touch-action: none; outline: none; }
@@ -171,7 +171,7 @@ textarea:focus { outline: none; border-color: var(--accent); box-shadow: var(--i
   .mtile.m-grow, .mtile.m-chat, .mtile.m-waiting { flex: none; }
   .mtile.m-grow { min-height: 180px; }
   /* One column (phone, narrow window): the chat has a fixed height and its log scrolls inside, instead of growing
-     with every answer until the page is endless (Janis' list, 11.11.2026: limit the chat on the iPhone). */
+     with every answer until the page is endless . */
   .mtile.m-chat { min-height: 280px; height: min(72dvh, 620px); }
   .title-menu { left: 0; translate: none; }
   .project { grid-template-columns: 1fr; }
@@ -195,7 +195,7 @@ html .card.drag-clone::after { display: none; }
 
 /* Manager chat (see web/app/chat.py): the big tile at the right of the Manager view. It replaced the slim window
    that was fixed at the right edge. The log scrolls inside the tile; the tile keeps its share of the column. */
-/* Compact (Janis, 14.11.2026): the hint is an "i" next to the title, the switch a pill next to the model, so the log
+/* Compact: the hint is an "i" next to the title, the switch a pill next to the model, so the log
    starts right under the header, ends right above the input, and the newest answer sits just over the input. */
 .m-chat .muted { font-size: 0.88rem; }
 .m-chat-tools { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 5px; margin-left: auto; }
@@ -233,7 +233,7 @@ html .card.drag-clone::after { display: none; }
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .chat-thoughts[hidden] { display: none; }
-/* Input and "Send" (Janis, 14.11.2026): the field starts with one line and grows with the text up to three
+/* Input and "Send": the field starts with one line and grows with the text up to three
    (chat.js), small type so more of the question is in view; "Send" is small and stays at the bottom line. */
 .chat-form { display: flex; gap: 6px; align-items: flex-end; }
 .chat-form label { flex: 1; min-width: 0; margin: 0; }
@@ -256,7 +256,7 @@ html .card.drag-clone::after { display: none; }
 .m-select .select-option { min-height: 40px; font-size: 0.86rem; }
 /* Model and effort level side by side (ui.model_picker). Each box is as wide as its value, not as its longest choice
    (where the browser can); the title keeps its line, and when both do not fit the pair moves under it, to the right. */
-/* Compact (Janis, 14.11.2026): model and level are ONE capsule, round only at its two ends, split in the middle by a
+/* Compact: model and level are ONE capsule, round only at its two ends, split in the middle by a
    single fine line; each half opens its own list. The capsule carries border and glass, the halves only tint. */
 .model-picker {
   display: inline-flex; flex: none; margin-left: auto; position: relative;
@@ -274,7 +274,7 @@ html .card.drag-clone::after { display: none; }
 .model-picker .m-select::after { content: ""; position: absolute; inset: -8px 0; }   /* 44 px hit area */
 .mtile header:has(.model-picker) h2 { flex: 1 0 auto; }
 .model-picker .m-select:last-child .select-menu { min-width: 150px; }
-/* "Web + code together" as a pill (Janis, 14.11.2026): it looks like the drop-downs beside it, but it is pressed or
+/* "Web + code together" as a pill: it looks like the drop-downs beside it, but it is pressed or
    not. Pressed (code with the open internet, the bolder choice) it is red like the armed trash circle of the files. */
 .m-pill {
   position: relative; flex: none; height: 30px; min-height: 30px; min-width: 0; padding: 0 12px;
@@ -287,7 +287,7 @@ html .card.drag-clone::after { display: none; }
 .m-pill:active { transform: scale(0.96); }
 .m-pill[aria-pressed="true"] { color: var(--on-danger); background: var(--danger); border-color: color-mix(in srgb, var(--danger) 70%, white); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 28%, transparent), 0 0 16px color-mix(in srgb, var(--danger) 50%, transparent); }
 .m-pill[aria-pressed="true"]:hover { color: var(--on-danger); }
-/* As a round button with a globe (Janis, 14.11.2026: title, switch and capsule in one row): 30 px like the capsule. */
+/* As a round button with a globe (title, switch and capsule in one row): 30 px like the capsule. */
 /* The same globe in the manager chat and in every role's tab (19.11.2026: in the tabs it lacked its symbol and looked
    like a lamp). */
 .m-globe { width: 30px; padding: 0; border-radius: var(--radius-round); display: inline-grid; place-items: center; }
@@ -308,7 +308,7 @@ html .card.drag-clone::after { display: none; }
 .check-text small { display: block; font-size: 0.78rem; font-weight: 500; color: var(--muted); }
 .check-row.due .check-text small { font-weight: 700; color: var(--text); }
 
-/* Weekday circles of a daily check (Janis, 11.11.2026): two letters, ticked = accent. The real checkbox sits
+/* Weekday circles of a daily check: two letters, ticked = accent. The real checkbox sits
    invisibly on top, so it keeps focus and keyboard; the circle shows the state. */
 .check-days[hidden] { display: none; }
 .check-days .setting-label { display: block; margin-bottom: 8px; }
@@ -329,7 +329,7 @@ html .card.drag-clone::after { display: none; }
 /* The hidden list of the cycle drop-down must not make the dialog scroll (the browser gives dialogs overflow: auto). */
 #check-dialog { overflow: visible; }
 
-/* One design language (Janis, 11.11.2026): trash and archive belong to the board, so they are not shown in the Manager view. */
+/* One design language: trash and archive belong to the board, so they are not shown in the Manager view. */
 .manager-open .drawer-extra[aria-controls="vault"] { display: none; }
 /* The Manager's own pair (chat archive, trash of the files): the same buttons, only shown in the Manager view. */
 body:not(.manager-open) .drawer-extra.m-extra { display: none; }
@@ -355,17 +355,17 @@ dialog.archive-day[open] { display: flex; flex-direction: column; width: min(760
 .viewer-wait { margin: auto; color: var(--muted); }
 .viewer-wait i { width: 9px; height: 9px; }
 
-/* Files and links of the Manager view (Janis, 12.11.2026; glass and Apple-like on 13.11.2026, apple-design skill):
+/* Files and links of the Manager view (glass and Apple-like on 13.11.2026, apple-design skill):
    five tabs in ONE row as a segmented control (a glass highlight slides under the chosen one with a spring), the
    files as small bordered glass cards with sharp corners and the edge light of the glass. A card gets a thicker
    border and a lift on hover and gives way when pressed. Dragging files onto the tile makes the tabs pop up like
    glass drops (spring in files.js). Material weight: the tabs are the lightest layer, the cards sit above the tile. */
 .m-files { container-type: inline-size; --file-line: color-mix(in srgb, var(--text) 16%, transparent); --file-line-hover: color-mix(in srgb, var(--text) 40%, transparent); --file-soft: 0 4px 14px color-mix(in srgb, var(--text) 9%, transparent), 0 1px 2px color-mix(in srgb, var(--text) 10%, transparent); }
 .m-files header h2 { flex: 0 1 auto; }
-/* The name of the open area uses all the room up to the circles and is cut there, without dots (Janis, 14.11.2026). */
+/* The name of the open area uses all the room up to the circles and is cut there, without dots. */
 .m-files .file-area { flex: 1; min-width: 0; font-size: 1.2rem; font-weight: 600; letter-spacing: -0.01em; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: clip; }
 .m-files .file-tools { position: relative; margin-left: auto; display: flex; align-items: center; gap: 8px; flex: none; }
-/* The area name runs up to the trash circle (Janis, 14.11.2026). The download symbol takes no room of its own: it
+/* The area name runs up to the trash circle. The download symbol takes no room of its own: it
    springs in over the end of the name, which fades out under it (--dl from files.js, 0 = hidden, 1 = shown). */
 .m-files .file-dl { position: absolute; right: calc(100% + 4px); top: 50%; margin-top: -16px; }
 .m-files .file-area { --fade: calc(1 - var(--dl, 0)); -webkit-mask-image: linear-gradient(to left, rgb(0 0 0 / var(--fade)) 0, rgb(0 0 0 / var(--fade)) 34px, #000 70px); mask-image: linear-gradient(to left, rgb(0 0 0 / var(--fade)) 0, rgb(0 0 0 / var(--fade)) 34px, #000 70px); }
@@ -373,7 +373,7 @@ dialog.archive-day[open] { display: flex; flex-direction: column; width: min(760
    take the whole Manager area (the other tiles step aside). */
 .m-files .file-trash-mode.armed { color: var(--on-danger); background: var(--danger); border-color: color-mix(in srgb, var(--danger) 70%, white); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 32%, transparent), 0 0 20px color-mix(in srgb, var(--danger) 65%, transparent); }
 .m-files .file-trash-mode.armed:hover { color: var(--on-danger); }
-/* A shift click marks files (Janis, 13.11.2026): the row is lit in green, and the trash circle changes its job from the
+/* A shift click marks files: the row is lit in green, and the trash circle changes its job from the
    switch "do not ask" (red) to "delete everything marked" (green, with a label that says how many). */
 .file-row.selected { border-color: var(--go); background: color-mix(in srgb, var(--go) 16%, var(--glass)); box-shadow: 0 0 0 1px var(--go), var(--file-soft); }
 .file-row.selected .file-tile { border-color: var(--go); color: var(--go); }
@@ -382,7 +382,7 @@ dialog.archive-day[open] { display: flex; flex-direction: column; width: min(760
 .m-files .file-expand.on .ic-expand { display: none; }
 .m-files .file-expand.on .ic-collapse { display: inline; }
 .m-files .file-expand.on { background: color-mix(in srgb, var(--accent) 24%, transparent); }
-/* The status line at the foot of the tile (Janis, 13.11.2026: no pill that floats over things). One quiet line that always
+/* The status line at the foot of the tile (no pill that floats over things). One quiet line that always
    has its place, so nothing moves when it speaks: how many are marked, what the circles did, where a dragged file lands.
    files.js lets the text rise in with a spring. */
 .m-files { position: relative; }
@@ -400,12 +400,12 @@ dialog.archive-day[open] { display: flex; flex-direction: column; width: min(760
 .manager.files-expanded .mcol.has-files { display: flex; }
 .manager.files-expanded .mcol.has-files > :not(.m-files) { display: none; }
 .manager.files-expanded .m-files { flex: 1 1 auto; min-height: 0; }
-/* Tree and list scroll apart (Janis, 18.11.2026): the enlarged tile ends at the bottom of the window (--files-top: where
+/* Tree and list scroll apart: the enlarged tile ends at the bottom of the window (--files-top: where
    it starts, set by files.js), so each side has its own scrolling and a click down in the tree never moves it. */
 .manager.files-expanded .mcol.has-files { height: max(420px, calc(100dvh - var(--files-top, 160px) - 24px)); }
 .manager.files-expanded .file-scroll { max-height: none; }
 @container (min-width: 500px) { .m-files .file-area { display: none; } }
-/* Uploads and lists scroll inside the tile (Janis, 13.11.2026): the tile never grows with the number of files. In the
+/* Uploads and lists scroll inside the tile: the tile never grows with the number of files. In the
    three-column layout it fills the space that is left; stacked it stops at a height of its own. */
 .m-files { min-height: 0; }
 .file-scroll { flex: 1 1 auto; min-height: 0; max-height: min(62vh, 560px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--file-line-hover) transparent; display: flex; flex-direction: column; gap: 6px; padding: 4px 6px 8px; margin: 0 -6px; }
@@ -432,10 +432,10 @@ dialog.archive-day[open] { display: flex; flex-direction: column; width: min(760
 .file-row { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 8px; min-height: 52px; box-sizing: border-box; transition: translate 0.3s var(--spring-hard), scale 0.12s ease-out, box-shadow 0.25s, border-color 0.2s, background-color 0.2s; }
 .file-row:hover { translate: 0 -2px; border-color: var(--file-line-hover); box-shadow: 0 0 0 1px var(--file-line-hover), var(--shadow); background: var(--glass); }
 .file-row:hover::before { opacity: 1; }
-/* The lifted card keeps its old place under the pointer (Janis, 14.11.2026: at the lower edge it jumped up and down):
+/* The lifted card keeps its old place under the pointer (at the lower edge it jumped up and down):
    a strip below it fills the 2 px it rose, so the pointer stays on the card. Only the look moves, not the hit area. */
 .file-row::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 0; z-index: -1; }
-/* 17.11.2026 (Janis: at the very edge it still went up and down): while lifted, the hit area reaches 4 px past the
+/* 17.11.2026 (at the very edge it still went up and down): while lifted, the hit area reaches 4 px past the
    card on every side, behind its content (z-index -1 inside the card's own stacking context, so buttons still get
    their clicks). The pointer stays "on" the card wherever it entered. A standard for every card that lifts. */
 .file-row:hover::after { top: -4px; bottom: -4px; left: -4px; right: -4px; height: auto; }
@@ -457,7 +457,7 @@ dialog.archive-day[open] { display: flex; flex-direction: column; width: min(760
 .file-bar i { display: block; height: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; }
 #file-dialog { overflow: visible; }
 /* The viewer: the picture or the player on a big glass sheet, over the dimmed page. */
-/* The big dialogs (reader, viewer) take the whole window (Janis, 13.11.2026: the page behind is blurred anyway).
+/* The big dialogs (reader, viewer) take the whole window (the page behind is blurred anyway).
    `display: flex` only while open: a closed dialog must stay display: none. */
 .dialog.viewer, .dialog.reader { position: fixed; inset: 0; margin: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; border-radius: 0; padding: 14px 18px 18px; box-sizing: border-box; }
 .viewer-nav { position: absolute; top: 50%; translate: 0 -50%; z-index: 2; width: 52px; height: 52px; }
@@ -473,14 +473,14 @@ dialog.archive-day[open] { display: flex; flex-direction: column; width: min(760
 .viewer-body { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 .viewer-body img, .viewer-body video { display: block; max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: calc(8px * var(--round)); box-shadow: var(--shadow); }
 .viewer-body audio { width: 100%; }
-/* A PDF in the browser's own viewer (Janis, 18.11.2026: look without downloading): the whole free area of the viewer. */
+/* A PDF in the browser's own viewer (look without downloading): the whole free area of the viewer. */
 .viewer-body .viewer-pdf { display: block; width: 100%; height: 100%; border: 0; border-radius: calc(8px * var(--round)); background: #fff; box-shadow: var(--shadow); }
 /* Code and data in the reader: fixed-width, lines as they are; CSV and TSV as a table that scrolls both ways. */
 .reader-body.code { font-family: var(--font-mono); font-size: 0.84rem; line-height: 1.5; white-space: pre; overflow-wrap: normal; tab-size: 4; }
 .reader-body.sheet table { border-collapse: collapse; font-size: 0.84rem; font-variant-numeric: tabular-nums; }
 .reader-body.sheet th, .reader-body.sheet td { padding: 5px 10px; border: var(--bw) solid var(--file-line, color-mix(in srgb, var(--text) 16%, transparent)); text-align: left; white-space: nowrap; }
 .reader-body.sheet th { position: sticky; top: 0; background: color-mix(in srgb, var(--bg) 92%, var(--accent)); font-weight: 700; }
-/* The reader of a Markdown or text file (Janis, 13.11.2026): almost the whole window, the content as text; the pencil
+/* The reader of a Markdown or text file: almost the whole window, the content as text; the pencil
    in it switches to a plain editor. The example text of an empty area goes away while files are uploading. */
 .file-uploads:not([hidden]) ~ .file-list .file-empty { display: none; }
 .dialog.reader[open] { display: flex; flex-direction: column; }
@@ -531,7 +531,7 @@ dialog.archive-day[open] { display: flex; flex-direction: column; width: min(760
 }
 
 /* The role views (rolepage.py, 15.11.2026): the tiles of the Manager view, two columns (now and usage | runs), and
-   "For you" as one column. Only shared tokens and classes, nothing fixed (skins later, Janis 15.11.2026). */
+   "For you" as one column. Only shared tokens and classes, nothing fixed (skins later). */
 body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="vault"] { display: none; }
 .manager.role-view { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); align-items: start; }
 .manager.me-view { grid-template-columns: minmax(0, 1fr); max-width: 980px; }
@@ -561,7 +561,7 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .me-view header .link.inline { margin-left: 4px; }
 .station-count[hidden] { display: none; }
 .m-waiting .r-scroll { flex: 1 1 auto; max-height: none; }
-/* "For you" (todos.py, Janis 16.11.2026): the rows of the regular checks; done ones are quiet, with the note below. */
+/* "For you" (todos.py): the rows of the regular checks; done ones are quiet, with the note below. */
 .card-btn.yes:hover { color: var(--go); }
 .todo-head { margin: 14px 6px 2px; font-size: 0.8rem; font-weight: 700; color: var(--muted); }
 .todo-row.done .check-title { color: var(--muted); }
@@ -579,7 +579,7 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .status-progress progress::-webkit-progress-bar { background: var(--field); }
 .status-progress progress::-webkit-progress-value { border-radius: var(--radius-pill); background: var(--accent); }
 .status-progress progress::-moz-progress-bar { border-radius: var(--radius-pill); background: var(--accent); }
-/* Compact (Janis, 22.11.2026): the four numbers in one row, each its number over its word. */
+/* Compact: the four numbers in one row, each its number over its word. */
 .status-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 10px; margin: 8px 0 0; }
 .status-facts div { display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 0; min-width: 0; }
 .status-facts dt { color: var(--muted); font-size: 0.72rem; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
@@ -597,9 +597,9 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 @keyframes status-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .status-again.spinning svg { animation: none; opacity: 0.6; } }
 
-/* ===== Devices (Janis, 17.11.2026, second round): one design with the files ===== */
+/* ===== Devices (second round): one design with the files ===== */
 /* The tile: rows are the glass cards of the files (.file-row), with the same lines and soft shadow. The list keeps
-   room around the cards so lifting and the shadow are never cut off by the tile (Janis: they were). */
+   room around the cards so lifting and the shadow are never cut off by the tile (they were). */
 .m-devices, .device-window { --file-line: color-mix(in srgb, var(--text) 16%, transparent); --file-line-hover: color-mix(in srgb, var(--text) 40%, transparent); --file-soft: 0 4px 14px color-mix(in srgb, var(--text) 9%, transparent), 0 1px 2px color-mix(in srgb, var(--text) 10%, transparent); }
 .mtile.m-devices { container-type: inline-size; }
 .device-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: -8px -14px -10px; padding: 10px 14px 18px; gap: 8px; }
@@ -614,7 +614,7 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .dev-name-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dev-text small { color: var(--muted); font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dev-buttons { display: flex; gap: 8px; }
-/* A narrow tile (the left column; Janis, 17.11.2026): the picture is a square over the full height of the card, from
+/* A narrow tile (the left column): the picture is a square over the full height of the card, from
    its top to its bottom; next to it name and kind on top and the three buttons spread evenly below, both edges
    lined up with the picture. */
 @container (max-width: 440px) {
@@ -680,7 +680,7 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .dw-card-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .dw-card-head h3 { flex: 1; margin: 0; font-size: 1rem; }
 .dw-card-head .card-btn { margin-right: -6px; }
-/* The three actions large on top: the device is set up, so working with it comes first (Janis). */
+/* The three actions large on top: the device is set up, so working with it comes first. */
 .dw-actions { display: grid; grid-template-columns: repeat(3, 1fr); justify-items: center; gap: 10px; padding: 18px 16px 12px; }
 .icon-button.dev-btn.big { width: 56px; height: 56px; min-width: 56px; min-height: 56px; }
 .icon-button.dev-btn.big svg { width: 24px; height: 24px; }
@@ -813,7 +813,7 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .wiz-more[open] summary::before { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .wiz-more summary::before { transition: none; } }
 
-/* --- One folder tree and labels in the file tile (Janis, 18.11.2026, `file-tags`; DESIGN.md "Kachel Dateien").
+/* --- One folder tree and labels in the file tile (`file-tags`; DESIGN.md "Kachel Dateien").
    "All" goes folder by folder: the path line has the look of the tabs (field with an inner shadow and blur), the
    open step is the same glass streak with its glow, the back arrow leads out. A label tab is a flat list with the
    folder under each name. Enlarged tile: the explorer, the tree of folders on the left (each one opened on its own),
@@ -840,7 +840,7 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .folder-empty { padding: 10px 4px; }
 
 /* the explorer */
-/* Only in the explorer (Janis, 18.11.2026, list item 3h): "New folder" and "Structure folders automatically". The
+/* Only in the explorer: "New folder" and "Structure folders automatically". The
    small tile has no room for them; the other circles close up, and the view transition of the tile glides them. */
 .m-files .file-full-only { display: none; }
 .manager.files-expanded .m-files .file-full-only { display: inline-flex; }
@@ -859,7 +859,7 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .file-tree .tree-toggle svg { width: 14px; height: 14px; transition: transform 0.25s var(--spring-soft); }
 .file-tree .tree-toggle.open svg { transform: rotate(90deg); }
 @media (prefers-reduced-motion: reduce) { .file-tree .tree-toggle svg { transition: none; } }
-/* The explorer (Janis, 18.11.2026, `file-sections`): no tabs, the path line on top; the tree has "All" and one section
+/* The explorer (`file-sections`): no tabs, the path line on top; the tree has "All" and one section
    per label, each with a line of space above. Where the tile is too narrow for the tree, the tabs come back. */
 .file-tree .tree-area + .tree-area { margin-top: 6px; padding-top: 6px; border-top: var(--bw) solid var(--file-line); }
 .file-tree .tree-section { font-weight: 700; }
@@ -899,7 +899,7 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .tidy-row.changed { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .tidy-tag { flex: none; padding: 1px 7px; border-radius: var(--radius-pill); font-size: 0.7rem; font-weight: 700; color: var(--text); background: color-mix(in srgb, var(--accent) 30%, transparent); }
 
-/* "Waiting for you" (Janis, 19.11.2026: decide and answer right here). Each entry: who asks or which task, the text,
+/* "Waiting for you" (decide and answer right here). Each entry: who asks or which task, the text,
    the suggested answers as quiet pills, a field of its own and the decision as pills (the stronger one on the right). */
 .w-items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .w-item { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: calc(14px * var(--round)); border: var(--bw) solid var(--glass-border); background: color-mix(in srgb, var(--glass) 55%, transparent); }
@@ -918,7 +918,7 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .w-item.sending { opacity: 0.55; pointer-events: none; }
 @media (pointer: coarse) { .w-reply .w-input { font-size: 16px; min-height: 40px; } }
 
-/* The programmer's tab (Janis, 19.11.2026; PROJEKT.md 11a, 3a 3b 3c 3f 4): three columns. Tiles that are placeholders
+/* The programmer's tab (PROJEKT.md 11a, 3a 3b 3c 3f 4): three columns. Tiles that are placeholders
    yet carry "coming later" and a greyed example of their content that can not be used. */
 /* The left column keeps room for "Gerade", its "i", the globe and the AI picker in one row (22.11.2026, seen in
    Chrome at 1470 px: with 1fr it was 20 px short and wrapped). */
@@ -942,7 +942,7 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .p-task .p-facts { color: var(--muted); }
 .p-task .p-note { margin: 8px 0 0; font-size: 0.88rem; }
 .p-task .p-context { margin-top: 8px; max-height: 260px; overflow-y: auto; font-size: 0.86rem; line-height: 1.45; white-space: pre-line; color: var(--muted); }
-/* The AIs of a role (rolepage._ai_pills, Janis 22.11.2026): one line, never wrapped, that scrolls sideways (wheel, the
+/* The AIs of a role (rolepage._ai_pills): one line, never wrapped, that scrolls sideways (wheel, the
    side wheel of a mouse, dragging: hscroll.js); connected ones are buttons that choose the role's AI. */
 .p-ais { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 0.78rem; color: var(--muted); overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; cursor: grab; }
 .p-ais::-webkit-scrollbar { display: none; }
@@ -966,7 +966,7 @@ button.p-ai.resting { color: var(--muted); text-decoration: line-through; text-d
 .p-export button { flex: 1 1 200px; }
 .p-export-note { margin: var(--space) 0 0; font-size: 0.86rem; }
 
-/* The chain (Janis, 22.11.2026): the line above the board says where the task on its way stands (its item left the
+/* The chain: the line above the board says where the task on its way stands (its item left the
    board); the roles' tabs show the AI's thoughts while it works and "cancel"; "waiting for you" holds the decisions. */
 #board-state:empty { display: none; }
 .board-state { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 8px 14px; border-radius: var(--radius-button); border: var(--bw) solid var(--glass-border); background: color-mix(in srgb, var(--glass) 70%, transparent); font-size: 0.88rem; font-weight: 600; color: var(--muted); }
@@ -979,7 +979,7 @@ button.p-ai.resting { color: var(--muted); text-decoration: line-through; text-d
 .w-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
 .w-rec { font-size: 0.75rem; color: var(--muted); }
 .r-focus-state { min-height: 1.2em; margin: 4px 0 0; font-size: 0.78rem; }
-/* "Right now" of a role (Janis, 22.11.2026, on a MacBook): title, "i", globe and the AI's model in one row, the "i" close
+/* "Right now" of a role (on a MacBook): title, "i", globe and the AI's model in one row, the "i" close
    to the title as in the manager chat; only when the tile is really too narrow does the group move below as a whole. */
 .role-view .r-head header { gap: 8px; }
 .role-view .r-head header .info-dot { width: 30px; height: 30px; margin-left: -6px; }

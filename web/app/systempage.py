@@ -24,8 +24,8 @@ def _upload_field(lang: str, name: str, label_key: str, choices: tuple, current:
 
 
 def _action(lang: str, key: str, attr: str, info: bool = True) -> str:
-    """A row that is one action (Janis, 14.11.2026): the button says what it does, the "i" next to it says the rest.
-    No title above it that only repeats the button. `info`: only where the action needs explaining (Janis, 18.11.2026)."""
+    """A row that is one action: the button says what it does, the "i" next to it says the rest.
+    No title above it that only repeats the button. `info`: only where the action needs explaining."""
     dot = info_dot(i18n.t(lang, key), i18n.t(lang, key + "_hint")) if info else ""
     return (f'<div class="sys-row sys-action"><button type="button" class="sys-btn" {attr}>{esc(i18n.t(lang, key))}</button>'
             f'{dot}</div>')
@@ -89,7 +89,7 @@ SYSTEM = """<section class="sys-wrap" data-network="%t.err_network%">
 %BACKUP_DIALOG%
 %UPDATE_DIALOG%"""
 
-# Addresses in the server's network that further AIs may use (netaddresses.py, Janis 21.11.2026): a list and a form to
+# Addresses in the server's network that further AIs may use (netaddresses.py): a list and a form to
 # add one, in a dialog behind the row "Freigegebene Adressen" (system.js). Only the owner sees both.
 ADDRESS_DIALOG = """<dialog class="dialog wide" id="addresses-dialog">
   <h2>%t.sys_addresses%</h2>
@@ -121,7 +121,7 @@ def _level(pct: float, warn: float, high: float) -> str:
 
 
 def meters(lang: str, stats: dict) -> list[dict]:
-    """The live numbers as the page shows them (Janis, 23.11.2026), texts in the user's language: [{"key", "label",
+    """The live numbers as the page shows them, texts in the user's language: [{"key", "label",
     "pct" (how full the bar is), "text", "level" (ok / warn / high)}]. The same list draws the first view and answers
     /system/stats, so a number is never formatted in two places. Temperature has no total: its bar is the share of 85 °C,
     where the Raspberry Pi slows itself down; a value the machine does not tell is left out."""
@@ -157,7 +157,7 @@ def _size(mb: int) -> str:
     return f"{mb // 1024} GB" if mb >= 1024 and mb % 1024 == 0 else (f"{mb / 1000:g} GB" if mb >= 1000 else f"{mb} MB")
 
 
-# The settings a small server needs and a big one does not (serversettings.CHOICES, Janis 21.11.2026): one row per pair,
+# The settings a small server needs and a big one does not (serversettings.CHOICES): one row per pair,
 # like "Upload" and "AI runs"; all go to /system/limits, saved as soon as a choice changes (system.js).
 LIMIT_ROWS = (
     ("sys_run", (("run_memory_mb", "sys_run_memory", "size"), ("run_cpus", "sys_run_cpus", ""))),
@@ -269,6 +269,6 @@ def render(user: User) -> str:
                 BACKUP=_action(lang, "bk_open", "data-backup-open"),
                 BACKUP_DIALOG=backuppage.dialog(lang, user.role == "owner"),
                 SETUP=_action(lang, "setup_open", "data-setup-open", info=False) if user.role == "owner" else "",
-                SKINS=_action(lang, "sys_skins", "disabled", info=False),   # placeholder (Janis, 18.11.2026): comes later
+                SKINS=_action(lang, "sys_skins", "disabled", info=False),   # placeholder: comes later
                 REBOOT=_action(lang, "sys_reboot", 'data-power="reboot"'),
                 POWEROFF=_action(lang, "sys_poweroff", 'data-power="poweroff"'))

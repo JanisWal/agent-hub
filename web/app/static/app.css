@@ -16,7 +16,7 @@
   --success: #2c6e3a;
   --go: #2f8f4e;
   --warn: #d9a21b;   /* status lamp: problems, but manageable */
-  --rest: #e2711d;   /* status lamp: at rest, nothing to do and nothing stuck (Janis, 17.11.2026) */
+  --rest: #e2711d;   /* status lamp: at rest, nothing to do and nothing stuck */
   --on-go: #f1fff5;
   --shadow: 0 18px 50px rgba(110, 65, 28, 0.22), 0 2px 8px rgba(110, 65, 28, 0.12);
   --highlight: rgba(255, 255, 255, 0.45);
@@ -43,7 +43,7 @@
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   --radius-button: calc(16px * var(--round));
   --radius-card: calc(28px * var(--round));
-  --radius-square: calc(8px * var(--round));   /* square buttons with soft corners (.sq-btn, Janis 22.11.2026) */
+  --radius-square: calc(8px * var(--round));   /* square buttons with soft corners (.sq-btn) */
   --space: 8px;
   --line: 34px;   /* the line on which the round buttons of the top bar and the brand are centred, on every page */
 }
@@ -168,7 +168,7 @@ body {
   align-items: center;
   gap: 10px;
 }
-/* The project's name is the way to its name and description (Janis, 22.11.2026: the pencil beside it is gone). It
+/* The project's name is the way to its name and description (the pencil beside it is gone). It
    looks like the heading; under the pointer and while its menu is open it glows a little, nothing moves. */
 .title-button { all: unset; display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border-radius: calc(10px * var(--round)); transition: text-shadow 0.2s; }
 .title-button:hover, .title-button[aria-expanded="true"] { text-shadow: 0 0 18px color-mix(in srgb, var(--accent) 45%, transparent); }
@@ -274,13 +274,13 @@ input::placeholder { color: var(--muted); opacity: 0.6; }
 .dialog textarea, .field-text { display: block; width: 100%; min-height: 96px; margin-top: var(--space); padding: 12px calc(var(--space) * 2); font: inherit; font-size: 1rem; line-height: 1.45; color: var(--text); caret-color: var(--accent); background: var(--field); border: var(--bw) solid var(--glass-border); border-radius: var(--radius-button); box-shadow: var(--inset); resize: vertical; transition: border-color 0.2s, box-shadow 0.2s; }
 .dialog textarea::placeholder, .field-text::placeholder { color: var(--muted); opacity: 0.6; }
 .dialog textarea:focus, .field-text:focus { outline: none; border-color: var(--accent); box-shadow: var(--inset), 0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent); }
-/* Small glass pills with text (Janis, 19.11.2026): "go" carries the accent, "quiet" is only text until you point at it. */
+/* Small glass pills with text: "go" carries the accent, "quiet" is only text until you point at it. */
 .pill-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 14px; border-radius: var(--radius-pill); font-size: 0.82rem; font-weight: 650; letter-spacing: 0.01em; color: var(--text); border: var(--bw) solid var(--glass-border); background: color-mix(in srgb, var(--glass) 70%, transparent); box-shadow: inset 0 1px 0 var(--highlight); }
 .pill-btn.go { border-color: color-mix(in srgb, var(--accent) 55%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 18%, transparent), transparent 60%), color-mix(in srgb, var(--accent) 34%, var(--glass)); box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 22%, transparent), inset 0 1px 0 var(--highlight); }
 .pill-btn.quiet { color: var(--muted); border-color: transparent; background: none; box-shadow: none; }
 .pill-btn.quiet:hover { color: var(--text); background: color-mix(in srgb, var(--glass) 70%, transparent); }
 @media (pointer: coarse) { .pill-btn { min-height: 38px; padding: 0 16px; } }
-/* Square buttons with soft corners (Janis, 22.11.2026: accept green and glowing, reject red and glowing): accept and
+/* Square buttons with soft corners (accept green and glowing, reject red and glowing): accept and
    reject of a suggestion, the answers and decisions of "waiting for you", cancelling a task. Like every small button
    they never lift: brighter on hover, they give way when pressed. `.rec`: what the manager suggests glows. */
 .sq-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; padding: 0 14px; border-radius: var(--radius-square); font: inherit; font-size: 0.82rem; font-weight: 650; letter-spacing: 0.01em; color: var(--text); border: var(--bw) solid var(--glass-border); background: color-mix(in srgb, var(--glass) 70%, transparent); box-shadow: inset 0 1px 0 var(--highlight); cursor: pointer; transition: filter 0.15s, transform 0.12s; }
@@ -337,7 +337,7 @@ button, a.primary {   /* a link styled as the main button (e.g. "Sign in to Clau
   box-shadow: var(--shadow);
   transition: transform 0.25s var(--spring-hard), filter 0.2s;
 }
-/* No lift under the pointer (Janis, 22.11.2026, the third time: at the lower edge a lifted button left the pointer,
+/* No lift under the pointer (the third time: at the lower edge a lifted button left the pointer,
    sank, caught it again, rose ... in a loop). A control only brightens; it may give way when pressed (it grows
    smaller, the pointer stays on it). Cards that lift keep their old place under the pointer instead (.file-row). */
 button:hover, a.primary:hover { filter: brightness(1.06); }
@@ -558,7 +558,7 @@ main { padding-bottom: 96px; } /* room for the toggle */
 .has-select select { pointer-events: none; }
 /* The arrow turns around while the list is open, like the arrow of the AI list and of the drawer (core.js sets .open). */
 .has-select.open > svg { transform: rotate(180deg); }
-/* Both arrows of the drawer sit at the same spot (Janis, 11.11.2026): top right, on the line of the small label.
+/* Both arrows of the drawer sit at the same spot: top right, on the line of the small label.
    Language: the arrow of the select. Claude: the button that opens the list of the other AIs (core.js). */
 .setting.has-select > svg { top: 10px; bottom: auto; }
 .ai-toggle {
@@ -570,7 +570,7 @@ main { padding-bottom: 96px; } /* room for the toggle */
 .ai-toggle:hover { color: var(--text); transform: none; }
 .ai-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 .ai-toggle:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
-/* "Use as standard" (Janis, 15.11.2026): a small round green button at the top right of a connected AI that is not the
+/* "Use as standard": a small round green button at the top right of a connected AI that is not the
    standard, where the first row has its arrow, so the row keeps one line; it glows like the green buttons of the board. */
 .ai-default {
   position: absolute; top: 7px; right: 10px; width: 24px; height: 24px; min-width: 0; min-height: 0; margin: 0; padding: 0;
@@ -611,7 +611,7 @@ main { padding-bottom: 96px; } /* room for the toggle */
   transition: opacity 0.2s, transform 0.3s var(--spring), visibility 0s 0.3s;
 }
 /* A long list scrolls inside itself; the glass block holding an open list lies above its neighbours (each glass block
-   is a layer of its own, so the next tile painted over the list: Janis, 21.11.2026, ChatGPT's many models). */
+   is a layer of its own, so the next tile painted over the list: ChatGPT's many models). */
 .select-menu { max-height: min(60vh, 440px); overflow-y: auto; overscroll-behavior: contain; }
 /* An open list outside a dialog floats in a holder under <body> (core.js), placed by the script in the window. */
 div.select-float.select-float { position: fixed; inset: 0 auto auto 0; width: 0; height: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; z-index: 1000; pointer-events: none; }
@@ -652,11 +652,11 @@ dialog .select-menu:not(.open) { max-height: 0; padding-block: 0; border-width: 
 .service.pending .status::before { background: var(--accent); opacity: 1; }
 .service.expired .status { color: var(--error); }
 .service.expired .status::before { background: var(--error); opacity: 1; }
-/* "Connected" of Claude and ChatGPT is a button (ui._status, Janis 21.11.2026): the same look, no underline; under the
+/* "Connected" of Claude and ChatGPT is a button (ui._status): the same look, no underline; under the
    pointer the text and the dot glow a little more, so it reads as something to press. */
 button.status-open { min-width: 0; min-height: 0; font: inherit; font-weight: 600; padding: 0; margin: 0; border: 0; background: none; box-shadow: none; cursor: pointer; color: inherit; border-radius: calc(6px * var(--round)); transform-origin: left center; transition: transform 0.25s var(--spring); }
 button.status-open::before { transition: transform 0.25s var(--spring-soft); }
-/* Under the pointer only the words glow greener and come forward a little (Janis, 21.11.2026: no button outline). */
+/* Under the pointer only the words glow greener and come forward a little (no button outline). */
 /* Every AI tile as high as the highest (core.js equalizeTiles sets --tile-h while the list is open); the top tile alone,
    folded, stays compact. The "coming later" tiles count like the others. */
 .service { --state: var(--accent); min-height: var(--tile-h, 0); }
@@ -674,7 +674,7 @@ button.status-open::before { transition: transform 0.25s var(--spring-soft); }
 button.status-open:active { transform: scale(0.98); }
 .status-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { button.status-open, button.status-open::before { transition: none; } .service button.status-open:hover { transform: none; } }
-/* The tools of the first AI only show with the list open (Janis, 21.11.2026); the others sit in the list anyway. */
+/* The tools of the first AI only show with the list open; the others sit in the list anyway. */
 .service:has(> .ai-toggle[aria-expanded="false"]) .service-tools { display: none; }
 /* A saved API key (ui.api_panel): greyed, "remove key" opens it again. */
 .setting.kept { opacity: 0.55; }
@@ -684,7 +684,7 @@ a.primary { display: flex; align-items: center; justify-content: center; text-de
 .dialog .primary + label, .dialog a.primary + label { margin-top: calc(var(--space) * 2); }
 .dialog .error[hidden], .dialog [data-step][hidden] { display: none; }
 .link.inline { display: inline-flex; margin: 0; min-height: 28px; padding: 0 4px; font-size: 0.9rem; text-decoration-color: currentColor; }
-/* One rhythm in the box (Janis, 14.11.2026): 8 px between all blocks and buttons, "Save" right under the others,
+/* One rhythm in the box: 8 px between all blocks and buttons, "Save" right under the others,
    password and logout close below it, and no empty strip at the bottom; the box is as tall as its content. */
 .drawer-box .save { margin-top: 0; min-height: 50px; }
 /* "Delete chat history": as wide as the save button, half as high, with more presence than a link. Warm red
@@ -771,7 +771,7 @@ a.primary { display: flex; align-items: center; justify-content: center; text-de
 .dialog[open] { animation: rise 0.45s var(--spring-soft) both; }
 .dialog::backdrop { background: color-mix(in srgb, var(--scrim) 42%, transparent); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
 .dialog h2 { margin: 0 0 calc(var(--space) * 2); font-size: 1.4rem; letter-spacing: -0.02em; line-height: 1.25; }
-/* Connect an AI (Janis, 21.11.2026): plan on the left, API key on the right; below each other on small screens.
+/* Connect an AI: plan on the left, API key on the right; below each other on small screens.
    The dialog is wider than the others; the two halves are plain areas inside its glass, split by a quiet line. */
 .dialog.wide { max-width: 760px; }
 .link-split { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--space) * 3); }
@@ -785,7 +785,7 @@ a.primary { display: flex; align-items: center; justify-content: center; text-de
   .link-api { padding-left: 0; padding-top: calc(var(--space) * 3); border-left: 0; border-top: var(--bw) solid var(--glass-border); }
 }
 /* The one-time code of a ChatGPT sign-in (ui.DEVICE_DIALOG): large, easy to type at OpenAI */
-/* Codes, tokens, commands (ui.copy_button, core.js; Janis, 21.11.2026): one click copies; the text stays selectable as a
+/* Codes, tokens, commands (ui.copy_button, core.js): one click copies; the text stays selectable as a
    whole. The button shows a check in place for a moment ("copied"), only opacity and transform move. */
 .copy-box code, .copy-box [data-copy-text] { -webkit-user-select: all; user-select: all; }
 .copy-click [data-copy-text] { cursor: copy; }
@@ -800,7 +800,7 @@ a.primary { display: flex; align-items: center; justify-content: center; text-de
 .device-code { font: 600 1.6rem/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.12em; text-align: center; }
 .device-code:empty + .copy-btn { visibility: hidden; }
 
-/* What can be selected (Janis, 21.11.2026, as usual in app interfaces and Apple's guidelines): content can (chat,
+/* What can be selected (as usual in app interfaces and Apple's guidelines): content can (chat,
    descriptions, file and memory text, addresses, error messages, everything typed into a field); the controls and
    their labels can not (buttons, links that act, field labels, states, tabs, menus, headings of the interface, cards
    that are clicked or dragged), so a click or a drag never paints a selection over them. Codes copy with one click. */
@@ -890,7 +890,7 @@ main { overflow: clip; } /* shadows may reach to the window edge, but their empt
 .info-dot:hover, .info-dot:focus-visible { color: var(--text); }
 .info-dot svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* ===== Scrollbars (Janis, 07.11.2026): slim, round, in the warm palette instead of the browser's grey ===== */
+/* ===== Scrollbars: slim, round, in the warm palette instead of the browser's grey ===== */
 /* Chromium (Opera GX, Chrome, Edge, Safari) takes the ::-webkit-scrollbar parts; browsers without them
    (Firefox) get the standard properties. Both must not be set together: Chrome would ignore the parts. */
 *::-webkit-scrollbar { width: 12px; height: 12px; }
@@ -908,7 +908,7 @@ main { overflow: clip; } /* shadows may reach to the window edge, but their empt
   * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
 }
 
-/* ===== Small round controls: one design (Janis, 14.11.2026: as few button designs as possible) ===== */
+/* ===== Small round controls: one design (as few button designs as possible) ===== */
 /* Gear, trash and archive next to it, the way back, the pencil at the title and the plus buttons of the tiles were
    five slightly different circles. Now they share one glass: see-through fill with blur, glass rim, light edge on
    top, a soft shadow; on hover the rim turns accent, a press gives way (scale 0.94) and springs back. Their own
@@ -933,7 +933,7 @@ main { overflow: clip; } /* shadows may reach to the window edge, but their empt
   .drawer { right: 8px; }
 }
 
-/* Something is under way (Janis, 14.11.2026: one must see that it works and does not hang): three dots that light up
+/* Something is under way (one must see that it works and does not hang): three dots that light up
    one after another, after the text. Only opacity and transform; with reduced motion they stand still. */
 .loading-dots { display: inline-flex; align-items: center; gap: 3px; margin-left: 5px; vertical-align: middle; }
 .loading-dots i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: 0.25; animation: loading-dot 1.2s ease-in-out infinite; }
@@ -942,7 +942,7 @@ main { overflow: clip; } /* shadows may reach to the window edge, but their empt
 @keyframes loading-dot { 0%, 80%, 100% { opacity: 0.25; transform: none; } 40% { opacity: 1; transform: translateY(-2px); } }
 @media (prefers-reduced-motion: reduce) { .loading-dots i { animation: none; opacity: 0.6; } }
 
-/* Typing on a phone (Janis, 15.11.2026): a browser zooms into a field whose text is smaller than 16 px. Where a
+/* Typing on a phone: a browser zooms into a field whose text is smaller than 16 px. Where a
    finger is the pointer, every field has at least that size. Page styles with smaller fields repeat this rule. */
 @media (pointer: coarse) {
   input, textarea, select, .setting input, .setting select { font-size: max(16px, 1rem); }
@@ -956,12 +956,12 @@ main { overflow: clip; } /* shadows may reach to the window edge, but their empt
 .m-lamp.lamp-red { --lamp: var(--danger); opacity: 1; }
 /* What an AI used, under its tools in the drawer (usage.by_ai, 22.11.2026): quiet, one line. */
 .service-usage { display: block; margin-top: 2px; font-size: 0.74rem; color: var(--muted); }
-/* The usage line is a button too (Janis, 23.11.2026): same quiet look, it brightens and glows under the pointer. */
+/* The usage line is a button too: same quiet look, it brightens and glows under the pointer. */
 button.service-usage { min-width: 0; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; font-family: inherit; text-align: left; cursor: pointer; border-radius: calc(4px * var(--round)); transform-origin: left center; transition: transform 0.25s var(--spring), color 0.2s; }
 button.service-usage:hover { color: var(--text); transform: scale(1.04); text-shadow: 0 0 10px color-mix(in srgb, var(--accent) 60%, transparent); }
 button.service-usage:active { transform: scale(0.98); }
 button.service-usage:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-/* The usage window (Janis, 23.11.2026): glass and glow like the rest, important things first and with bars, the rest quiet,
+/* The usage window: glass and glow like the rest, important things first and with bars, the rest quiet,
    everything sized by the height of the window so nothing has to scroll (scrolling stays only as the last resort). */
 /* The dialog itself never clips (the tip of an "i" lies in it and must reach past its edge); only the body scrolls, as the last resort. */
 .usage-dialog { width: min(560px, calc(100vw - 32px)); overflow: visible; padding: calc(var(--space) * 3); }

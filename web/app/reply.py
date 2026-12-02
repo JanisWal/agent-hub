@@ -21,8 +21,8 @@ import re
 from dataclasses import dataclass, field
 
 MAX_ASKS = 3
-# The manager splits a wish into small pieces and a list of bugs into one bug each; none of them may be lost (Janis,
-# 22.11.2026: "if I name 30, all 30"). Only a brake for an answer that runs away.
+# The manager splits a wish into small pieces and a list of bugs into one bug each; none of them may be lost (if the user names 30, all 30 count).
+# Only a brake for an answer that runs away.
 MAX_TASKS = 60
 MAX_TITLE = 200
 MAX_BODY = 4000
@@ -194,7 +194,7 @@ def _words(text: str) -> set[str]:
 
 
 def similar(a: str, b: str, threshold: float = 0.6) -> bool:
-    """Do two short texts (bullets, questions) say the same (Janis, 21.11.2026: six bullets "scroll the display to the
+    """Do two short texts (bullets, questions) say the same (six bullets "scroll the display to the
     end")? The share of their meaningful words they have in common, measured on the shorter one."""
     wa, wb = _words(a), _words(b)
     if not wa or not wb:

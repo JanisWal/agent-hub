@@ -376,7 +376,7 @@ class Runner:
                     continue
             self.api.call("POST", f"/runner/wipes/{int(user_id)}/done")
 
-    # --- expired or refused tokens are deleted on their own (Janis, 14.11.2026); the menu keeps "expired · renew"
+    # --- expired or refused tokens are deleted on their own; the menu keeps "expired · renew"
     def handle_expired(self) -> None:
         for user_id in self.api.call("GET", "/runner/expired")["user_ids"]:
             if user_id not in self.sessions and self.vault.forget(int(user_id)):

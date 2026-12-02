@@ -81,7 +81,7 @@
 
   function reset() { started = finished = submitted = changed = false; current = ""; stop(); }
 
-  // "Connected" (ui._status, Janis 21.11.2026): the dialog with both halves as they are; each can go on its own.
+  // "Connected" (ui._status): the dialog with both halves as they are; each can go on its own.
   // On the document: the drawer's rows can be swapped (ailink.js, "use as standard").
   document.addEventListener("click", function (event) {
     var manage = event.target.closest('[data-manage="claude"]');

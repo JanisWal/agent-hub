@@ -8,7 +8,7 @@ remove admins. Nobody is the owner for good: the role moves, but
 there is never more than one owner (checked in `create_user` and `transfer_owner`, and the
 database refuses a second one too). Accounts are never created by the visitor himself.
 
-Deleting (Janis, 15.11.2026): a deleted account is only locked at first (`deleted_at`): nobody can log in, it is in
+Deleting: a deleted account is only locked at first (`deleted_at`): nobody can log in, it is in
 no list, its AI credentials go at once, but its projects, files and settings stay as they are. Inviting the same
 address again within DELETED_DAYS brings it back exactly as it was (`add_user`), as a normal user. After that time
 `purge_deleted` removes the account and everything of it for good: no row, no file, no folder, no note that it
@@ -299,7 +299,7 @@ def delete_user(actor: User, user_id: int, now: int | None = None) -> None:
 
 
 def delete_self(user: User, now: int | None = None) -> None:
-    """The user deletes his own account (account page, Janis 18.11.2026): locked like `delete_user`, gone for good after
+    """The user deletes his own account (account page): locked like `delete_user`, gone for good after
     DELETED_DAYS. The owner hands the role on first (UserError "owner"): the server always keeps one."""
     if user.role == "owner":
         raise UserError("owner")

@@ -1,7 +1,7 @@
 // The model picker (ui.model_picker): AI model and effort level as two drop-downs. The level list holds every level
 // of the provider; this script hides the ones the chosen model does not have, and when the chosen level is not
 // available any more it takes the model's default level (the server does the same, catalog.resolve).
-// An AI chosen by strength (catalog.by_strength, Janis 27.11.2026): the third box (weak, middle, strong) stands in
+// An AI chosen by strength (catalog.by_strength): the third box (weak, middle, strong) stands in
 // place of the levels, and the model list shows only that AI's models of the chosen strength. Choosing another
 // strength takes its first model when the chosen one is not of it; only the model is saved (manager.js).
 // AgentHub.syncPicker(element) does it again after a script set the values itself (manager.js after saving).

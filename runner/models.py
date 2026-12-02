@@ -1,4 +1,4 @@
-"""The models an AI offers to the user, asked with his own credential once a day (Janis, 21.11.2026: new models appear
+"""The models an AI offers to the user, asked with his own credential once a day (new models appear
 in the drop-down by themselves). Standard library only. The hub turns the raw lists into its catalog (web/app/models.py).
 
 - Claude: `GET https://api.anthropic.com/v1/models` with the user's sign-in token.

@@ -1,7 +1,7 @@
 /* System block of the administration page (owner only; loaded only there). Values and colours come from app.css. */
 .sys-wrap { min-width: 0; container-type: inline-size; }
 .sys-head { display: flex; align-items: center; min-height: 48px; margin-bottom: calc(var(--space) * 2); }   /* as high as the header of the user block */
-/* One grid for all rows (Janis, 17.11.2026): name | choice | choice | "i". Every row is a subgrid of the list, so
+/* One grid for all rows: name | choice | choice | "i". Every row is a subgrid of the list, so
    the choices line up from row to row (the single "Gleichzeitig" of "KI-Läufe" is as wide as the one of "Hochladen")
    and all "i" stand in one column at the right edge. */
 .sys-list {
@@ -25,7 +25,7 @@
 .sys-row > .info-dot { grid-column: -2; }
 .sys-name { grid-column: 1; padding-right: var(--space); font-weight: 600; white-space: nowrap; }
 .sys-fields { grid-column: 2 / -2; display: grid; grid-template-columns: subgrid; gap: var(--space); }
-/* One action per row (Janis, 14.11.2026): the button carries the name and takes the width, the "i" next to it explains. */
+/* One action per row: the button carries the name and takes the width, the "i" next to it explains. */
 .sys-action .sys-btn { grid-column: 1 / -2; min-height: 46px; }
 /* Not there yet (Skins, colour mode) or not allowed (the owner deleting the own account): greyed out, no lift. */
 .sys-btn:disabled { cursor: default; opacity: 0.55; filter: none; transform: none; }
@@ -71,7 +71,7 @@
 .addr-fields { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: var(--space); }
 @media (max-width: 640px) { .addr-fields { grid-template-columns: 1fr; } }
 
-/* Live numbers (Janis, 23.11.2026): one row at the top, a cell each for memory, processor, temperature and disk. The bar
+/* Live numbers: one row at the top, a cell each for memory, processor, temperature and disk. The bar
    is the share in use; only transform and colour move (colour by data-level, set from the server's figures). */
 .sys-stats { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: calc(var(--space) * 2); padding: 12px 14px; }
 .sys-meter { display: grid; gap: 4px; min-width: 0; }

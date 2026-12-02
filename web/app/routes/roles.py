@@ -31,7 +31,7 @@ def role_settings(role: str, model: str = Form(""), net: str = Form(""), effort:
 
 @router.post("/projects/{project_id}/review-focus")
 def review_focus(project_id: int, text: str = Form(""), user: users.User = Depends(api_user)):
-    """What the reviewer of this project looks at (Janis, 22.11.2026), saved as it is typed or dropped as a file;
+    """What the reviewer of this project looks at, saved as it is typed or dropped as a file;
     "" = the default."""
     return ok() if agents.set_review_focus(user.id, project_id, text) else fail(404)
 

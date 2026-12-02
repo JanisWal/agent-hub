@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The test browser of the agents (Janis, 21.11.2026: "the AI could not test it without a browser"). Headless Chromium
+// The test browser of the agents ("the AI could not test it without a browser"). Headless Chromium
 // from Debian, driven by playwright-core (fixed versions in the Dockerfiles). It serves /work on 127.0.0.1 inside the
 // run's container, opens a page, does the steps in the order given and prints what a person would see: the title,
 // the visible text, console messages and page errors, and where the screenshot lies (the AI looks at it with its

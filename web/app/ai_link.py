@@ -314,7 +314,7 @@ def wipe_user(conn: sqlite3.Connection, user_id: int) -> None:
 
 def pending_wipes() -> list[tuple[int, str]]:
     """Runner: (user_id, provider) whose saved key has to be deleted (disconnected or deleted accounts). A refused key
-    the runner deletes on its own when the provider refuses it (Janis, 14.11.2026); that row stays "expired"."""
+    the runner deletes on its own when the provider refuses it; that row stays "expired"."""
     with db.connect() as conn:
         rows = conn.execute("SELECT user_id, provider FROM ai_connections WHERE status = 'wipe'"
                             " ORDER BY user_id, provider").fetchall()
