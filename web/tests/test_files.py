@@ -64,7 +64,7 @@ class FilesTest(unittest.TestCase):
         self.assertTrue((files.files_dir() / "keep-me").exists())
         self.assertTrue(files.path_of(self.project.id, item.id).exists())
 
-    # --- one folder tree for the project, labels by ending (Janis, 18.11.2026, file-tags)
+    # --- one folder tree for the project, labels by ending (file-tags)
     def test_folders_hold_files_names_are_unique_per_folder_and_the_list_shows_folders_first(self):
         top = files.create_folder(self.user.id, self.project.id, "Backgrounds")
         dark = files.create_folder(self.user.id, self.project.id, "Dark", top.id)
@@ -450,7 +450,7 @@ class FilesTest(unittest.TestCase):
                 files.update(self.user.id, item.id, "manual.pdf", category=bad)
 
     def test_delete_puts_the_file_into_the_trash(self):
-        """Janis, 14.11.2026: a trash for files, kept TRASH_DAYS, then gone; the manager never sees it."""
+        """a trash for files, kept TRASH_DAYS, then gone; the manager never sees it."""
         item = self.upload("a.txt", b"x")
         path = files.path_of(self.project.id, item.id)
         self.assertTrue(files.delete(self.user.id, item.id, now=1000))
@@ -523,7 +523,7 @@ class FilesTest(unittest.TestCase):
         image = self.upload("a.png", b"x")
         self.assertIsNone(files.read_text(self.user.id, image.id))
         self.assertFalse(files.write_text(self.user.id, image.id, "x"))
-        # code and data are shown in the reader, but only notes are changed there (Janis, 18.11.2026)
+        # code and data are shown in the reader, but only notes are changed there
         for name in ("main.py", "data.csv", "page.html", "Makefile", "server.log"):
             item = self.upload(name, b"print(1)")
             self.assertEqual(files.read_text(self.user.id, item.id), "print(1)", name)

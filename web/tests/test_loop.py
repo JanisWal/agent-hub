@@ -1,4 +1,4 @@
-"""The agents' loop after the calculator test (Janis, 21.11.2026): what belongs to a task is done in it, a role puts only
+"""The agents' loop after the calculator test: what belongs to a task is done in it, a role puts only
 bugs outside it and new features on the board, what only the user can do goes to "For you" (22.11.2026), repeats are
 kept once and a task's questions go with it; there is no approval: the reviewer's ok merges."""
 import os
@@ -37,7 +37,7 @@ class SimilarTest(unittest.TestCase):
         self.assertIn("never plan a separate polish", prompts.BOARD)
 
     def test_missing_files_and_looks_are_never_work_for_the_user(self):
-        # Janis 22.11.2026: the roles waited for a CSV nobody had and left browser checks to the user.
+        # the roles waited for a CSV nobody had and left browser checks to the user.
         self.assertIn("make a small sample of your own", prompts.RUN_FILES)
         self.assertIn("A missing file, a look in a browser", prompts.ENV_RULE)
         self.assertIn("never leave them to the user", prompts.BROWSER)
@@ -159,7 +159,7 @@ class StatusTileTest(LoopTest):
 
 
 class HoverTest(unittest.TestCase):
-    """Nothing that moves under the pointer may leave the pointer behind (Janis, 22.11.2026, the third time): a hover
+    """Nothing that moves under the pointer may leave the pointer behind (the third time): a hover
     rule that shifts an element is allowed only for the cards that keep their hit area while lifted (.file-row)."""
     LIFTED = {".file-row", ".open-list .card", ".tile[data-id]", ".tile.plus"}
 
@@ -179,7 +179,7 @@ class HoverTest(unittest.TestCase):
 
 
 class RoleAiTest(LoopTest):
-    """The AI of a role, chosen in its tab (Janis, 22.11.2026)."""
+    """The AI of a role, chosen in its tab."""
 
     def connect_chatgpt(self):
         from app import ai_link
@@ -238,7 +238,7 @@ def catalog_provider(model):
 
 
 class PauseTest(LoopTest):
-    """The emergency switch (Janis, 22.11.2026): the agents stop at once, the manager chat does not."""
+    """The emergency switch: the agents stop at once, the manager chat does not."""
 
     def test_pause_freezes_the_running_run_and_starts_nothing_until_going_on(self):
         from app.routes import ai as ai_routes

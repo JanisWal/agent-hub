@@ -16,7 +16,7 @@ from app import board, db, devices, projects, users  # noqa: E402
 db.DB_PATH = os.environ["HUB_DB"]
 password = os.environ.get("PREVIEW_PASSWORD") or "Prev!" + os.urandom(6).hex()
 user = users.create_user("preview@example.com", password, role="owner")
-users.set_profile(user.id, "Janis", sys.argv[1] if len(sys.argv) > 1 else "de")
+users.set_profile(user.id, "Alex", sys.argv[1] if len(sys.argv) > 1 else "de")
 project = projects.create_project(user.id, "Roadster")
 board.create_item(user.id, project.id, "bug", "Heizung schaltet nicht ab")
 pi = devices.create(user.id, project.id, "Server", "server.fritz.box", "Der Hub selbst", kind="raspberry_pi", ssh_user="pi")

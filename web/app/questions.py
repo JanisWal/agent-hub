@@ -1,4 +1,4 @@
-"""Questions of the roles during a task (KONZEPT-AGENTEN.md 10.1; Janis, 22.11.2026). Standard library only.
+"""Questions of the roles during a task (KONZEPT-AGENTEN.md 10.1). Standard library only.
 
 A role asks with <ask kind="choice|text">Question<option>A</option>...</ask> (reply.parse). The question goes to the
 manager first (`via` "manager", agents.py queues his "decide" run): he answers it himself, as the user's autonomy

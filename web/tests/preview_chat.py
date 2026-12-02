@@ -20,7 +20,7 @@ from app import chat, claude_link, db, projects, users  # noqa: E402
 db.DB_PATH = os.environ["HUB_DB"]
 password = os.environ.get("PREVIEW_PASSWORD") or "Prev!" + os.urandom(6).hex()
 user = users.create_user("preview@example.com", password, role="owner")
-users.set_profile(user.id, "Janis", sys.argv[1] if len(sys.argv) > 1 else "de")
+users.set_profile(user.id, "Alex", sys.argv[1] if len(sys.argv) > 1 else "de")
 project = projects.create_project(user.id, "Roadster")
 claude_link.begin(user.id)
 claude_link.complete(user.id, True)

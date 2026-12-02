@@ -1,4 +1,4 @@
-"""The hub's own tools for an AI whose program lacks some (Janis, 20.11.2026: every AI must be usable; one that brings
+"""The hub's own tools for an AI whose program lacks some (every AI must be usable; one that brings
 tools uses its own, one without gets these, maybe weaker, but never nothing). Standard library only; runs inside the run's
 container, never on the server itself.
 

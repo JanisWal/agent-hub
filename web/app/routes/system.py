@@ -13,8 +13,7 @@ router = APIRouter()
 def power_action(
     request: Request, action: str = Form(""), confirm: str = Form(""), user: users.User = Depends(api_user)
 ):
-    """Restart or stop the hub (needs the password of the one who asks). Only the hub's own containers, never the server
-    (Janis, 27./28.11.2026); the gate shows the maintenance page meanwhile (gate/)."""
+    """Restart or stop the hub (needs the password of the one who asks). Only the hub's own containers, never the server; the gate shows the maintenance page meanwhile (gate/)."""
     if not user.is_system_admin:
         return fail(403)
     if action not in POWER:

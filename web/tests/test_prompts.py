@@ -1,4 +1,4 @@
-"""Each role gets only what it needs (Janis, 20.11.2026): prompts.py builds the packages, the same for every AI."""
+"""Each role gets only what it needs: prompts.py builds the packages, the same for every AI."""
 import os
 import tempfile
 import unittest

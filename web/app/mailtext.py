@@ -1,6 +1,6 @@
 """The mails with a button and a link (password reset, invitation): text, HTML and sending.
 
-Rebuilt from scratch on 15.11.2026 (Janis) after testing Yahoo, Gmail and Apple Mail, on the support tables of
+Rebuilt from scratch on 15.11.2026 after testing Yahoo, Gmail and Apple Mail, on the support tables of
 caniemail.com. The rules, each one learned the hard way or taken from those tables:
 
 1. No pictures at all, also no background pictures. Yahoo's dark mode leaves every cell that holds a picture or a
@@ -174,7 +174,7 @@ HTML = """<!doctype html>
 def _breakable(text: str, run: int = 12) -> str:
     """`text` escaped, with `<wbr>` after `/ . - _ @ ? & =` and inside every longer run of characters. Yahoo knows
     neither `word-break` nor `overflow-wrap`: the long link did not wrap and made the card wider than Yahoo's reading
-    pane (scrolling in all directions, Janis 16.11.2026). `<wbr>` is no character, so a copied link stays intact."""
+    pane (scrolling in all directions). `<wbr>` is no character, so a copied link stays intact."""
     out, count = [], 0
     for char in text:
         out.append(esc(char))

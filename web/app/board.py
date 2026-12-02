@@ -93,7 +93,7 @@ def create_item(user_id: int, project_id: int, kind: str, title: str, details: s
         if not db.owns_project(conn, user_id, project_id):
             raise ValueError("Unbekanntes Projekt")
         position = _edge_position(conn, project_id, kind, top=True)
-        cur = conn.execute(   # agreed by hand: it goes to the programmer by itself (Janis, 19.11.2026)
+        cur = conn.execute(   # agreed by hand: it goes to the programmer by itself
             "INSERT INTO board_items (project_id, kind, title, source, status, position, created_at, details)"
             " VALUES (?, ?, ?, 'user', 'open', ?, ?, ?)",
             (project_id, kind, title, position, int(time.time()), (details or "").strip()[:MAX_DETAILS]),
@@ -136,7 +136,7 @@ def add_from_ai(conn: sqlite3.Connection, project_id: int, kind: str, title: str
 
 def edit_from_ai(conn: sqlite3.Connection, project_id: int, item_id: int, kind: str = "", title: str = "",
                  details: str = "", hold: bool = False) -> bool:
-    """The manager corrects an item after a misunderstanding (Janis, 19.11.2026): kind, title and context, each only
+    """The manager corrects an item after a misunderstanding: kind, title and context, each only
     if given. Only an open or proposed item of this project (it comes from the question, never from the AI) that the
     programmer has not started; False otherwise, or for a title another item of the project has. `hold`: an agreed
     item that is changed this way is held like a new one from the chat (release_held)."""

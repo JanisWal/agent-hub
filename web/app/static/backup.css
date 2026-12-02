@@ -3,7 +3,7 @@
    a backup back as a second view. Capsules for choices (app.css .capsule), the hub's glass buttons for actions.
    Used in the administration's window and in the set-up. Variables of app.css only. */
 /* The window keeps its head and foot; only .bk-body scrolls (as the usage window: the glass edge and the scroll bar stay
-   in place, Janis 29.11.2026). The window takes the focus itself when it opens: no ring around the first "i". */
+   in place). The window takes the focus itself when it opens: no ring around the first "i". */
 .bk-dialog.dialog { max-width: 880px; overflow: visible; padding: calc(var(--space) * 3.5) calc(var(--space) * 3.5) calc(var(--space) * 3); }
 .bk-dialog:focus { outline: none; }
 .bk-dialog h2 { margin: 0 0 calc(var(--space) * 2.5); }
@@ -19,7 +19,7 @@
   -webkit-backdrop-filter: blur(calc(18px * var(--frost))) saturate(1.6); backdrop-filter: blur(calc(18px * var(--frost))) saturate(1.6);
 }
 /* Each card is a layer of its own (its blur): the card with an open list lies above the cards below it, so the list is
-   never covered by them (Janis, 29.11.2026). */
+   never covered by them. */
 .bk-group:has(.select-menu.open) { z-index: 3; }
 .bk-row { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--space) * 1.5); min-height: 60px; padding: var(--space) 0; }
 .bk-row + .bk-row { border-top: var(--bw) solid var(--glass-border); }

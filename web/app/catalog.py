@@ -1,4 +1,4 @@
-"""Which AI models there are and which effort levels each one has, per provider (Janis, 14.11.2026).
+"""Which AI models there are and which effort levels each one has, per provider.
 
 The list is data, not code: new models, other subscriptions and other providers must not need a code change. It
 lives in the table `server_settings` (key "ai_catalog.<provider>") as JSON. Until somebody stores a list (the
@@ -17,7 +17,7 @@ unknown key just shows nothing (hint) or the raw level. `images` (18.11.2026) sa
 (images and PDF pages); it is false when missing, so a model nobody checked is never sent a picture (its API would
 refuse the request). Standard library only.
 
-Tools (20.11.2026, Janis: every AI must be usable, with or without tools of its own): per provider `tools` names, for
+Tools (every AI must be usable, with or without tools of its own): per provider `tools` names, for
 each tool of TOOLS, where it comes from: "own" (the AI's program has it), "hub" (the hub hands its own, maybe weaker,
 tool to the program) or "none". The packages (prompts.py) say only what is there; an AI without a way to read files gets
 them in the package and may ask with <read>. Missing in a stored list = DEFAULT_TOOLS of the provider.
@@ -78,7 +78,7 @@ SEED = {
     },
     # ChatGPT through Codex with the ChatGPT sign-in (21.11.2026): the starting list from Codex 0.167.2's own catalog;
     # the account's real list replaces it (models.py). "ultra" is left out: it hands work to further agents. The roles
-    # (21.11.2026, Janis): the manager a general model on a low level, programmer and reviewer a strong one.
+    #: the manager a general model on a low level, programmer and reviewer a strong one.
     "chatgpt": {
         "name": "ChatGPT",
         "default_model": "gpt-6-luna",
@@ -302,7 +302,7 @@ def resolve(model: str | None, effort: str | None, provider_id: str | None = Non
     return found.id, effort
 
 
-# Strength instead of levels (Janis, 27.11.2026): an AI whose models mostly have no levels of their own (Mistral) is
+# Strength instead of levels: an AI whose models mostly have no levels of their own (Mistral) is
 # chosen by weak, middle, strong; the picker shows only the models of the chosen strength and no hint beside them.
 STRENGTHS = ("fast", "balanced", "thorough")   # the hints that stand for weak, middle, strong
 

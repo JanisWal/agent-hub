@@ -50,7 +50,7 @@
       focusTimer = setTimeout(saveFocus, 800);
     });
     focusField.addEventListener("change", function () { saveFocus(); });
-    // A Markdown or text file dropped on the tile takes the field's place (Janis, 22.11.2026: no file field, no plus).
+    // A Markdown or text file dropped on the tile takes the field's place (no file field, no plus).
     var focusTile = document.getElementById("review-focus-tile");
     var focusState = document.getElementById("review-focus-state");
     var MAX_FILE = 100 * 1024;

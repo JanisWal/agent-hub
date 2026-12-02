@@ -4,7 +4,7 @@ secret is only ever received, never sent back. Errors answer 400 with a code in 
 Who may what (CLAUDE.md "Geräte und Geheimnisse"): every route checks the user and the device's owner (devices.py).
 - Without a password: the list, the state (online, job), reading the host key, trusting it, the connection test,
   making a key, searching updates, the settings of the device.
-- Restart, shut down and updates need no password (Janis, 17.11.2026); forgetting the host key does (deps.reauth).
+- Restart, shut down and updates need no password; forgetting the host key does (deps.reauth).
 - Shell, files and the device's logs: after the password once, for GRANT_SECONDS on this device and this login
   (`grant`); an open shell keeps the grant alive, so a session never asks again. The shell is a WebSocket that checks
   the session, the origin (HUB_BASE_URL) and the grant.
@@ -34,7 +34,7 @@ _online: dict[int, tuple[float, bool]] = {}
 _pending: dict[int, tuple[float, str, str, str]] = {}   # device -> (time, key, fingerprint, address)
 _seen_jobs: set[tuple[int, int]] = set()
 BUTTONS = {"power": "poweroff", "reboot": "reboot"}
-WITH_PASSWORD = ()   # Janis, 17.11.2026: restart, shut down and updates need no password (only shell, files, logs)
+WITH_PASSWORD = ()   # restart, shut down and updates need no password (only shell, files, logs)
 
 
 def _bad(code: str, status: int = 400) -> JSONResponse:
@@ -578,7 +578,7 @@ async def device_shell(websocket: WebSocket, device_id: int):
             pass
 
 
-# --- what the manager asks for (Janis, 17.11.2026): only after the user's yes in "waiting for you" ---------------------
+# --- what the manager asks for: only after the user's yes in "waiting for you" ---------------------
 @router.post("/devices/requests/{request_id}")
 def device_request(request_id: int, answer: str = Form(""), user: users.User = Depends(api_user)):
     """Yes starts the action as the AI's (broker origin "ai": only what the user allowed it), no drops it."""

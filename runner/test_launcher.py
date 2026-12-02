@@ -217,7 +217,7 @@ class ChatCommandTest(unittest.TestCase):
 
     def test_the_manager_chat_has_the_open_internet_but_never_the_home_network(self):
         cmd = L.build_chat_command(chat_id=6, user_id=2, model="sonnet", ticket=TICKET, mode="all")
-        self.assertEqual(cmd[cmd.index("--tools") + 1], "WebSearch,WebFetch,Bash")   # Janis chose the open internet
+        self.assertEqual(cmd[cmd.index("--tools") + 1], "WebSearch,WebFetch,Bash")   # the open internet is chosen
         self.assertEqual(cmd[cmd.index("--allowedTools") + 1], "WebSearch WebFetch Bash")
         self.assertIn("HTTPS_PROXY=http://egress:3128", cmd)                       # public hosts only (egress.py)
         self.assertEqual(cmd[cmd.index("--network") + 1], "agent-hub-job")         # replaced by the job's own network (jobnet.py)
@@ -256,7 +256,7 @@ class ChatCommandTest(unittest.TestCase):
 
 
 class ReadOnlyFolderTest(unittest.TestCase):
-    """Janis, 16.11.2026: the user's files at /files and the code at /code, never writable."""
+    """the user's files at /files and the code at /code, never writable."""
 
     def test_runs_and_chats_mount_them_read_only(self):
         run = L.build_command(**GOOD, files_dir="/opt/agent-hub/work/views/run-7/files")

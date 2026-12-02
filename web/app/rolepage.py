@@ -1,9 +1,9 @@
-"""HTML of the role views of the project page: Programmer, Tester, Reviewer and "For you" (Janis, 15.11.2026: a first
+"""HTML of the role views of the project page: Programmer, Tester, Reviewer and "For you" (a first
 version to work with; what exactly belongs there is decided later, PROJEKT.md 11a, Stufe 2).
 
 A role view has two columns. Left: "Right now" (what the role is doing in this project, with its settings in the head:
 code with internet, model and level) and its usage. Right: its runs, newest first, each with its report.
-"For you" (Janis, 16.11.2026) is the user's own work list (todos.py): what he does himself, physically or technically,
+"For you" is the user's own work list (todos.py): what he does himself, physically or technically,
 and what he did. Decisions wait in the Manager view ("waiting for you", managerpage.py), not here.
 
 Only data of the page's user is shown: the lists come from agents.role_runs and todos.list_todos, which check the
@@ -80,7 +80,7 @@ def _thoughts(lang: str, run) -> str:
 def _now(lang: str, role: str, runs: list[agents.RoleRun], now: int, where=None) -> str:
     """What the role does in this project now: its running run (with its thoughts) or the one that waits, else where the
     project's task stands when it is with this role (waiting for an answer, for the user, for a decision), else where
-    it is (it wanders programmer -> tester -> reviewer, Janis 22.11.2026) or nothing."""
+    it is (it wanders programmer -> tester -> reviewer) or nothing."""
     live = [r for r in runs if r.run.status in LIVE and r.run.purpose in ("work", "result")]
     mine = where is not None and where[0].stage == STAGE_OF.get(role)
     lines = []
@@ -129,7 +129,7 @@ def _net_pill(lang: str, role: str, current: str) -> str:
 
 
 def _soon(lang: str, title_key: str, hint_key: str, body: str, css: str = "") -> str:
-    """A tile that is only a placeholder yet (Janis, 19.11.2026: all parts in, to get a feeling): its title, an "i"
+    """A tile that is only a placeholder yet (all parts in, to get a feeling): its title, an "i"
     with what it will do, the mark "coming later" and an example of its content, greyed and not usable."""
     title = i18n.t(lang, title_key)
     return (f'<section class="mtile glass p-soon {css}"><header><h2>{esc(title)}</h2>'
@@ -143,7 +143,7 @@ def _soon_button(lang: str, key: str) -> str:
 
 
 def _ai_pills(lang: str, role: str, active: str, ais: tuple[str, ...], resting: str = "", rest_left: int = 0) -> str:
-    """The AIs of the role (Janis, 22.11.2026): the connected ones first, in their rank (aichoice.ranked, as in the
+    """The AIs of the role: the connected ones first, in their rank (aichoice.ranked, as in the
     drawer), as buttons that choose the role's AI; the one it uses is marked. Then the ones not connected, dashed and
     not clickable. One line that scrolls sideways (wheel, the side wheel of a mouse, or dragging: static/hscroll.js).
     `resting`: the chosen AI while its quota rests (another one stands in and is marked); it says when it is tried again."""
@@ -162,7 +162,7 @@ def _ai_pills(lang: str, role: str, active: str, ais: tuple[str, ...], resting: 
 
 
 def _code_tile(lang: str, current) -> str:
-    """The project's code to download and try oneself (Janis, 21.11.2026): the merged state, and the state of the task
+    """The project's code to download and try oneself: the merged state, and the state of the task
     being worked on (its branch). The runner makes the ZIP (exports.py, static/export.js); a note says how it goes."""
     title = i18n.t(lang, "p_code")
     t = lambda key: esc(i18n.t(lang, key))   # noqa: E731
@@ -196,7 +196,7 @@ def _task_tile(lang: str, current, where=None) -> str:
 
 
 def _trail(lang: str, runs: list[agents.RoleRun]) -> str:
-    """The programmer's thoughts and steps (list item 3b, Janis 16.11.2026): of his running run, else of his last one."""
+    """The programmer's thoughts and steps (list item 3b): of his running run, else of his last one."""
     title = i18n.t(lang, "p_trail")
     run = next((r.run for r in runs if r.run.status == "running" and r.run.purpose == "work"), None) \
         or next((r.run for r in runs if r.run.purpose == "work" and r.run.thoughts), None)
@@ -208,7 +208,7 @@ def _trail(lang: str, runs: list[agents.RoleRun]) -> str:
 
 
 def _focus_tile(lang: str, focus: str, project_id: int | None) -> str:
-    """What the reviewer looks at in this project (Janis, 22.11.2026): Markdown, saved as it is typed; a text file
+    """What the reviewer looks at in this project: Markdown, saved as it is typed; a text file
     dropped on the tile takes its place, the arrow next to the "i" downloads it as a file (roles.js)."""
     title, down = i18n.t(lang, "r_focus"), i18n.t(lang, "r_focus_download")
     arrow = (f'<a class="icon-button card-btn r-focus-down" href="/projects/{int(project_id)}/review-focus.md" download '
@@ -224,8 +224,7 @@ def _focus_tile(lang: str, focus: str, project_id: int | None) -> str:
 
 def _programmer(lang: str, settings: dict, runs: list[agents.RoleRun], usage: dict, ais: tuple[str, ...], now: int,
                 current, where=None) -> str:
-    """The programmer's tab as the documentation wants it (PROJEKT.md 11a, list items 3a, 3b, 3c, 3f and 4; Janis
-    19.11.2026: every part in, what does not work yet as a placeholder): left what he does now with his settings and
+    """The programmer's tab as the documentation wants it (PROJEKT.md 11a, list items 3a, 3b, 3c, 3f and 4; every part in, what does not work yet as a placeholder): left what he does now with his settings and
     the task with its context, then the usage; in the middle the trail of his thoughts and steps and the preview; right
     the project's code, the changes for the approval and his runs."""
     mine = settings["roles"]["programmer"]
@@ -329,7 +328,7 @@ def _todo_row(lang: str, todo: todos.Todo, now: int) -> str:
 
 
 def render_me(lang: str, entries: list[todos.Todo], now: int | None = None) -> str:
-    """ "For you" (Janis, 16.11.2026): the work the user does himself. Open entries first, below them the done ones
+    """ "For you": the work the user does himself. Open entries first, below them the done ones
     with what he did. Decisions are not here: they wait in the Manager view ("waiting for you")."""
     now = int(now if now is not None else time.time())
     open_ = [t for t in entries if not t.done]

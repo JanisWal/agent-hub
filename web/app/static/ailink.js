@@ -2,7 +2,7 @@
 // Mistral). The server renders all texts; this script shows one step at a time. Paste the key -> the runner checks it
 // with the provider (GET /ai/<provider>/status tells how it went). The key leaves the page once and is not kept here.
 (function () {
-  // "Make standard" (Janis, 15.11.2026): the row glides to the top (Motion.flip), then the page comes again quietly,
+  // "Make standard": the row glides to the top (Motion.flip), then the page comes again quietly,
   // because the model picker shows only the standard AI's models.
   document.addEventListener("click", function (event) {
     var button = event.target.closest("[data-ai-default]");
@@ -18,7 +18,7 @@
       var move = function () { if (row && first && row !== first) first.parentNode.insertBefore(row, first); };
       if (window.Motion && !window.Motion.reduced()) window.Motion.flip(rows, move, row); else move();
       // Then the rows as the server draws them now (arrow, stars), without a reload: the drawer and the open list
-      // stay (Janis, 21.11.2026). A model picker on the page takes the value the new standard gives it.
+      // stay. A model picker on the page takes the value the new standard gives it.
       var wasOpen = !document.getElementById("ai-more").hidden;
       setTimeout(function () {
         window.AgentHub.swap(["ai-services"]).then(function (fresh) {
@@ -158,7 +158,7 @@
       // "Connected" of an AI with a plan and a key (ui._status): both halves as they are
       if (button.dataset.manage) show(button.dataset.plan === "connected" ? "plan-on" : "key");
       else show(button.dataset.status === "connected" ? "disconnect" : "key");
-      // A refused or expired connection can be renewed or disconnected from the same dialog (Janis, 23.11.2026)
+      // A refused or expired connection can be renewed or disconnected from the same dialog
       var out = dialog.querySelector("[data-to-disconnect]");
       if (out) out.hidden = !(button.dataset.status === "expired" || button.dataset.status === "noplan");
       dialog.showModal();

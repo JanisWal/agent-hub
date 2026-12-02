@@ -1,4 +1,4 @@
-"""The further AIs (Janis, 20.11. and 21.11.2026): any API in the OpenAI chat format, with the hub's tools, up to eight per
+"""The further AIs: any API in the OpenAI chat format, with the hub's tools, up to eight per
 user with a name each. Address and model are the user's; the server's network and plain http only at addresses the owner
 listed (netaddresses.py), for one account or all; everything else as with the other AIs."""
 import os

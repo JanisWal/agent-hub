@@ -267,7 +267,7 @@ class LinkMailTest(unittest.TestCase):
     def test_long_link_and_name_can_wrap_without_css(self):
         """Yahoo knows no word-break: break chances are in the text itself, the link still copies as it is."""
         link = "https://hub.example.com/reset/0uxw6J5nrRbqd0R8noQmBgqhabd0HyMs0WJiYQBuYt8"
-        users.set_profile(self.user.id, "janis.walczyk15_with_a_rather_long_name", "de")
+        users.set_profile(self.user.id, "alex.example15_with_a_rather_long_name", "de")
         html = mailtext.build("reset", users.get_by_id(self.user.id), link, 3600)[2]
         shown = html.split('<span class="m" style="color:', 1)[1].split(">", 1)[1].split("</span>", 1)[0]
         self.assertEqual(shown.replace("<wbr>", ""), link)

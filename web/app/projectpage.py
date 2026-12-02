@@ -64,13 +64,12 @@ def _action_button(lang: str, action: str, label_key: str, icon_name: str, css: 
 
 
 def _choice(lang: str, action: str, label_key: str, tone: str) -> str:
-    """Accept or reject of a suggestion (Janis, 22.11.2026): square buttons with soft corners, green and red glowing."""
+    """Accept or reject of a suggestion: square buttons with soft corners, green and red glowing."""
     return f'<button class="sq-btn {tone}" type="button" data-action="{action}">{esc(i18n.t(lang, label_key))}</button>'
 
 
 def _title(item: Item, lang: str) -> str:
-    """The bullet of a card; under it who put it there (the manager) and, folded, the context behind it (Janis,
-    19.11.2026: a short bullet with the context in the background). A click on the bullet unfolds it (board.js)."""
+    """The bullet of a card; under it who put it there (the manager) and, folded, the context behind it (a short bullet with the context in the background). A click on the bullet unfolds it (board.js)."""
     who = i18n.t(lang, "card_from_manager") if item.source == "manager" else ""
     if item.status == "proposed":   # a suggestion stands in the same list, marked as one
         who = i18n.t(lang, "card_proposal") + (f" · {who}" if who else "")
@@ -94,7 +93,7 @@ def _card(item: Item, lang: str) -> str:
     return f'<article class="card{origin}" data-id="{item.id}">{_title(item, lang)}{discard}</article>'
 
 
-# What the line above the board says about the task on its way (agents.where; Janis, 22.11.2026: the item left the
+# What the line above the board says about the task on its way (agents.where; the item left the
 # board, the line says where it is). `data-live`: board.js looks again every few seconds while it is there.
 STATE_ROLE = {"coding": "station_programmer", "testing": "station_tester", "reviewing": "station_reviewer",
               "documenting": "station_manager"}
@@ -156,7 +155,7 @@ def _archive(items: list[Item], lang: str) -> str:
     return f'<ul class="trash-list">{rows}</ul>'
 
 
-# The cycle of an idea, top to bottom (Janis, 07.11.2026); a click swaps the main window (web/app/static/stations.js),
+# The cycle of an idea, top to bottom; a click swaps the main window (web/app/static/stations.js),
 # the stations stay. Since 15.11.2026 every station has a view (the role views: rolepage.py).
 VIEWS = (("board", "station_board"), ("manager", "station_manager"),
          *((name, f"station_{name}") for name in rolepage.VIEWS))
@@ -174,7 +173,7 @@ def _stations(lang: str, waiting: int = 0) -> str:
             f'<span class="station-label">{esc(i18n.t(lang, key))}</span>{badge}</a>'
         )
 
-    # The thumb of the segment slider (segment.js, Janis 14.11.2026): it lies under the open station, juts out to
+    # The thumb of the segment slider (segment.js): it lies under the open station, juts out to
     # the right, and can be dragged up and down to another station.
     return (
         f'<nav class="stations" aria-label="{esc(i18n.t(lang, "stations"))}">'
@@ -210,7 +209,7 @@ TITLE_MENU = """<div class="title-wrap">
 
 def title_html(project: Project, lang: str = "de") -> str:
     """The project name for the top bar (golden section, see layout.page `top_center`), with the pencil
-    that opens the drop-down for name and description (Janis, 07.11.2026)."""
+    that opens the drop-down for name and description."""
     return fill(
         TITLE_MENU,
         lang,
@@ -231,7 +230,7 @@ def drawer_buttons(lang: str) -> str:
             f'aria-pressed="false" aria-controls="vault" aria-label="{label}" title="{label}">{icon(icon_name)}</button>'
         )
     board = button("archive", "archive", "done") + button("trash", "trash", "trash")
-    # The same two buttons for the Manager view (Janis, 14.11.2026): same look and feel, other jobs: the chat archive
+    # The same two buttons for the Manager view: same look and feel, other jobs: the chat archive
     # (an inbox) and the trash of the files. Only one pair is shown at a time (project.css, body.manager-open).
     def manager(view: str, label_key: str, icon_name: str) -> str:
         label = esc(i18n.t(lang, label_key))

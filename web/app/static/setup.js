@@ -69,7 +69,7 @@
       if (!first && picked.value !== "home" && /^http:/.test(address.value)) address.value = "";
     }
     form.addEventListener("change", function (event) { if (event.target.name === "way") choose(false); });
-    // The scheme is fixed by the way (Janis, 28.11.2026): "hub2.domain.de" gets its https:// (at home http://) as soon as
+    // The scheme is fixed by the way: "hub2.domain.de" gets its https:// (at home http://) as soon as
     // the field is left, so it can not be wrong.
     address.addEventListener("blur", function () {
       var value = address.value.trim();
@@ -124,8 +124,8 @@
             say(error, data.message || card.dataset.failed);   // what is wrong with the field, when the server says it
             return;
           }
-          // Keys typed into password fields go; pasted certificate text stays until the page is left (Janis, 28.11.2026:
-          // a second try must not need it again).
+          // Keys typed into password fields go; pasted certificate text stays until the page is left (a second try
+          // must not need it again).
           form.querySelectorAll('input[type="password"]').forEach(function (input) { input.value = ""; });
           say(note, form.dataset.restarting, true);
           return settled(data.job).then(function (state) {

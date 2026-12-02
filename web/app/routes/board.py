@@ -11,7 +11,7 @@ router = APIRouter()
 # POST /items/{id}/{action}: what the card and trash buttons call.
 def _accept(user_id: int, item_id: int) -> bool:
     """Take a suggestion over: it is agreed and goes into the queue; the programmer takes it at once when the project
-    is free (Janis, 19.11.2026: no second step)."""
+    is free (no second step)."""
     if not board.accept(user_id, item_id):
         return False
     with db.connect() as conn:

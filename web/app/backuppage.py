@@ -1,7 +1,7 @@
 """HTML of the backup (27.11.2026, new window 29.11.2026): schedule, extra drive, "back up now", the list, the recovery
 key, and putting a backup back.
 
-The window of the administration (Janis, 29.11.2026): one column, what is used most at the top. A group of rows (the
+The window of the administration: one column, what is used most at the top. A group of rows (the
 regular backup as one capsule of hour, minute and weekdays; the extra drive; back up now with its content), the backups
 with their two buttons, the recovery key folded away at the bottom. Putting a backup back is a second view of the same
 window. One kind of control throughout: capsules for choices, the hub's glass buttons for actions, no links, no ticks.
@@ -75,7 +75,7 @@ def days_text(lang: str, days: int) -> str:
 def plan_part(lang: str) -> str:
     """The schedule, saved as soon as a part of it changes (backup.js): hour, minute (quarter hours) and the weekdays
     as a menu of ticks in the look of the drop-downs (all ticked: every day). Three short lists instead of one long
-    one; the minutes without a colon (Janis, 29.11.2026)."""
+    one; the minutes without a colon."""
     hour, minute, days = backups.schedule()
     t = lambda key: i18n.t(lang, key)   # noqa: E731
     hours = _select("hour", t("bk_hour"), [(str(h), f"{h:02d}") for h in CHOICES["backup_hour"]], str(hour))
@@ -166,7 +166,7 @@ def guide(lang: str) -> str:
 
 # --- the backups there are ----------------------------------------------------------------------------------------
 def list_rows(lang: str, owner: bool = False) -> str:
-    """The backups: the newest one, the others folded into the same card below it (Janis, 29.11.2026). Each with when,
+    """The backups: the newest one, the others folded into the same card below it. Each with when,
     content and size, "download" and, for the owner, "restore" (put it back without downloading)."""
     found = backups.listing()
     if not found:
@@ -174,7 +174,7 @@ def list_rows(lang: str, owner: bool = False) -> str:
     rows = _items(lang, found[:12], owner)
     if len(rows) == 1:
         return f'<ul class="bk-group">{rows[0]}</ul>'
-    # The card of the newest grows: its last row folds the others open in the same card (Janis, 29.11.2026).
+    # The card of the newest grows: its last row folds the others open in the same card.
     more = fold(i18n.t(lang, "bk_more", n=len(rows) - 1), f'<ul class="bk-more">{"".join(rows[1:])}</ul>', "bk-more-fold")
     return f'<ul class="bk-group">{rows[0]}<li class="bk-more-row">{more}</li></ul>'
 

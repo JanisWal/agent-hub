@@ -1,5 +1,5 @@
 """Questions of the roles: first to the manager, then, written anew, to the user in "waiting for you"; decisions on
-tasks that stopped; nothing goes into the manager chat (questions.py, routes/manager.py; Janis 22.11.2026)."""
+tasks that stopped; nothing goes into the manager chat (questions.py, routes/manager.py)."""
 import os
 import tempfile
 import unittest

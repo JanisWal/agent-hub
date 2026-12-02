@@ -284,7 +284,7 @@
       while (samples.length > 2 && now - samples[0][0] > cfg.window) samples.shift();
       var span = now - samples[0][0];
       if (span >= cfg.minSpan) speed = Math.max(0, (sent - samples[0][1]) / (span / 1000));
-      // Every file has its own speed and time left (Janis, 14.11.2026: one number for all said nothing). A file the
+      // Every file has its own speed and time left (one number for all said nothing). A file the
       // engine has not reached yet (the requests serve the files in order) is `waiting`.
       jobs.forEach(function (job) {
         if (job.state === "failed" || job.state === "cancelled" || job.state === "done") return;

@@ -1,7 +1,6 @@
 """The set-up assistant of a new hub (27.11.2026, PROJEKT.md Merkliste 3s).
 
-Before there is an owner, `/setup` is open to anybody who reaches the server in the home network (Janis, 27.11.2026:
-no set-up code; whoever is in the network could claim it, but only for a short time). Three limits keep that window
+Before there is an owner, `/setup` is open to anybody who reaches the server in the home network (no set-up code; whoever is in the network could claim it, but only for a short time). Three limits keep that window
 small: it closes for good as soon as an owner exists, it is never open through the tunnel (a request that carries
 `CF-Connecting-IP` came from the internet), and it is open only for WINDOW_SECONDS after the hub started (a restart of
 the server opens it again). After the owner is made, the rest of the assistant is the owner's (logged in): reaching the
@@ -30,7 +29,7 @@ def via_tunnel(request) -> bool:
 
 def open_for(request, now: float | None = None) -> bool:
     """May this visitor use the set-up before there is an owner? Never through the tunnel, only while there is no owner
-    and only for WINDOW_SECONDS after the start. Also from a public address (Janis, 28.11.2026: a server with its own
+    and only for WINDOW_SECONDS after the start. Also from a public address (a server with its own
     IPv4 is set up from outside for now; limiting it to private networks is noted for later, PROJEKT.md Merkliste 3v)."""
     now = time.time() if now is None else now
     return not via_tunnel(request) and not users.owner_exists() and now - STARTED < WINDOW_SECONDS

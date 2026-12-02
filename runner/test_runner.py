@@ -336,7 +336,7 @@ class RunChatTest(unittest.TestCase):
 
 
 class WatchTest(unittest.TestCase):
-    """A run works as long as it moves on (Janis, 22.11.2026): ended only after a standstill or the longest time,
+    """A run works as long as it moves on: ended only after a standstill or the longest time,
     frozen while its user paused the agents, stopped when the hub gave it up; paused time counts for neither."""
 
     def setUp(self):

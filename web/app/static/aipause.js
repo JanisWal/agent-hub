@@ -1,4 +1,4 @@
-// The emergency switch in the drawer (ui._service_rows, Janis 22.11.2026): "Pause AIs" stops the user's agent runs at
+// The emergency switch in the drawer (ui._service_rows): "Pause AIs" stops the user's agent runs at
 // once and starts none (agents.set_paused); "Go on" lets them work again. The manager chat is not touched. Text and
 // colour change in place, no reload.
 (function () {

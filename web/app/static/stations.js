@@ -1,7 +1,7 @@
 /* Stations of the project page: a click on a station swaps the main window, the list stays. Every view is an element
    with data-view-panel="<name>" (board, manager, the role views and "for you", rolepage.py).
    The view lives in the address (#board, #manager, #programmer, ...), so a reload, the back button and a link keep it.
-   Each area keeps its own controls (Janis, 11.11.2026): the trash and archive buttons belong to the board, the
+   Each area keeps its own controls: the trash and archive buttons belong to the board, the
    manager has its own pair; on the role views neither shows (body data-open-view, see project.css). */
 (function () {
   "use strict";

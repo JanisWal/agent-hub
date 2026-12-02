@@ -1,4 +1,4 @@
-"""Checks the user's own AI before the runner keeps its key (runner.handle_keys, Janis 20.11.2026). Standard library only.
+"""Checks the user's own AI before the runner keeps its key (runner.handle_keys). Standard library only.
 
 The user gives the address of any API in the OpenAI chat format and, if it needs one, a key. This module asks
 `GET <address>/models` once. The address must lead where the gateway would send the runs later (egress.Target): a

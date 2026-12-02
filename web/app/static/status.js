@@ -1,4 +1,4 @@
-// The Status tile in the Manager view (Janis, 22.11.2026: its numbers follow the board, not only an AI). The tile is
+// The Status tile in the Manager view (its numbers follow the board, not only an AI). The tile is
 // asked for again on its own every REFRESH ms while it can be seen (counted from the database, no AI). The round arrow
 // asks the hub for a new written status (statusnote.py, as often as the user likes). While one is on its way, also an
 // automatic one, the server draws the arrow turning and disabled, and the tile is asked for every QUICK ms until it

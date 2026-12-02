@@ -1,11 +1,11 @@
-"""File storage of a project (Manager view, Janis 12.11.2026): one protected folder per project that takes
+"""File storage of a project (Manager view): one protected folder per project that takes
 every kind of file (nothing is ever run), sorted into five areas, plus links as sources of information.
 
 Areas (`CATEGORIES`): memory (notes the agents read, Markdown), code, media (images, video, audio), documents
 (everything else, e.g. PDFs and manuals as a source of data) and links. A new file is sorted by its ending
 (`category_for`) and can be moved by hand. Links are rows of the same table (no file on disk, `url` is set).
 
-There is no size or type limit (Janis: his own server). The only protection is the free space: an upload is
+There is no size or type limit (his own server). The only protection is the free space: an upload is
 refused when less than MIN_FREE would stay free, so a big file cannot choke the database. Big files come in
 parts (`start_upload`, `Run`, `finish_upload`): the file is made at its full size and counted in blocks
 of BLOCK_SIZE; a request carries any run of whole blocks (the last one may end the file), runs may arrive in
@@ -15,7 +15,7 @@ measures; `finish_upload` checks that every block is in. Files live in FILES_DIR
 their display name (a name can not reach a path). Like every data module, each function gets the `user_id` and
 the project must be his: foreign things are "not found" (None, False or FileError). Standard library only.
 
-Folders and labels (Janis, 18.11.2026; labels since `file-tags`, PROJEKT.md list item 3h): a folder is a row with
+Folders and labels (labels since `file-tags`, PROJEKT.md list item 3h): a folder is a row with
 `is_folder` = 1 and no file on disk; every row has `parent_id`, the folder it lies in (NULL = the top of the project).
 The folders are ONE tree for the whole project, with no area. The area of a file is its label (`category`): set by
 its ending when it comes in (also each file of a dropped folder), changed by hand (`set_label`); a folder has none
@@ -53,7 +53,7 @@ THUMB_MAX = 256 * 1024            # largest preview picture (the browser makes t
 PREVIEW_MAX = 6 * 1024 ** 2      # largest big preview of a TIFF, HEIC or raw picture (2048 px JPEG from the browser)
 TEXT_MAX = 1024 ** 2             # largest file the text editor opens (also the limit of one form field)
 STALE = 24 * 3600                # an unfinished upload older than this is thrown away
-TRASH_DAYS = 30                  # a deleted file stays this long in the trash, then it is gone (Janis, 14.11.2026)
+TRASH_DAYS = 30                  # a deleted file stays this long in the trash, then it is gone
 MAX_NAME = 120
 MAX_URL = 2000
 
@@ -64,8 +64,8 @@ IMAGE = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "
 VIDEO = {"mp4": "video/mp4", "m4v": "video/mp4", "mov": "video/quicktime", "webm": "video/webm"}
 AUDIO = {"mp3": "audio/mpeg", "m4a": "audio/mp4", "wav": "audio/wav", "ogg": "audio/ogg", "flac": "audio/flac",
          "aac": "audio/aac", "opus": "audio/ogg"}
-PDF = {"pdf": "application/pdf"}  # shown by the browser's own PDF viewer (Janis, 18.11.2026: look without downloading)
-# Camera raw files (Janis, 14.11.2026: a DNG is a picture, so it goes to Media) and other pictures the browser can not
+PDF = {"pdf": "application/pdf"}  # shown by the browser's own PDF viewer (look without downloading)
+# Camera raw files (a DNG is a picture, so it goes to Media) and other pictures the browser can not
 # show everywhere: they still get a small preview, made in the browser (static/tiffthumb.js), never on the server.
 RAW = set("dng cr2 cr3 nef nrw arw srf sr2 orf rw2 raf pef srw x3f 3fr erf kdc mos mrw".split())
 PHOTO = set("heic heif tif tiff".split()) | RAW
@@ -355,7 +355,7 @@ AGENT_FILES = 300   # files named in the list for a run or chat at most
 
 
 def for_agents(conn: sqlite3.Connection, user_id: int, project_id: int) -> tuple[list[dict], list[dict]]:
-    """(files, links) of a project for the read-only /files of a run or chat (runner/view.py, Janis 16.11.2026):
+    """(files, links) of a project for the read-only /files of a run or chat (runner/view.py):
     files as id, name, area (its label), size and `path` (the names of the folders above it, outermost first; the
     runner copies them into the same folders; never a path on disk), links as name, address and path. Only finished
     files of the user's own project; nothing in the trash."""
@@ -668,7 +668,7 @@ def save_thumb(user_id: int, file_id: int, data: bytes, large: bool = False) -> 
     """Keep the small preview picture of an image or video (a JPEG made by the browser). False if the file is not
     the user's, not finished, or not an image or video. Raises FileError: too_big, bad_type (not a JPEG). It is
     served with a fixed type, so even a wrong body can run nothing. `large`: the big preview the viewer shows for a
-    TIFF, HEIC or raw picture (Janis, 14.11.2026), which browsers can not show themselves; only for those."""
+    TIFF, HEIC or raw picture, which browsers can not show themselves; only for those."""
     if len(data) > (PREVIEW_MAX if large else THUMB_MAX):
         raise FileError("too_big")
     if not data.startswith(b"\xff\xd8\xff"):
@@ -700,7 +700,7 @@ def _remove_stored(project_id: int, file_id: int) -> None:
 
 
 def delete(user_id: int, file_id: int, now: int | None = None) -> bool:
-    """Put a file or link into the trash (Janis, 14.11.2026): it leaves every list and the manager's view, and it is
+    """Put a file or link into the trash: it leaves every list and the manager's view, and it is
     gone for good after TRASH_DAYS unless it is restored. A folder goes with everything inside (one moment, so they
     come back together). An unfinished upload goes at once. False if not the user's."""
     now = int(now if now is not None else time.time())

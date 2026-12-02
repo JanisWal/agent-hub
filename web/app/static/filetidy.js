@@ -1,4 +1,4 @@
-// Structure the folders automatically (Janis, 18.11.2026; web/app/autofolders.py): the circle in the enlarged file
+// Structure the folders automatically (web/app/autofolders.py): the circle in the enlarged file
 // tile opens a dialog with the switch "Include contents". "Get a proposal" asks the AI; while it works the dialog shows
 // three dots and asks the server every two seconds. Then it shows the new tree (moved rows and new folders marked)
 // with "Apply"; nothing moves before that. Closing the dialog keeps a job on its way; opening it again shows where it

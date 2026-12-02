@@ -1,4 +1,4 @@
-"""An API key next to the plan of Claude and ChatGPT (Janis, 21.11.2026): used only as the user set it (credentials.py),
+"""An API key next to the plan of Claude and ChatGPT: used only as the user set it (credentials.py),
 switched to only from the plan and never back, counted per day, strictly the user's own."""
 import os
 import tempfile

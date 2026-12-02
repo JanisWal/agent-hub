@@ -1,4 +1,4 @@
-// Trash of the files and chat archive in the Manager view (Janis, 14.11.2026). The two round buttons next to the gear
+// Trash of the files and chat archive in the Manager view. The two round buttons next to the gear
 // work like trash and archive of the board (board.js): the same button again brings the tiles back. The trash list
 // comes from the server and is swapped after a change (AgentHub.swap); the archive is fetched when it is opened and
 // grouped by day in the browser (its own clock and language). Texts come from data-* attributes; everything the user

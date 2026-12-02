@@ -1,4 +1,4 @@
-"""Structure the folders automatically (PROJEKT.md 11a, list item 3k; Janis 18.11.2026): an AI goes once through the
+"""Structure the folders automatically (PROJEKT.md 11a, list item 3k): an AI goes once through the
 files of a project and proposes folders (also nested, topics put together) in the project's one folder tree; the user
 sees the new tree and only "Apply" moves anything. Labels stay as they are (files.set_label is the user's).
 

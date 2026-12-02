@@ -1,4 +1,4 @@
-// The device window (Janis, 17.11.2026, second round): a sheet over the whole window like the file viewer.
+// The device window (second round): a sheet over the whole window like the file viewer.
 // Left: the device. The three actions large with its state; the data as a quiet overview (the pencil opens the form,
 // because the setup assistant usually set everything); access and connection in short; what the AI may ask for.
 // Right: the segment slider of the file tile for shell, files, logs and the hub's log, and ONE "connect": the
@@ -104,7 +104,7 @@
       path = "";
       editing(false);
       if (!win.open) win.showModal();
-      $("dw-name").focus();          // never the first "i": no ring on it (Janis, 17.11.2026)
+      $("dw-name").focus();          // never the first "i": no ring on it
       select(panel, true);
       poll();
     });

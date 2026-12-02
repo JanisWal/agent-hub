@@ -1,12 +1,11 @@
 """HTML of the Manager view: the second view of the project page (station "Manager").
 
-Janis, 07.11.2026: a click on "Manager" hides the board; the stations on the left stay and the main
+a click on "Manager" hides the board; the stations on the left stay and the main
 window shows the manager's things. Layout from his sketch, three columns. Left: the status and the
 devices (tall). Middle: the regular checks and the files (they take the free space). Right, where the
 old chat window used to sit: the manager chat (big) above "waiting for you". The project name and
 description are not here but in the drop-down at the pencil next to the title (projectpage.title_html).
-The manager chat works (chat.py); "waiting for you" lists the decisions (approvals, tasks that need the user; Janis
-16.11.2026); the status is an assessment counted from the data (status.py), the devices are a list with an encrypted key (devices.py).
+The manager chat works (chat.py); "waiting for you" lists the decisions (approvals, tasks that need the user); the status is an assessment counted from the data (status.py), the devices are a list with an encrypted key (devices.py).
 """
 import time
 
@@ -37,7 +36,7 @@ MANAGER = """<section class="manager" id="manager-view" data-view-panel="manager
 
 
 # The manager chat (web/app/chat.py, static/chat.js): it replaced the slim single-question window at the right
-# edge. Web search and code are always there (no switches, Janis 07.11.2026); model and effort level (two drop-downs,
+# edge. Web search and code are always there (no switches); model and effort level (two drop-downs,
 # ui.model_picker) are settings of the manager, so they hold for everything the manager does (manager.js saves them).
 CHAT = """<section class="mtile glass m-chat" id="chat" data-you="%t.chat_you%" data-claude="%t.station_manager%"
              data-waiting="%WAITING%" data-ai="%AI%" data-failed="%t.chat_failed%" data-memory="%t.chat_memory_saved%"
@@ -90,7 +89,7 @@ def status_tile(lang: str, a: statusmod.Assessment | None, now: int, note: statu
     """The state of the project: the written status of the AI (statusnote.py) as headline and one or two sentences,
     else the counted wording (status.py); the lamp (the AI's level, never below what the hub counted), the progress,
     the numbers and what explains an amber or red lamp. The round arrow asks for a new written status; while one is on
-    its way (`writing`, also an automatic round) it turns and can not be pressed (Janis, 22.11.2026)."""
+    its way (`writing`, also an automatic round) it turns and can not be pressed."""
     lamp = statusnote.lamp(a.lamp if a else "none", note)
     again = esc(i18n.t(lang, "status_again"))
     head = (f'<header><h2>{esc(i18n.t(lang, "manager_status"))}</h2>'
@@ -116,7 +115,7 @@ def status_tile(lang: str, a: statusmod.Assessment | None, now: int, note: statu
     else:
         headline = esc(i18n.t(lang, "status_activity_" + a.activity))
         when = esc(i18n.t(lang, "status_last", when=_when(lang, a.last_activity, now)))
-    # the longer text of the AI comes last and is folded away at first (Janis, 17.11.2026): the splitter below the
+    # the longer text of the AI comes last and is folded away at first: the splitter below the
     # tile shows it; at its highest point the tile shows everything but this text (splitter.js, class split-extra)
     written = f'<p class="status-note split-extra">{esc(note.text)}</p>' if note is not None and note.text else ""
     return (
@@ -205,7 +204,7 @@ def dialogs(lang: str) -> str:
         + "\n" + _tidy_dialog(lang)
 
 
-# Structure the folders automatically (autofolders.py, static/filetidy.js; Janis 18.11.2026): the switch, the three
+# Structure the folders automatically (autofolders.py, static/filetidy.js): the switch, the three
 # dots while the AI works, then the new tree with "Apply". The texts for the tree come as data attributes.
 TIDY_DIALOG = """<dialog class="dialog tidy-dialog" id="file-tidy-dialog" %DATA%>
   <h2>%t.files_tidy%</h2>
@@ -267,7 +266,7 @@ def _check_row(lang: str, check: checks.Check, now: int) -> str:
 
 
 def _checks_tile(lang: str, regular: list, now: int) -> str:
-    """The regular checks: a list with the plus in the header (Janis, 07.11.2026); due ones are marked."""
+    """The regular checks: a list with the plus in the header; due ones are marked."""
     add = esc(i18n.t(lang, "checks_add"))
     if regular:
         body = f'<ul class="check-list">{"".join(_check_row(lang, c, now) for c in regular)}</ul>'
@@ -399,7 +398,7 @@ def _file_row(lang: str, item: filestore.StoredFile, where: list[str] | None = N
                    f'referrerpolicy="no-referrer" draggable="false">')
         href, sub, target = esc(item.url or ""), esc(item.url or ""), ' target="_blank" rel="noopener noreferrer"'
     else:
-        if kind in ("image", "video", "photo"):   # every picture gets a small preview (Janis, 14.11.2026)
+        if kind in ("image", "video", "photo"):   # every picture gets a small preview
             if filestore.has_thumb(item):
                 preview = (f'<img class="file-preview" src="/files/{item.id}/thumb" alt="" loading="lazy" '
                            f'decoding="async" draggable="false">')
@@ -440,7 +439,7 @@ def _upload_template(lang: str) -> str:
 
 
 def _files_tile(lang: str, items: list, files_confirm: bool = True) -> str:
-    """The files of the project (Janis, 12.11.2026; one folder tree and labels since 18.11.2026, `file-tags`): the tabs
+    """The files of the project (one folder tree and labels since 18.11.2026, `file-tags`): the tabs
     "All" (the folder tree, folder by folder, with the path line and a back arrow) and one per label (every file with
     that label, flat, its folder named under it). In the enlarged tile the explorer: the tree of folders on the left,
     each opened on its own, the columns on the right. One list holds every row; files.js shows the ones of the tab and
@@ -509,7 +508,7 @@ def _files_tile(lang: str, items: list, files_confirm: bool = True) -> str:
 
 def _net_switch(lang: str, current: str) -> str:
     """"Web and code together" as a small round glass button with a globe, as high as the capsule next to it, so title,
-    switch and capsule fit in one row (Janis, 14.11.2026). Pressed, it is red like the armed trash circle of the files:
+    switch and capsule fit in one row. Pressed, it is red like the armed trash circle of the files:
     code then has the open internet (the bolder choice); not pressed, web search and code without internet. Its name
     is the label for screen readers, the tip says both states."""
     label, tip = esc(i18n.t(lang, "net_together")), esc(i18n.t(lang, "net_together_tip"))
@@ -520,7 +519,7 @@ def _net_switch(lang: str, current: str) -> str:
     )
 
 
-# The trash of the files and the chat archive (Janis, 14.11.2026): the two round buttons next to the gear, the same as
+# The trash of the files and the chat archive: the two round buttons next to the gear, the same as
 # trash and archive of the board, but for the Manager view (static/mvault.js). Opened, the list takes the place of the
 # tiles. Neither is ever given to the manager: the trash is out of every file list, the archive out of the chat context.
 MVAULT = """<section class="vault glass m-vault" id="mvault" hidden>
@@ -638,7 +637,7 @@ def _decision_row(lang: str, task, report: str) -> str:
 
 def _waiting_tile(lang: str, autonomy: str, waiting: list[tuple[agents.Task, str]], asks: list | None = None,
                   open_questions: list | None = None) -> str:
-    """ "Waiting for you" (Janis, 22.11.2026: decisions only; work for the user is in "For you"): the questions the
+    """ "Waiting for you" (decisions only; work for the user is in "For you"): the questions the
     manager wrote anew for the user, the tasks that stopped and wait for his decision, and the manager's requests for
     device actions. static/waiting.js sends and swaps the tile; nothing goes into the manager chat."""
     asks, open_questions = asks or [], open_questions or []

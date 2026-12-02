@@ -1,9 +1,9 @@
-"""Regular checks of a project (Manager view, Janis 07.11.2026): small recurring to-dos of the manager such as
+"""Regular checks of a project (Manager view): small recurring to-dos of the manager such as
 "check that security is in order". They are not board items (neither bugs nor updates).
 
 A check has a text, a cycle (daily, weekly, monthly, quarterly) and the time it was last done. Weekly and longer
 cycles are due when it was never done or a whole cycle has passed since. A daily check also has weekdays
-(`days`, Janis 11.11.2026): seven characters, Monday first, "1" = this day counts ("1010101" = Mon, Wed, Fri,
+(`days`): seven characters, Monday first, "1" = this day counts ("1010101" = Mon, Wed, Fri,
 Sun). It is due when it was never done or when one of its days has come since the day it was last done; a day
 that was missed keeps it due until it is done. Days follow the clock of the server. Like every data module, each
 function gets the `user_id` and the project must be his: foreign things are "not found" (None, False or

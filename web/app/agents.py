@@ -27,12 +27,12 @@ from . import (ai_link, aichoice, board, catalog, credentials, db, failures, fil
                reply, serversettings, todos, toolcheck, workflow)
 from . import usage as ledger   # the module; usage() below is this module's view for the roles' tabs
 
-# Models and effort levels come from catalog.py (Janis, 14.11.2026), kept per role AND per AI ("model.<role>.<provider>"),
+# Models and effort levels come from catalog.py, kept per role AND per AI ("model.<role>.<provider>"),
 # so switching the standard AI and back finds them again. A role without a choice gets its AI's start for the role.
-# How freely the manager decides (Janis, 07.11.2026): fully on its own, asks for big decisions, asks for small ones too.
+# How freely the manager decides: fully on its own, asks for big decisions, asks for small ones too.
 AUTONOMY = ("auto", "major", "all")
 DEFAULT_AUTONOMY = "major"
-# Web and code together (code has the open internet) or apart (web search, code without internet). Janis, 08.11.2026.
+# Web and code together (code has the open internet) or apart (web search, code without internet).
 NET_MODES = ("together", "apart")
 DEFAULT_NET = "together"
 # Tester and reviewer check what is in /work and need no internet (20.11.2026): code they run can send nothing out.
@@ -184,18 +184,18 @@ def effort_in(conn: sqlite3.Connection, user_id: int, role: str) -> str:
 
 
 def autonomy_in(conn: sqlite3.Connection, user_id: int) -> str:
-    """How freely the manager decides (Janis, 07.11.2026), see AUTONOMY."""
+    """How freely the manager decides, see AUTONOMY."""
     value = _setting(conn, user_id, "autonomy", DEFAULT_AUTONOMY)
     return value if value in AUTONOMY else DEFAULT_AUTONOMY
 
 
 def net_in(conn: sqlite3.Connection, user_id: int, role: str) -> str:
-    """Web and code together or apart for one role (NET_MODES), per agent like the model (Janis, 08.11.2026)."""
+    """Web and code together or apart for one role (NET_MODES), per agent like the model."""
     return _setting(conn, user_id, f"net.{role}", ROLE_NET.get(role, DEFAULT_NET))
 
 
 def role_provider_in(conn: sqlite3.Connection, user_id: int, role: str, chosen_only: bool = False) -> str | None:
-    """The AI of a role (Janis, 22.11.2026: chosen in its tab): the one the user picked for it while it is connected,
+    """The AI of a role (chosen in its tab): the one the user picked for it while it is connected,
     else the standard (or None with `chosen_only`)."""
     picked = _setting(conn, user_id, f"ai.role.{role}", "")
     if picked and aichoice.connected_in(conn, user_id, picked):
@@ -275,7 +275,7 @@ def configure(user_id: int, role: str | None = None, *, model: str | None = None
 
 
 def review_focus(user_id: int, project_id: int) -> str | None:
-    """What the reviewer of the project looks at (Janis, 22.11.2026; "" = correctness, security, structure). Markdown:
+    """What the reviewer of the project looks at ("" = correctness, security, structure). Markdown:
     the user types it, drops a file on the field or downloads it again; only the reviewer's package has it."""
     with db.connect() as conn:
         row = conn.execute("SELECT review_focus FROM projects WHERE id = ? AND user_id = ?",
@@ -299,7 +299,7 @@ def set_review_focus(user_id: int, project_id: int, text: str) -> bool:
                             (clean_focus(text), project_id, user_id)).rowcount == 1
 
 
-# --- the emergency switch (Janis, 22.11.2026): "AIs pause" in the drawer freezes the user's agent runs where they are
+# --- the emergency switch: "AIs pause" in the drawer freezes the user's agent runs where they are
 # (the runner pauses their containers) and starts nothing of his until he goes on; nothing is stopped, the manager chat
 # stays free. Kept in agent_settings ("agents.paused" = the moment).
 PAUSED = "agents.paused"
@@ -332,7 +332,7 @@ def _open_task(conn: sqlite3.Connection, project_id: int) -> sqlite3.Row | None:
 
 def next_item(conn: sqlite3.Connection, project_id: int) -> sqlite3.Row | None:
     """The item the programmer takes next: a bug first (in the order of the board), else of the small and the major
-    updates the head of the column that was made first (Janis, 22.11.2026: the manager puts the pieces of a wish on
+    updates the head of the column that was made first (the manager puts the pieces of a wish on
     the board in the order they build on each other; dragging inside a column still counts)."""
     def head(kind: str) -> sqlite3.Row | None:
         return conn.execute("SELECT * FROM board_items WHERE project_id = ? AND kind = ? AND status = 'open'"
@@ -374,7 +374,7 @@ def take_next(conn: sqlite3.Connection, now: int) -> int:
 
 def _run_provider(conn: sqlite3.Connection, user_id: int, task_id: int, role: str) -> str:
     """The AI of a new run: the one chosen for its role, else the standard. Without a choice the reviewer takes another
-    of the user's AIs than the task's programmer when he has two (Janis: one model overlooks its own mistakes)."""
+    of the user's AIs than the task's programmer when he has two (one model overlooks its own mistakes)."""
     picked = role_provider_in(conn, user_id, role, chosen_only=True)
     if picked:
         return picked
@@ -684,7 +684,7 @@ def _finish(conn: sqlite3.Connection, run_id: int, result: str, report: str, tok
 
 def _again_or_decide(conn: sqlite3.Connection, task: sqlite3.Row, user_id: int, why: str, resume: str, now: int) -> None:
     """A run of the stage failed or was stopped: the stage runs once more, told where it stands (its work is saved);
-    the second time the user decides (Janis, 22.11.2026: do not end early, but not forever either)."""
+    the second time the user decides (do not end early, but not forever either)."""
     conn.execute("UPDATE agent_tasks SET resume = ? WHERE id = ?", (resume[:2000], task["id"]))
     if not task["retried"]:
         conn.execute("UPDATE agent_tasks SET retried = 1 WHERE id = ?", (task["id"],))
@@ -735,7 +735,7 @@ def _apply(conn: sqlite3.Connection, role: str, task: sqlite3.Row, user_id: int,
     if run_id is not None:                            # the report as the user reads it: without the markers
         conn.execute("UPDATE agent_runs SET report = ? WHERE id = ?", (found.text[:MAX_REPORT], run_id))
     # Only a bug outside the task (on the board at once) and a new feature (waits for the user) come from a role; a
-    # "minor" is part of the task and is done in it (Janis, 21.11.2026: 29 improvements for one calculator).
+    # "minor" is part of the task and is done in it (29 improvements for one calculator).
     for item in [t for t in found.tasks if t.kind in ("bug", "major")][:FOUND_MAX]:
         board.add_from_ai(conn, task["project_id"], item.kind, item.title, item.body, approved=item.kind == "bug",
                           source="agent")

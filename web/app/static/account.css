@@ -1,5 +1,4 @@
-/* The account page (accountpage.py): the rows of the system block (system.css), without the "i" column (Janis,
-   18.11.2026: nothing here needs an explanation), so every row takes the whole width; the delete button is red like
+/* The account page (accountpage.py): the rows of the system block (system.css), without the "i" column (nothing here needs an explanation), so every row takes the whole width; the delete button is red like
    every dangerous action. */
 .acc-wrap .sys-list { grid-template-columns: minmax(0, 1fr); }
 .acc-wrap .sys-action .sys-btn, .acc-profile .sys-fields { grid-column: 1 / -1; }

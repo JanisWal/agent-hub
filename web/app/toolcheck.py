@@ -1,4 +1,4 @@
-"""Whether an AI's own tools are really there, measured on its normal answers (Janis, 21.11.2026). Standard library only.
+"""Whether an AI's own tools are really there, measured on its normal answers. Standard library only.
 
 The catalog says what an AI's program brings (catalog.tools_of: "own", "hub", "none"). Should that be wrong, the hub's
 own tool (runner/hub_tools.py) steps in, but only on clear evidence, never because of a fault of ours:

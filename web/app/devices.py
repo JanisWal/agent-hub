@@ -1,4 +1,4 @@
-"""Devices of a project (Manager view, Janis 07.11.2026; broker 17.11.2026): the machines the project works on.
+"""Devices of a project (Manager view, broker 17.11.2026): the machines the project works on.
 
 A device has a name (what it is), a kind (the picture), a hostname or IP, a description, and for the broker: the SSH
 user and port, a key (for the AI and the buttons) and a password (for the human: shell, files, sudo), each sealed, the
@@ -7,7 +7,7 @@ seen at, the operating system found by the connection test, and what the AI may 
 
 Secrets: the key or password is sealed at once (vault.py, the web service has only the public key) and never given
 out again; the page only learns that one is stored. A key made by the hub (`keygen`) shows its public line, the private
-part never leaves the broker unsealed. Principle (Janis, 17.11.2026): the key is for the AI, the password for the human:
+part never leaves the broker unsealed. Principle: the key is for the AI, the password for the human:
 the AI may trigger only the actions the user ticked (`ai_actions`), never shell, files or logs, and with a password
 login only if the user allowed the password for the AI (`ai_password`). Only the owner's own devices may reach the
 home network (`lan_ok`); everybody else's stay outside it.
@@ -39,7 +39,7 @@ KINDS = ("raspberry_pi", "linux_server", "linux_pc", "windows_server", "windows_
 KIND_ICON = {"raspberry_pi": "dev_pi", "linux_server": "dev_server_linux", "linux_pc": "dev_linux",
              "windows_server": "dev_server_windows", "windows_pc": "dev_pc_windows", "mac": "dev_mac",
              "microcontroller": "dev_chip", "router": "dev_router", "other": "dev_box"}
-# Words in the name or description that say what a device is for (Janis, 17.11.2026: "a Raspberry Pi that becomes
+# Words in the name or description that say what a device is for ("a Raspberry Pi that becomes
 # my display"): they win over the kind's picture. German and English, matched at the start of a word.
 CONTEXT_ICON = (("display", "dev_display"), ("bildschirm", "dev_display"), ("monitor", "dev_display"),
                 ("kamera", "dev_camera"), ("camera", "dev_camera"), ("drucker", "dev_printer"),
@@ -438,7 +438,7 @@ def set_icon_ai(conn: sqlite3.Connection, project_id: int, name: str, icon: str)
                         (icon, project_id, name.strip()[:MAX_NAME])).rowcount == 1
 
 
-# --- the manager asks for an action (Janis, 17.11.2026: always through "waiting for you", whatever the autonomy) ---
+# --- the manager asks for an action (always through "waiting for you", whatever the autonomy) ---
 @dataclass
 class Request:
     id: int

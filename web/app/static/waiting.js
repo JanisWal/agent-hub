@@ -1,4 +1,4 @@
-// "Waiting for you" (Janis, 22.11.2026: decisions only): answer a question the manager wrote anew for you (a suggested
+// "Waiting for you" (decisions only): answer a question the manager wrote anew for you (a suggested
 // answer with one click, or your own text) and decide about a task that stopped (go on with a hint, take it as it is,
 // cancel) right in the tile. After it was sent only the tile and the board swap; nothing goes into the manager chat.
 (function () {

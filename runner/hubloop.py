@@ -1,4 +1,4 @@
-"""The tool loop for an AI that has only an API, no program of its own (Janis, 20.11.2026: every AI must be usable).
+"""The tool loop for an AI that has only an API, no program of its own (every AI must be usable).
 Standard library only; runs inside the run's container (image agent-hub-agent) as the run user, like Claude Code or
 Mistral Vibe would.
 

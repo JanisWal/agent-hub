@@ -1,4 +1,4 @@
-"""The users' Claude tokens: kept encrypted, handed to a run only as a ticket (Janis, 14.11.2026).
+"""The users' Claude tokens: kept encrypted, handed to a run only as a ticket.
 
 A user links Claude with `claude setup-token`: a token for one year, made by Anthropic for machines without a
 screen (code.claude.com/docs/en/authentication, "Generate a long-lived token"). It does not need refreshing, so
@@ -32,7 +32,7 @@ TICKET_AGE = 3600           # seconds a ticket file counts at most, even if a ru
 
 class Unreadable(Exception):
     """A saved credential is there, but the server can not read it (wrong or missing HUB_TOKEN_KEY, a read error).
-    Never a reason to delete it: only the AI's own refusal is (Janis, 20.11.2026)."""
+    Never a reason to delete it: only the AI's own refusal is."""
 
 
 def _decrypt(vault: "Vault", path: Path) -> str:

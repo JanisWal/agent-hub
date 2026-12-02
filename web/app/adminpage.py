@@ -1,4 +1,4 @@
-"""HTML of the administration page (Janis, 11.11.2026). It replaces the two separate pages "Manage users" and
+"""HTML of the administration page. It replaces the two separate pages "Manage users" and
 "System": owner and superadmin see System on the left and Users on the right, an admin sees only Users, in the middle.
 Normal users do not get the page at all (the route answers 404). New owner functions (update, backup status)
 become further blocks here."""

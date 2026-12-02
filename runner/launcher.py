@@ -45,7 +45,7 @@ _NAME = re.compile(r"agent-(chat|run)-[0-9]+")
 _TICKET = re.compile(r"hubrun-[A-Za-z0-9_-]{43}")   # runner/tokens.py
 # What the manager chat may do: tools, proxy and steps (model turns) per question.
 CHAT_MODES = {
-    # The manager chat (Janis, 07.11.2026/08.11.2026): web search, reading pages and code with internet, always;
+    # The manager chat : web search, reading pages and code with internet, always;
     # Claude uses them only when needed. The way out is the public-only proxy: the open internet, never the home
     # network. The user's Claude token is not in the run (only a ticket that works nowhere else and ends with the
     # run), so code can not send it out (14.11.2026; before, code could read the login). The Pi, the hub and the home

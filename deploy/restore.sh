@@ -158,7 +158,7 @@ if [ "${OK:-0}" = 1 ]; then echo "The hub answers on this Pi."; else echo "The h
 cat <<EOF
 
 Next:
-  - open https://hub.janis-home.de and log in (the tunnel runs from the restored token);
+  - open https://hub.example.com and log in (the tunnel runs from the restored token);
   - look at the Claude connection in the drawer: if it says expired, connect again (a login can run out);
   - set the nightly backup up again:  sudo bash $CLONE/deploy/setup-backup.sh
     (it makes a NEW backup password; keep the old one for the old backups).

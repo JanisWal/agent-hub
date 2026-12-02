@@ -1,6 +1,6 @@
 """Settings of the whole server (not of one user), set by the owner on the administration page.
 
-Only the upload so far (Janis, 13.11.2026): how many requests go at once and how big one may be. The right values
+Only the upload so far: how many requests go at once and how big one may be. The right values
 depend on the tunnel in front of the server: Cloudflare's free and pro plans take at most 100 MB per request,
 business 200 MB, enterprise 500 MB; the choices stay below those with room to spare. Fixed choices instead of free
 numbers, so nothing can be set that breaks uploads. Standard library only.
@@ -8,11 +8,11 @@ numbers, so nothing can be set that breaks uploads. Standard library only.
 from . import db
 
 PARALLEL = (1, 2, 4, 6, 8, 12)            # requests on their way at the same time
-# AI runs (chat answers and agent runs) at the same time (Janis, 15.11.2026): each is a container that needs a lot of
+# AI runs (chat answers and agent runs) at the same time: each is a container that needs a lot of
 # memory, so a small server stays at one; 0 = no limit, for a server with plenty of memory.
 AI_PARALLEL = (1, 2, 3, 4, 0)
 REQUEST_MB = (16, 32, 64, 90, 190, 490)   # largest request in MB
-# What a small server needs and a big one does not (Janis, 21.11.2026: "wherever we limit ourselves because it runs on a
+# What a small server needs and a big one does not ("wherever we limit ourselves because it runs on a
 # Pi, there is a setting"): the choices of the owner, each with its default (the values the Pi has used so far).
 CHOICES = {
     "ai_rest": (0, 15, 30, 60, 120, 300),            # minutes a used-up AI goes to the end of the order (aichoice.rest)
@@ -22,7 +22,7 @@ CHOICES = {
     "run_memory_mb": (384, 480, 768, 1024, 2048, 4096, 8192),
     "run_cpus": (1, 2, 4, 8),                        # processor cores of one run
     "run_pids": (256, 512, 1024, 4096),              # processes and threads of one run (a browser needs many)
-    # No fixed time for work that moves on (Janis, 22.11.2026: a big task gets the time it needs): a run ends when its
+    # No fixed time for work that moves on (a big task gets the time it needs): a run ends when its
     # AI wrote nothing for this long, or after the longest time, which is only a net against a run that never ends.
     "run_silence_minutes": (10, 15, 30, 60),
     "run_max_hours": (1, 2, 4, 8, 12),

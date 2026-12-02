@@ -1,4 +1,4 @@
-"""From the manager chat to the programmer (Janis, 19.11.2026; 22.11.2026): the manager splits a wish into short bullets
+"""From the manager chat to the programmer (22.11.2026): the manager splits a wish into short bullets
 with the context behind them, they go on the board and the programmer takes them one after the other (they leave the
 board then); what the manager or an agent adds on its own waits for the user's yes (a bug excepted)."""
 import os
@@ -209,7 +209,7 @@ class ManagerBoardTest(unittest.TestCase):
         self.assertEqual(self.items()["Helligkeit einstellbar"].status, "open")
 
     def test_an_item_made_by_hand_starts_by_itself_too(self):
-        hand = board.create_item(self.a.id, self.pa.id, "minor", "Von Hand")      # agreed by hand (Janis, 19.11.2026)
+        hand = board.create_item(self.a.id, self.pa.id, "minor", "Von Hand")      # agreed by hand
         self.assertEqual(hand.status, "open")
         self.assertEqual(agents.claim_next().title, "Von Hand")
 

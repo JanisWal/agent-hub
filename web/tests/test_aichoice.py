@@ -1,4 +1,4 @@
-"""One AI must be enough (Janis, 15.11.2026): the standard AI, the fallback to the user's next AI, the agent runs for
+"""One AI must be enough: the standard AI, the fallback to the user's next AI, the agent runs for
 every AI (package, reviewer on another AI, merge before the manager documents) and the board's buttons for tasks."""
 import os
 import tempfile
@@ -177,7 +177,7 @@ class FallbackTest(Base):
         self.assertEqual((message.status, chat.failure_kind(message.answer)), ("failed", "limit"))   # no third try
 
     def test_a_used_up_ai_hands_over_for_a_while_and_the_tabs_show_it(self):
-        # Janis, 22.11.2026: the next question tried Claude again and the programmer's pill stayed on Claude.
+        # the next question tried Claude again and the programmer's pill stayed on Claude.
         self.claude(self.a)
         self.mistral(self.a)
         chat.send(self.a.id, self.pa.id, "Hello")
@@ -252,7 +252,7 @@ class AgentRunTest(Base):
 
 
 class ParallelTest(Base):
-    """Janis, 15.11.2026: how many AI runs go at once is the owner's setting (1 on a small server)."""
+    """how many AI runs go at once is the owner's setting (1 on a small server)."""
 
     def setUp(self):
         super().setUp()

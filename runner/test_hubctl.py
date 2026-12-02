@@ -398,7 +398,7 @@ class HubctlTest(unittest.TestCase):
     def test_only_plain_paths_under_mnt_or_media_are_drives(self):
         for bad in ("/etc", "/mnt/../etc", "mnt/x", "/mnt/a/../../etc", "/media/x;rm", "", None, "/mnt/a\nb"):
             self.assertIsNone(hubctl.drive_path(bad), bad)
-        self.assertEqual(hubctl.drive_path("/media/janis/USB STICK"), hubctl.SCAN / "media/janis/USB STICK")
+        self.assertEqual(hubctl.drive_path("/media/alex/USB STICK"), hubctl.SCAN / "media/alex/USB STICK")
         self.assertEqual(hubctl.test_drive(self.paths, "/etc"), "missing")
 
     def test_the_drives_are_read_from_the_mount_table(self):

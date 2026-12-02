@@ -1,4 +1,4 @@
-"""Settings of the manager, changed in the Manager view (Janis, 07.11.2026): model, effort level, how freely it
+"""Settings of the manager, changed in the Manager view: model, effort level, how freely it
 decides and the switch "web and code together".
 
 They belong to the user (agents.configure, role "chef"), so they hold for everything the manager does, not only
@@ -38,7 +38,7 @@ def status_again(project_id: int, user: users.User = Depends(api_user)):
 
 @router.get("/projects/{project_id}/status/tile")
 def status_tile(project_id: int, user: users.User = Depends(api_user)):
-    """The status tile alone (Janis, 22.11.2026: its numbers must follow the board without a reload and without an AI):
+    """The status tile alone (its numbers must follow the board without a reload and without an AI):
     counted from the database, with the newest written status. Light enough to ask for every few seconds."""
     from .. import managerpage, status, statusnote
     assessment = status.assess(user.id, project_id)
@@ -49,7 +49,7 @@ def status_tile(project_id: int, user: users.User = Depends(api_user)):
                                            statusnote.writing(user.id, project_id)))
 
 
-# "Waiting for you" (Janis, 19.11.2026; 22.11.2026: only decisions): the user answers the questions the manager wrote
+# "Waiting for you" (22.11.2026: only decisions): the user answers the questions the manager wrote
 # anew for him and decides about tasks that stopped, right in the tile. Nothing of it goes into the manager chat.
 @router.post("/questions/{question_id}/answer")
 def answer_question(question_id: int, answer: str = Form(""), user: users.User = Depends(api_user)):

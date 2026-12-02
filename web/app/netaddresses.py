@@ -1,4 +1,4 @@
-"""Addresses in the server's network that further AIs may use (Janis, 21.11.2026). Standard library only.
+"""Addresses in the server's network that further AIs may use. Standard library only.
 
 A further AI (ai_link.py) may sit anywhere on the internet without anybody's approval. An address in the server's own
 network (a local Ollama, an AI server in the office) opens that network to the AI's requests, so it needs an entry

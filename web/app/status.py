@@ -1,5 +1,5 @@
 """Assessment of a project's state (Manager view, tile "Status"): how much is planned and done, how far the project is
-from what was set out, and how work is going (running, active, quiet, stalled, idle), with a lamp (Janis, 07.11.2026: runs; problems but manageable; intervention needed; since 17.11.2026 also orange
+from what was set out, and how work is going (running, active, quiet, stalled, idle), with a lamp (runs; problems but manageable; intervention needed; since 17.11.2026 also orange
 "at rest": nothing to do and nothing stuck).
 
 It is counted from the data, no AI is asked: the same numbers give the same answer and it costs nothing. The manager's
@@ -20,7 +20,7 @@ RECENT = 2 * DAY          # work this recently is "active"
 STALL = 7 * DAY           # open work with nothing for so long is "stalled"
 APPROVAL_WAIT = 3 * DAY   # a decision that waits so long is a problem
 BUSY_EVENTS = 6           # events in a week from which the project is "busy"
-LAMPS = ("none", "green", "rest", "yellow", "red")   # rest = orange: nothing to do, nothing stuck (Janis, 17.11.2026)
+LAMPS = ("none", "green", "rest", "yellow", "red")   # rest = orange: nothing to do, nothing stuck
 ACTIVITIES = ("running", "busy", "active", "quiet", "stalled", "idle")
 
 

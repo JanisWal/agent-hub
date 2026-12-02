@@ -127,8 +127,8 @@
     });
   }
 
-  // The lamp, headline and text of every project follow the server through the page's one timer (core.js, Janis
-  // 22.11.2026: "the test is still running" stood there until the page was opened again); not while a tile is dragged.
+  // The lamp, headline and text of every project follow the server through the page's one timer (core.js; before, "the test is still running"
+  // stayed there until the page was opened again); not while a tile is dragged.
   if (window.AgentHub && AgentHub.live) {
     AgentHub.live({
       every: 30000,

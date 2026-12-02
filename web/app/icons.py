@@ -28,7 +28,7 @@ ICONS = {
     "globe": '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.4 2.6 3.6 5.6 3.6 9s-1.2 6.4-3.6 9c-2.4-2.6-3.6-5.6-3.6-9S9.6 5.6 12 3z"/>',
     "trash": '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/>',
     "link": '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
-    # Device pictograms (devices.icon_for; redrawn 17.11.2026 after Janis' wishes): the picture of a device in the
+    # Device pictograms (devices.icon_for; redrawn): the picture of a device in the
     # Manager view. Servers are rack units, with a penguin (Linux) or the four panes (Windows); a Mac is the rounded
     # body of any Mac (mini, Studio, iMac, MacBook alike) with an apple; a Raspberry Pi is a dense board (pin header,
     # chips, ports), a microcontroller a small one with pins; a router stands upright with radio waves.

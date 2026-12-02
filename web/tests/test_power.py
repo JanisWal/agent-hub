@@ -26,7 +26,7 @@ class PowerTest(unittest.TestCase):
         return types.SimpleNamespace(headers={}, client=types.SimpleNamespace(host="203.0.113.7"))
 
     def test_restart_and_stop_touch_only_the_hubs_containers(self):
-        """Janis, 27./28.11.2026: on a shared server or a VM the server keeps running; the gate shows the maintenance
+        """on a shared server or a VM the server keeps running; the gate shows the maintenance
         page meanwhile."""
         for action, job in (("reboot", "restart"), ("poweroff", "stop")):
             self.assertEqual(system.power_action(self.request(), action, "Own3r!pass", self.owner), {"ok": True})
