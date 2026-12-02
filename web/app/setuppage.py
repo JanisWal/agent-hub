@@ -240,7 +240,7 @@ def owner_page(user: User, step: str, here: str = "") -> str:
                      aside=access_guides(lang))
     elif step == "mail":
         body = _card(lang, step, "setup_mail", t("setup_mail_text"), mail_content(lang),
-                     aside=_guide(lang, "setup_mail", 7))
+                     aside=_guide(lang, "setup_mail", 9))
     elif step == "backup":
         content = backuppage.setup_part(lang) + _go(lang, _next("backup"), _next("backup"), skip=True)
         body = _card(lang, step, "setup_backup", t("setup_backup_text"), content, aside=_guide(lang, "setup_backup_g", 4))
