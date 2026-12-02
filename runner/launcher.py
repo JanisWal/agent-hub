@@ -41,7 +41,20 @@ _REMOTE_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}")   # a model n
 # "chat-sort": a plan for the folders; the hub's time for the job ends it (limits chat_seconds), long before 3000.
 VIBE_JOBS = {"chat-all": (12, 180), "chat-apart": (10, 180), "chat-brief": (1, 90), "chat-sort": (60, 3000), "run": (60, 1050),
              "run-brief": (2, 300)}
-_NAME = re.compile(r"agent-(chat|run)-[0-9]+")
+HUB = os.environ.get("HUB_NAME", "agent-hub")   # the hub's name: the prefix of everything it starts next to its own services
+_KINDS = "chat|run|test|login|login-chatgpt"
+_CONTAINER_NAME = re.compile(re.escape(HUB) + rf"-job-({_KINDS})-[0-9]+")
+_NAME = re.compile(re.escape(HUB) + r"-job-(chat|run)-[0-9]+")
+
+
+def job_name(kind: str, number: int) -> str:
+    """The name of a job's container, `<hub>-job-<kind>-<number>` (kind: chat, run, test, login, login-chatgpt). Next
+    to the hub's own services (`<hub>-web-1` ...) it sorts together with them, and the sweep finds only this hub's."""
+    if kind not in _KINDS.split("|"):
+        raise ValueError("bad kind")
+    return f"{HUB}-job-{kind}-{int(number)}"
+
+
 _TICKET = re.compile(r"hubrun-[A-Za-z0-9_-]{43}")   # runner/tokens.py
 # What the manager chat may do: tools, proxy and steps (model turns) per question.
 CHAT_MODES = {
@@ -172,7 +185,6 @@ def _read_only(files_dir: str | None, code_dir: str | None = None) -> list[str]:
 
 CORES = 2        # processor cores of a job, until the owner says otherwise (LIMITS)
 PIDS = 256       # processes of a job, likewise
-_CONTAINER_NAME = re.compile(r"agent-(chat|run|test|login|login-chatgpt)-[0-9]+")
 _WRITABLE = ("/work", "/login")   # the only places in a container a host folder may be written to
 _NO_PROXY = {"NO_PROXY": "egress", "no_proxy": "egress"}   # the gateway is reached directly, never through the proxy
 
@@ -204,7 +216,7 @@ def sandbox(*, name: str, user_id: int, image: str, program: list[str], proxy: s
     if not re.fullmatch(r"[0-9]+[mg]", memory) or not re.fullmatch(r"[a-z0-9][a-z0-9_.-]*", image + network):
         raise ValueError("bad image, network or memory")
     command = ["docker", "run", "--rm", "--init", "--pull=never", *(["-t"] if terminal else []),
-               *(["-i"] if stdin else []), "--name", name, "--user", f"{uid}:{uid}",
+               *(["-i"] if stdin else []), "--name", name, "--label", f"hub.job={HUB}", "--user", f"{uid}:{uid}",
                "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",
                "--tmpfs", f"/tmp:rw,size={tmp},mode=1777",
                "--memory", memory, "--memory-swap", memory, "--pids-limit", str(PIDS), "--cpus", cores(CORES),
@@ -258,7 +270,7 @@ def build_command(*, run_id: int, user_id: int, model: str, work_dir: str, ticke
         raise ValueError("unknown net mode")
     model_args = _model_args(model, effort)
     return sandbox(
-        name=f"agent-run-{run_id}", user_id=user_id, image=image, network=network, memory=memory,
+        name=job_name("run", run_id), user_id=user_id, image=image, network=network, memory=memory,
         writable=(work_dir, "/work"), workdir="/work", files_dir=files_dir, home=_CLAUDE_HOME,
         # Agents may use the internet (the role's switch): public hosts only, never the home network.
         env=_claude_env(ticket, api), proxy=RUN_PROXY[net],
@@ -322,7 +334,7 @@ def build_test_command(*, run_id: int, user_id: int, work_dir: str, net: str = "
     if net not in RUN_PROXY:
         raise ValueError("unknown net mode")
     return sandbox(
-        name=f"agent-test-{run_id}", user_id=user_id, image=image, network=network, memory=memory, stdin=False,
+        name=job_name("test", run_id), user_id=user_id, image=image, network=network, memory=memory, stdin=False,
         writable=(work_dir, "/work"), workdir="/work", tmp="128m", home=("/home/test", "64m"),
         env={"HOME": "/home/test", "CI": "1"}, proxy=RUN_PROXY[net],
         program=["timeout", str(int(test_seconds)), "sh", "hub-test.sh"])
@@ -337,7 +349,7 @@ def build_chat_command(*, chat_id: int, user_id: int, model: str, ticket: str, m
     CHAT_MODES) decides the tools and the way out; "all" = web search and a shell, only Anthropic reachable.
     `effort` is the model's level (empty = Claude Code's own default)."""
     chat_id = _number(chat_id, "chat_id")
-    name = name or f"agent-chat-{chat_id}"     # "agent-run-<n>" for a brief agent run (runner.do_run)
+    name = name or job_name("chat", chat_id)     # "<hub>-job-run-<n>" for a brief agent run (runner.do_run)
     if not _NAME.fullmatch(name):
         raise ValueError("bad name")
     model_args = _model_args(model, effort)
@@ -530,7 +542,7 @@ def build_login_command(*, user_id: int, image: str = IMAGE, network: str = NETW
     the container); the runner takes the token from the terminal and keeps it encrypted (tokens.py)."""
     uid_number = _number(user_id, "user_id")
     return sandbox(
-        name=f"agent-login-{uid_number}", user_id=uid_number, image=image, network=network, memory=memory,
+        name=job_name("login", uid_number), user_id=uid_number, image=image, network=network, memory=memory,
         terminal=True, home=("/home/claude", "16m"), proxy=API_PROXY,
         env={"HOME": "/home/claude", "CLAUDE_CONFIG_DIR": "/home/claude/.claude", "BROWSER": "none"},
         program=["claude", "setup-token"])
@@ -568,7 +580,7 @@ def build_vibe_command(*, name: str, user_id: int, model: str, ticket: str, job:
     """The `docker run` command of a Mistral run (Mistral Vibe, runner/vibe_entry.py): the chat ("chat-all",
     "chat-apart": no folder of any project) or an agent run ("run": the task's work folder at /work). Like Claude:
     run user, read-only, nothing but a home in memory, the ticket instead of the key, every request to the gateway,
-    the web only through the proxy of the switch. `name` is "agent-chat-<n>" or "agent-run-<n>". `images`: the model
+    the web only through the proxy of the switch. `name` is "<hub>-job-chat-<n>" or "<hub>-job-run-<n>". `images`: the model
     sees pictures (the tool `look` of hub_tools.py then hands it images and PDF pages)."""
     if job not in VIBE_JOBS or (job == "run") != (work_dir is not None):
         raise ValueError("unknown job")
@@ -665,7 +677,7 @@ def build_codex_login_command(*, user_id: int, folder: str, image: str = CODEX_I
     can write to). Public web only through the proxy: Codex talks to auth.openai.com itself."""
     uid_number = _number(user_id, "user_id")
     return sandbox(
-        name=f"agent-login-chatgpt-{uid_number}", user_id=uid_number, image=image, network=network, memory=memory,
+        name=job_name("login-chatgpt", uid_number), user_id=uid_number, image=image, network=network, memory=memory,
         writable=(folder, "/login"), home=("/home/codex", "32m"), proxy=WEB_PROXY,
         env={"HOME": "/home/codex", "CODEX_HOME": "/login", "NO_COLOR": "1"},
         program=["timeout", str(LOGIN_SECONDS), "codex", "-c", 'cli_auth_credentials_store="file"', "login",

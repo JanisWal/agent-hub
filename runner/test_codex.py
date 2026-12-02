@@ -81,13 +81,13 @@ class CodexTest(unittest.TestCase):
     def test_the_container_of_a_chatgpt_run_and_of_the_sign_in(self):
         auth = codex.run_auth(TICKET, {"account": "acct-1", "plan": "plus"})
         with tempfile.TemporaryDirectory() as work:
-            cmd = launcher.build_codex_command(name="agent-run-5", user_id=2, model="gpt-6.1-sol", effort="medium",
+            cmd = launcher.build_codex_command(name="agent-hub-job-run-5", user_id=2, model="gpt-6.1-sol", effort="medium",
                                                auth=auth, job="run", net="apart", work_dir=work)
         self.assertIn("HUB_GATEWAY=http://egress:3133", cmd)
         self.assertIn("agent-hub-codex", cmd)
         self.assertIn("HTTPS_PROXY=http://egress:3129", cmd)
         for bad in (dict(auth=json.dumps(AUTH)), dict(model="-x"), dict(job="shell"), dict(name="x")):
-            args = dict(name="agent-chat-1", user_id=2, model="gpt-6-luna", effort="low", auth=auth, job="chat-all")
+            args = dict(name="agent-hub-job-chat-1", user_id=2, model="gpt-6-luna", effort="low", auth=auth, job="chat-all")
             args.update(bad)
             with self.assertRaises(ValueError):
                 launcher.build_codex_command(**args)

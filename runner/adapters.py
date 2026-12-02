@@ -45,7 +45,7 @@ class Claude:
     def brief_command(self, *, run_id, user_id, model, ticket, effort, route=None, hub_tools=None, credential="plan"):
         """A run without tools and without /work: one answer to the package (prompts.brief_run)."""
         return launcher.build_chat_command(chat_id=run_id, user_id=user_id, model=model, ticket=ticket, mode="brief",
-                                           effort=effort, name=f"agent-run-{int(run_id)}", api=credential == "api")
+                                           effort=effort, name=launcher.job_name("run", int(run_id)), api=credential == "api")
 
     def parse_chat(self, stdout: str):
         return launcher.parse_chat_output(stdout)
@@ -75,19 +75,19 @@ class Mistral:
 
     def chat_command(self, *, chat_id, user_id, model, ticket, mode, effort, files_dir=None, code_dir=None,
                      images=False, route=None, hub_tools=None, credential="plan"):
-        return launcher.build_vibe_command(name=f"agent-chat-{int(chat_id)}", user_id=user_id, model=model,
+        return launcher.build_vibe_command(name=launcher.job_name("chat", int(chat_id)), user_id=user_id, model=model,
                                            ticket=ticket, job=CHAT_JOBS.get(mode, "chat-all"),
                                            effort=effort, files_dir=files_dir, code_dir=code_dir, images=images,
                                            hub_tools=hub_tools)
 
     def run_command(self, *, run_id, user_id, model, ticket, net, effort, work_dir, files_dir=None, images=False,
                     route=None, hub_tools=None, credential="plan"):
-        return launcher.build_vibe_command(name=f"agent-run-{int(run_id)}", user_id=user_id, model=model,
+        return launcher.build_vibe_command(name=launcher.job_name("run", int(run_id)), user_id=user_id, model=model,
                                            ticket=ticket, job="run", effort=effort, net=net, work_dir=work_dir,
                                            files_dir=files_dir, images=images, hub_tools=hub_tools)
 
     def brief_command(self, *, run_id, user_id, model, ticket, effort, route=None, hub_tools=None, credential="plan"):
-        return launcher.build_vibe_command(name=f"agent-run-{int(run_id)}", user_id=user_id, model=model,
+        return launcher.build_vibe_command(name=launcher.job_name("run", int(run_id)), user_id=user_id, model=model,
                                            ticket=ticket, job="run-brief", effort=effort)
 
     def parse_chat(self, stdout: str):
@@ -118,19 +118,19 @@ class Custom:
 
     def chat_command(self, *, chat_id, user_id, model, ticket, mode, effort, files_dir=None, code_dir=None,
                      images=False, route=None, hub_tools=None, credential="plan"):
-        return launcher.build_hubloop_command(name=f"agent-chat-{int(chat_id)}", user_id=user_id,
+        return launcher.build_hubloop_command(name=launcher.job_name("chat", int(chat_id)), user_id=user_id,
                                               model=self._model(route), ticket=ticket,
                                               job=CHAT_JOBS.get(mode, "chat-all"),
                                               files_dir=files_dir, code_dir=code_dir)
 
     def run_command(self, *, run_id, user_id, model, ticket, net, effort, work_dir, files_dir=None, images=False,
                     route=None, hub_tools=None, credential="plan"):
-        return launcher.build_hubloop_command(name=f"agent-run-{int(run_id)}", user_id=user_id,
+        return launcher.build_hubloop_command(name=launcher.job_name("run", int(run_id)), user_id=user_id,
                                               model=self._model(route), ticket=ticket, job="run", net=net,
                                               work_dir=work_dir, files_dir=files_dir)
 
     def brief_command(self, *, run_id, user_id, model, ticket, effort, route=None, hub_tools=None, credential="plan"):
-        return launcher.build_hubloop_command(name=f"agent-run-{int(run_id)}", user_id=user_id,
+        return launcher.build_hubloop_command(name=launcher.job_name("run", int(run_id)), user_id=user_id,
                                               model=self._model(route), ticket=ticket, job="run-brief")
 
     def parse_chat(self, stdout: str):
@@ -183,20 +183,20 @@ class Codex:
 
     def chat_command(self, *, chat_id, user_id, model, ticket, mode, effort, files_dir=None, code_dir=None,
                      images=False, route=None, hub_tools=None, credential="plan"):
-        return launcher.build_codex_command(name=f"agent-chat-{int(chat_id)}", user_id=user_id, model=model,
+        return launcher.build_codex_command(name=launcher.job_name("chat", int(chat_id)), user_id=user_id, model=model,
                                             effort=effort, auth=self._auth(ticket, user_id, credential),
                                             job=CHAT_JOBS.get(mode, "chat-all"),
                                             files_dir=files_dir, code_dir=code_dir, key_ticket=ticket if credential == "api" else "")
 
     def run_command(self, *, run_id, user_id, model, ticket, net, effort, work_dir, files_dir=None, images=False,
                     route=None, hub_tools=None, credential="plan"):
-        return launcher.build_codex_command(name=f"agent-run-{int(run_id)}", user_id=user_id, model=model, effort=effort,
+        return launcher.build_codex_command(name=launcher.job_name("run", int(run_id)), user_id=user_id, model=model, effort=effort,
                                             auth=self._auth(ticket, user_id, credential), job="run", net=net,
                                             work_dir=work_dir, files_dir=files_dir,
                                             key_ticket=ticket if credential == "api" else "")
 
     def brief_command(self, *, run_id, user_id, model, ticket, effort, route=None, hub_tools=None, credential="plan"):
-        return launcher.build_codex_command(name=f"agent-run-{int(run_id)}", user_id=user_id, model=model, effort=effort,
+        return launcher.build_codex_command(name=launcher.job_name("run", int(run_id)), user_id=user_id, model=model, effort=effort,
                                             auth=self._auth(ticket, user_id, credential), job="run-brief",
                                             key_ticket=ticket if credential == "api" else "")
 

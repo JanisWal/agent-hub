@@ -56,7 +56,7 @@ class TicketTest(unittest.TestCase):
 
 class VibeCommandTest(unittest.TestCase):
     def test_chat_and_run(self):
-        cmd = launcher.build_vibe_command(name="agent-chat-9", user_id=5, model="mistral-small-2603", ticket=TICKET,
+        cmd = launcher.build_vibe_command(name="agent-hub-job-chat-9", user_id=5, model="mistral-small-2603", ticket=TICKET,
                                           job="chat-all", effort="none")
         line = " ".join(cmd)
         for part in ("--read-only", "--user 10005:10005", "--network agent-hub-job", "--cap-drop ALL",
@@ -64,17 +64,17 @@ class VibeCommandTest(unittest.TestCase):
                      "HTTPS_PROXY=http://egress:3128", "NO_PROXY=egress", "agent-hub-vibe python /opt/hub/vibe_entry.py"):
             self.assertIn(part, line)
         self.assertNotIn("--mount", line)                                     # no folder of any project in a chat
-        apart = " ".join(launcher.build_vibe_command(name="agent-chat-9", user_id=5, model="mistral-small-2603",
+        apart = " ".join(launcher.build_vibe_command(name="agent-hub-job-chat-9", user_id=5, model="mistral-small-2603",
                                                      ticket=TICKET, job="chat-apart"))
         self.assertIn("HTTPS_PROXY=http://egress:3129", apart)
         with tempfile.TemporaryDirectory() as work:
-            run = launcher.build_vibe_command(name="agent-run-3", user_id=5, model="mistral-large-4", ticket=TICKET,
+            run = launcher.build_vibe_command(name="agent-hub-job-run-3", user_id=5, model="mistral-large-4", ticket=TICKET,
                                               job="run", effort="high", net="apart", work_dir=work)
         self.assertIn(f"type=bind,src={work},dst=/work", run)
         self.assertIn("HUB_SECONDS=1050", run)
         for bad in (dict(model="-rf"), dict(effort="x y"), dict(ticket="sk-real"), dict(job="shell"),
                     dict(name="other")):
-            args = dict(name="agent-chat-1", user_id=5, model="mistral-small-2603", ticket=TICKET, job="chat-all")
+            args = dict(name="agent-hub-job-chat-1", user_id=5, model="mistral-small-2603", ticket=TICKET, job="chat-all")
             args.update(bad)
             with self.assertRaises(ValueError):
                 launcher.build_vibe_command(**args)
@@ -128,10 +128,10 @@ class VibeCommandTest(unittest.TestCase):
         self.assertFalse(blind["models"][0]["supports_images"])
         self.assertEqual(blind["mcp_servers"][0]["env"], {"HUB_IMAGES": "0", "HUB_TOOLS": "look"})   # PDFs still give their text
         self.assertNotIn("mcp_servers", tomllib.loads(vibe_entry.config("mistral-small-2603", "off", True, look=False)))
-        cmd = launcher.build_vibe_command(name="agent-run-7", user_id=2, model="mistral-small-2603", ticket=TICKET,
+        cmd = launcher.build_vibe_command(name="agent-hub-job-run-7", user_id=2, model="mistral-small-2603", ticket=TICKET,
                                           job="run", work_dir="/opt/w", images=True)
         self.assertIn("HUB_IMAGES=1", cmd)
-        cmd = launcher.build_vibe_command(name="agent-run-7", user_id=2, model="mistral-small-2603", ticket=TICKET,
+        cmd = launcher.build_vibe_command(name="agent-hub-job-run-7", user_id=2, model="mistral-small-2603", ticket=TICKET,
                                           job="run", work_dir="/opt/w", images="1")      # only a real True counts
         self.assertIn("HUB_IMAGES=0", cmd)
 
@@ -512,7 +512,7 @@ class RunTest(unittest.TestCase):
         r.handle_runs()
         command = seen[0]
         self.assertIn("HUB_JOB=run-brief", command)
-        self.assertIn("agent-run-3", command)
+        self.assertIn("agent-hub-job-run-3", command)
         self.assertFalse(any("dst=/work" in part or "dst=/files" in part for part in command))
         self.assertFalse(self.work.tree(7).exists())                            # no folder was made
         finish = hub.posted("/runner/runs/3/finish")[0]
@@ -548,8 +548,8 @@ class RunTest(unittest.TestCase):
 
     def test_a_brief_run_of_claude_is_a_chat_container_with_the_runs_name(self):
         cmd = launcher.build_chat_command(chat_id=3, user_id=5, model="sonnet", ticket=TICKET, mode="brief",
-                                          name="agent-run-3")
-        self.assertIn("agent-run-3", cmd)
+                                          name="agent-hub-job-run-3")
+        self.assertIn("agent-hub-job-run-3", cmd)
         self.assertEqual(cmd[cmd.index("--max-turns") + 1], "1")
         with self.assertRaises(ValueError):
             launcher.build_chat_command(chat_id=3, user_id=5, model="sonnet", ticket=TICKET, name="x; rm")
