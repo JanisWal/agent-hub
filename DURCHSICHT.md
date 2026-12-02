@@ -179,3 +179,5 @@ Der Zweig `tailscale` (nie mit echtem Tailscale geprüft, jetzt ohnehin Teil von
 **N7 (behoben, live `main` b653b91):** Der Ausgangsfilter lag im selben Netz wie Web, Runner und Tür (gemessen: `web:8000` und `gate:8000` erreichbar). Jetzt eigenes Netz. Gegenprobe der Läufe: `~/probe-net2.sh` (siehe PROTOKOLL.md `stack-names`).
 
 **Reste vom 02.12.2026 erledigt:** Netze von Tür und Runner getrennt, Netzname des Vermittlers, `50-build.sh`, `60-start.sh`, `restore.sh` von Hand gelesen (kein Fund). **Weiter offen:** die Oberfläche Seite für Seite und der Zweig `tailscale` (nie mit echtem Tailscale geprüft).
+
+**Oberfläche (02.12.2026) erledigt:** siehe PROTOKOLL.md `ui-review`; zwei Fehler auf dem Handy und die Kontraste im hellen Aussehen behoben. **Weiter offen:** der Zweig `tailscale`; Bedienung nur mit Tastatur und Bildschirmleser, Safari und echte Fingergeräte.
