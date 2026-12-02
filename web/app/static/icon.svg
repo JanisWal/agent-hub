@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Agent-Hub: a project folder with an AI spark, on apricot (DESIGN.md 3b, Janis 21.11.2026). -->
+  <!-- Agent-Hub: a project folder with an AI spark, on apricot. -->
   <rect x="2" y="2" width="60" height="60" rx="16" fill="#E8845A"/>
   <path d="M11 21a5 5 0 0 1 5-5h10l5 5h17a5 5 0 0 1 5 5v19a5 5 0 0 1-5 5H16a5 5 0 0 1-5-5z" fill="#2B1D14"/>
   <path d="M32 23c1 6.5 3.5 9 10 10-6.5 1-9 3.5-10 10-1-6.5-3.5-9-10-10 6.5-1 9-3.5 10-10z" fill="#FBEADB"/>

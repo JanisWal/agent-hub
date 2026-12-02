@@ -1,0 +1,12 @@
+# What does not go into the public repository (tools/export-public.sh). One pattern per line, relative to the root of
+# the repository; * matches inside one folder level, a folder name takes everything in it.
+# Documents: every .md except README.md is removed by the script itself (project notes, log, concepts).
+.claude
+tools
+web/tests
+runner/test_*.py
+broker/test_*.py
+# The first Pi's own backup and restore scripts: the hub has the backup built in now (runner/hubctl.py, the set-up).
+deploy/backup.sh
+deploy/restore.sh
+deploy/setup-backup.sh

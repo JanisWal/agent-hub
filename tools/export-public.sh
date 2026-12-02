@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Build the public tree of Agent-Hub from a tag or branch of the full repository: the source, the installer and the
+# README, without tests, project documents, history or anything that names a person. The full repository stays the
+# place of work; this tree is what is published (and what an update installs, later signed).
+#
+#   tools/export-public.sh <ref> <target folder> [--commit]
+#
+# The target must be missing or empty. --commit makes it a Git repository with one commit (a neutral author), ready
+# to be pushed to the new public repository; nothing is pushed here. The script checks the result and stops with a
+# list of what is wrong.
+set -euo pipefail
+REF=${1:?"Usage: tools/export-public.sh <ref> <target folder> [--commit]"}
+OUT=${2:?"Usage: tools/export-public.sh <ref> <target folder> [--commit]"}
+COMMIT=0; [ "${3:-}" = "--commit" ] && COMMIT=1
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(git -C "$HERE" rev-parse --show-toplevel)
+die() { printf 'Stopped: %s\n' "$*" >&2; exit 1; }
+
+[ ! -e "$OUT" ] || [ -z "$(ls -A "$OUT" 2> /dev/null)" ] || die "$OUT is not empty"
+git -C "$ROOT" rev-parse --verify --quiet "$REF^{commit}" > /dev/null || die "unknown ref: $REF"
+mkdir -p "$OUT"
+OUT=$(cd "$OUT" && pwd)
+git -C "$ROOT" archive "$REF" | tar -x -C "$OUT"
+
+# 1. take away what is not published
+while read -r pattern; do
+  case "$pattern" in ''|'#'*) continue ;; esac
+  # shellcheck disable=SC2086
+  (cd "$OUT" && rm -rf $pattern)
+done < <(git -C "$ROOT" show "$REF:tools/export-exclude.txt")
+find "$OUT" -type f -name '*.md' ! -path "$OUT/README.md" -delete
+find "$OUT" -type d -name '__pycache__' -prune -exec rm -rf {} +
+find "$OUT" -type f \( -name '*.pyc' -o -name '.DS_Store' \) -delete
+find "$OUT" -type d -empty -delete
+
+# 2. check the result
+problems=()
+[ -f "$OUT/README.md" ] || problems+=("README.md is missing")
+[ -f "$OUT/LICENSE" ] && grep -q "GNU AFFERO GENERAL PUBLIC LICENSE" "$OUT/LICENSE" || problems+=("LICENSE (AGPL-3.0) is missing")
+[ -f "$OUT/install.sh" ] || problems+=("install.sh is missing")
+extra=$(find "$OUT" -type f \( -name 'test_*.py' -o -name '*_test.py' -o -name 'preview_*' -o -path '*/tests/*' \) | sed "s|$OUT/||")
+[ -z "$extra" ] || problems+=("tests or previews are still in: $(echo "$extra" | head -5 | tr '\n' ' ')")
+docs=$(find "$OUT" -type f -name '*.md' ! -path "$OUT/README.md" | sed "s|$OUT/||")
+[ -z "$docs" ] || problems+=("documents are still in: $docs")
+# Names of people: only the address of the project on GitHub may stay (installer, update source, footer link).
+names=$(grep -rIn -i -E "janis|walczyk" "$OUT" | grep -v -E "github.com/JanisWal/agent-hub|githubusercontent.com/JanisWal/agent-hub|repos/JanisWal/agent-hub" | sed "s|$OUT/||" || true)
+[ -z "$names" ] || problems+=("a name is still in: $(echo "$names" | head -5 | cut -c1-120 | tr '\n' '|')")
+# a real key file has the BEGIN line alone on its line; the same words inside a sentence or a placeholder are texts
+secrets=$(grep -rIl -E "BEGIN [A-Z ]*PRIVATE KEY-----$|re_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{40,}" "$OUT" | sed "s|$OUT/||" || true)
+[ -z "$secrets" ] || problems+=("something that looks like a key or token is in: $secrets")
+leftovers=$(find "$OUT" -type f \( -name '.env' -o -name '*.pem' -o -name '*.key' -o -name 'id_*' -o -name '*.db' \) | sed "s|$OUT/||")
+[ -z "$leftovers" ] || problems+=("files that must not be published: $leftovers")
+python3 -m compileall -q "$OUT/web" "$OUT/runner" "$OUT/broker" > /dev/null 2>&1 || problems+=("a Python file does not compile")
+find "$OUT" -type d -name '__pycache__' -prune -exec rm -rf {} +
+while IFS= read -r script; do bash -n "$script" 2> /dev/null || problems+=("shell syntax: ${script#$OUT/}"); done < <(find "$OUT" -type f -name '*.sh')
+if [ "${#problems[@]}" -gt 0 ]; then printf 'The export has problems:\n'; printf '  - %s\n' "${problems[@]}"; exit 1; fi
+
+files=$(find "$OUT" -type f | wc -l | tr -d ' ')
+size=$(du -sk "$OUT" | cut -f1)
+echo "Exported $REF to $OUT: $files files, $((size / 1024)) MB"
+(cd "$OUT" && ls -1 | sed 's/^/  /')
+
+# 3. one commit, no history, a neutral author
+if [ "$COMMIT" = 1 ]; then
+  git -C "$OUT" init -q -b main
+  git -C "$OUT" add -A
+  git -C "$OUT" -c user.name="Agent-Hub" -c user.email="noreply@example.invalid" commit -q \
+    -m "Agent-Hub $(git -C "$ROOT" rev-parse --short "$REF")" -m "Published tree of the Agent-Hub source."
+  echo "Committed: $(git -C "$OUT" log --oneline -1)"
+fi
