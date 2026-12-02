@@ -10,9 +10,10 @@ RUN apt-get update \
       "nodejs=20.19.*" "npm=9.2.0*" \
  && rm -rf /var/lib/apt/lists/* \
  && node --version | grep -q "^v20\.19\."
-# The agents' test browser (hub_browser.js): Chromium from Debian, driven by playwright-core (fixed version).
+# The agents' test browser (hub_browser.js): the headless build of Chromium from Debian (no window system, about a
+# third smaller than the full browser), driven by playwright-core (fixed version).
 RUN apt-get update \
- && apt-get install -y --no-install-recommends chromium fonts-dejavu-core \
+ && apt-get install -y --no-install-recommends chromium-headless-shell fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/* \
  && npm install -g playwright-core@1.52.0 \
  && npm cache clean --force
