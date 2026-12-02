@@ -116,3 +116,7 @@ Janis hat Weg B (echte Verschachtelung) gewählt: ein äußerer Container „age
 
 **Noch zu klären (Janis):** das System seiner VM (Ubuntu 22.04/24.04 oder Debian 11 wäre unterstützt), und ob dort der Docker-Neustart für Sysbox in Ordnung ist. Ohne eine Testmaschine mit Sysbox lässt sich die Verschachtelung nicht prüfen; auf dem Live-Pi (Debian 13, Hub in Betrieb) wird nichts davon ausprobiert.
 
+## 9. Entscheidung und Stand (02.12.2026)
+
+Janis hat nach der Prüfung der Voraussetzungen (Abschnitt 8) **Weg A (ein Stack)** gewählt: Sysbox würde auf einem Server mit vielen anderen Containern in die Docker-Einstellungen eingreifen, und der Neustart oder das Neuladen von Docker kann die anderen Container stoppen; das passt nicht zu „zusätzlich installieren“. **Umgesetzt (live):** einheitliche Benennung und Etikett der Wegwerf-Container (`stack-names`), eigenes Netz für den Ausgangsfilter (`net-segments`). **Offen:** `${HUB_NAME}-devices` statt festem Netznamen `agent-hub-devices` (zwei Hubs auf einem Docker würden sich das Netz teilen); Abschnitt 3 P0 ist erledigt, P1 bis P4 offen.
+
