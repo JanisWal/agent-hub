@@ -45,7 +45,8 @@ docs=$(find "$OUT" -type f -name '*.md' ! -path "$OUT/README.md" | sed "s|$OUT/|
 # Names of people: only the address of the project on GitHub may stay (installer, update source, footer link).
 names=$(grep -rIn -i -E "janis|walczyk" "$OUT" | grep -v -E "github.com/JanisWal/agent-hub|githubusercontent.com/JanisWal/agent-hub|repos/JanisWal/agent-hub" | sed "s|$OUT/||" || true)
 [ -z "$names" ] || problems+=("a name is still in: $(echo "$names" | head -5 | cut -c1-120 | tr '\n' '|')")
-secrets=$(grep -rIl -E "BEGIN [A-Z ]*PRIVATE KEY|re_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{40,}" "$OUT" | sed "s|$OUT/||" || true)
+# a real key file has the BEGIN line alone on its line; the same words inside a sentence or a placeholder are texts
+secrets=$(grep -rIl -E "BEGIN [A-Z ]*PRIVATE KEY-----$|re_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{40,}" "$OUT" | sed "s|$OUT/||" || true)
 [ -z "$secrets" ] || problems+=("something that looks like a key or token is in: $secrets")
 leftovers=$(find "$OUT" -type f \( -name '.env' -o -name '*.pem' -o -name '*.key' -o -name 'id_*' -o -name '*.db' \) | sed "s|$OUT/||")
 [ -z "$leftovers" ] || problems+=("files that must not be published: $leftovers")
