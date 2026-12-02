@@ -38,4 +38,8 @@
 @media (max-width: 560px) {
   .users-head { flex-wrap: wrap; }
   .user-row { flex-wrap: wrap; }
+  /* The actions stand on a line of their own: the empty slots (they keep the columns of the wide list in line) would
+     make it wider than the row. */
+  .user-actions { margin-left: auto; max-width: 100%; }
+  .user-actions .slot { display: none; }
 }
