@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The test browser of the agents ("the AI could not test it without a browser"). Headless Chromium
-// from Debian, driven by playwright-core (fixed versions in the Dockerfiles). It serves /work on 127.0.0.1 inside the
+// (the headless build from Debian), driven by playwright-core (fixed versions in the Dockerfiles). It serves /work on 127.0.0.1 inside the
 // run's container, opens a page, does the steps in the order given and prints what a person would see: the title,
 // the visible text, console messages and page errors, and where the screenshot lies (the AI looks at it with its
 // image tool). No internet: the browser gets no proxy, the run's network has no route out.
@@ -14,7 +14,7 @@ const path = require("path");
 
 const ROOT = process.env.HUB_BROWSER_ROOT || "/work";
 const SHOTS = path.join(ROOT, ".hub-shots");          // never committed (runner/workspace.py NEVER_COMMIT)
-const CHROMIUM = process.env.HUB_CHROMIUM || "/usr/bin/chromium";
+const CHROMIUM = process.env.HUB_CHROMIUM || "/usr/bin/chromium-headless-shell";
 const TEXT_MAX = 4000;
 const TYPES = { ".html": "text/html", ".htm": "text/html", ".js": "text/javascript", ".mjs": "text/javascript",
   ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg",
