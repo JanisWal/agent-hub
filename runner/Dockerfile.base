@@ -1,0 +1,23 @@
+# The common base of every image an AI run starts in (agent-hub-agent for Claude, -codex for ChatGPT, -vibe for
+# Mistral): the tools every run has, built once. Each of the three adds only its own program on top (FROM agent-hub-base).
+# The run user has no home of its own; HOME is an empty folder in memory (launcher), the image holds no login.
+# Debian's own packages, pinned to the series (a security update of the same series still builds): Node.js and npm so
+# projects in JavaScript can be run and tested (the hub runs hub-test.sh, runner/workspace.py); poppler-utils so the
+# AIs can read PDFs (pdftoppm, pdftotext); ripgrep and git for the code.
+FROM debian:trixie-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl ca-certificates git ripgrep python3 poppler-utils \
+      "nodejs=20.19.*" "npm=9.2.0*" \
+ && rm -rf /var/lib/apt/lists/* \
+ && node --version | grep -q "^v20\.19\."
+# The agents' test browser (hub_browser.js): Chromium from Debian, driven by playwright-core (fixed version).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends chromium fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/* \
+ && npm install -g playwright-core@1.52.0 \
+ && npm cache clean --force
+ENV NODE_PATH=/usr/local/lib/node_modules
+# The browser and the hub's tools for an AI that has only an API (runner/hub_tools.py, runner/hub_browser.js).
+COPY hub_browser.js hub_tools.py /opt/hub/
+RUN chmod 755 /opt/hub/hub_browser.js && ln -s /opt/hub/hub_browser.js /usr/local/bin/hub-browser
+WORKDIR /work

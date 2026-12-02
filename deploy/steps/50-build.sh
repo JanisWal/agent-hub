@@ -18,5 +18,5 @@ fi
 while read -r tag dockerfile context; do
   case "$tag" in ''|'#'*) continue ;; esac
   note "$tag"
-  docker build --quiet -t "$tag" -f "$APP/$dockerfile" "$APP/$context" > /dev/null
+  docker build --quiet --pull=false -t "$tag" -f "$APP/$dockerfile" "$APP/$context" > /dev/null
 done < "$STEPS/images.list"
