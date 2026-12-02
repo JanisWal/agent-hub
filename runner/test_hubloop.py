@@ -93,7 +93,7 @@ class LoopTest(unittest.TestCase):
 class CommandTest(unittest.TestCase):
     def test_the_container_of_the_own_ai(self):
         with tempfile.TemporaryDirectory() as work:
-            cmd = launcher.build_hubloop_command(name="agent-run-4", user_id=3, model="deepseek/deepseek-chat:free",
+            cmd = launcher.build_hubloop_command(name="agent-hub-job-run-4", user_id=3, model="deepseek/deepseek-chat:free",
                                                  ticket=TICKET, job="run", net="apart", work_dir=work)
         self.assertIn("HUB_GATEWAY=http://egress:3132", cmd)
         self.assertIn("HUB_MODEL=deepseek/deepseek-chat:free", cmd)
@@ -101,7 +101,7 @@ class CommandTest(unittest.TestCase):
         self.assertEqual(cmd[-2:], ["python3", "/opt/hub/hubloop.py"])
         self.assertIn("--read-only", cmd)
         for bad in (dict(model="-x"), dict(model="a b"), dict(ticket="sk-real"), dict(job="shell"), dict(name="x")):
-            args = dict(name="agent-chat-1", user_id=3, model="llama3", ticket=TICKET, job="chat-all")
+            args = dict(name="agent-hub-job-chat-1", user_id=3, model="llama3", ticket=TICKET, job="chat-all")
             args.update(bad)
             with self.assertRaises(ValueError):
                 launcher.build_hubloop_command(**args)

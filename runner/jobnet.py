@@ -31,7 +31,7 @@ class Unchanged:
 
 class JobNetworks:
     def __init__(self, hub: str | None = None, run=subprocess.run):
-        self.hub = hub or os.environ.get("HUB_NAME", "agent-hub")
+        self.hub = hub or launcher.HUB
         self.run = run
 
     def _docker(self, *args: str):
@@ -54,7 +54,7 @@ class JobNetworks:
         if not at or command[at] != launcher.NETWORK:
             return command, lambda: None
         container = command[command.index("--name") + 1]
-        network = f"{self.hub}-job-{container}"
+        network = container   # the job and its network have one name
         proxy = self._proxy()
         self._remove(network, proxy)   # one of the same name from a job that was cut off
         if self._docker("network", "create", *_OPTIONS, "--label", f"{LABEL}={self.hub}", network).returncode:

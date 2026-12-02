@@ -167,7 +167,7 @@ class ChatCommandTest(unittest.TestCase):
         self.assertNotIn("--allowedTools", cmd)
         self.assertEqual(cmd[cmd.index("--max-turns") + 1], "1")
         self.assertIn("HTTPS_PROXY=http://egress:3129", cmd)
-        vibe = L.build_vibe_command(name="agent-chat-8", user_id=2, model="mistral-small-2603", ticket=TICKET,
+        vibe = L.build_vibe_command(name="agent-hub-job-chat-8", user_id=2, model="mistral-small-2603", ticket=TICKET,
                                     job="chat-brief", effort="none")
         self.assertIn("HUB_JOB=chat-brief", vibe)
         self.assertIn("HUB_TURNS=1", vibe)
@@ -198,11 +198,11 @@ class ChatCommandTest(unittest.TestCase):
         self.assertIn('"HUB_TOOLS":"look"', cmd[cmd.index("--mcp-config") + 1])
         self.assertIn("HTTPS_PROXY=http://egress:3129", cmd)
         self.assertEqual(cmd[cmd.index("--max-turns") + 1], "60")
-        vibe = L.build_vibe_command(name="agent-chat-8", user_id=2, model="mistral-small-2603", ticket=TICKET,
+        vibe = L.build_vibe_command(name="agent-hub-job-chat-8", user_id=2, model="mistral-small-2603", ticket=TICKET,
                                     job="chat-sort", effort="none")
         self.assertIn("HUB_TURNS=60", vibe)
         self.assertIn("HTTPS_PROXY=http://egress:3129", vibe)
-        loop = L.build_hubloop_command(name="agent-chat-8", user_id=2, model="m", ticket=TICKET, job="chat-sort")
+        loop = L.build_hubloop_command(name="agent-hub-job-chat-8", user_id=2, model="m", ticket=TICKET, job="chat-sort")
         self.assertIn("HUB_JOB=chat-sort", loop)
         from runner import adapters, codex_entry, hubloop, vibe_entry
         job = adapters.CHAT_JOBS["sort"]
@@ -267,7 +267,7 @@ class ReadOnlyFolderTest(unittest.TestCase):
         self.assertIn("type=bind,src=/v/chat-5/code,dst=/code,readonly", chat)
         tools = chat[chat.index("--tools") + 1]
         self.assertTrue({"Read", "Glob", "Grep"} <= set(tools.split(",")))      # to open them
-        vibe = L.build_vibe_command(name="agent-run-7", user_id=2, model="mistral-small-2603", ticket=TICKET,
+        vibe = L.build_vibe_command(name="agent-hub-job-run-7", user_id=2, model="mistral-small-2603", ticket=TICKET,
                                     job="run", work_dir="/w/7", files_dir="/v/run-7/files")
         self.assertIn("type=bind,src=/v/run-7/files,dst=/files,readonly", vibe)
 

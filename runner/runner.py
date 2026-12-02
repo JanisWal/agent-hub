@@ -50,7 +50,9 @@ STOPPED = {"silence": "Ended: the AI wrote nothing for {minutes} minutes.",
            "limit": "Ended: the run reached the longest time of a run ({minutes} minutes of work).",
            "memory": "Ended: the run used more memory than its limit ({mb} MB); the limit can be raised in the "
                      "administration."}
-LEFTOVERS = ("agent-run-", "agent-test-", "agent-chat-")   # containers of jobs; after a restart none of them is ours
+# Containers of jobs; after a restart none of them is ours. The second group is the naming before 02.12.2026
+# (transitional: remove with 0.1.1000, when no hub can still have such a job running).
+LEFTOVERS = (f"{launcher.HUB}-job-", "agent-run-", "agent-test-", "agent-chat-")
 
 
 class Api:
@@ -291,7 +293,7 @@ class Runner:
         if self.greeted:
             return
         try:
-            found = subprocess.run(["docker", "ps", "-aq", *[f"--filter=name={p}" for p in LEFTOVERS]],
+            found = subprocess.run(["docker", "ps", "-aq", *[f"--filter=name=^{p}" for p in LEFTOVERS]],
                                    capture_output=True, text=True)
             names = [n for n in (found.stdout or "").split() if n]
             if names:
@@ -306,7 +308,7 @@ class Runner:
     def _docker_session(self, user_id: int) -> login.LoginSession:
         command, release = self.networks.attach(launcher.build_login_command(user_id=user_id))
         try:
-            return login.LoginSession(command, f"agent-login-{int(user_id)}", on_close=release)
+            return login.LoginSession(command, launcher.job_name("login", int(user_id)), on_close=release)
         except BaseException:
             release()
             raise
@@ -601,7 +603,7 @@ class Runner:
             if not ok and done.returncode:
                 text = f"{text} (exit code {done.returncode})".strip()
         except subprocess.TimeoutExpired as late:
-            subprocess.run(["docker", "rm", "-f", f"agent-chat-{chat_id}"], capture_output=True)
+            subprocess.run(["docker", "rm", "-f", launcher.job_name("chat", chat_id)], capture_output=True)
             ok, text, tokens_in, tokens_out, login_problem = False, "Timeout: no answer in time.", 0, 0, False
             used = launcher.usage_of(late.output or "")
         finally:
@@ -669,7 +671,7 @@ class Runner:
                 done = self.run_tests(command)
             code, output = done.returncode, (done.stdout or "") + (done.stderr or "")
         except subprocess.TimeoutExpired:
-            subprocess.run(["docker", "rm", "-f", f"agent-test-{run_id}"], capture_output=True)
+            subprocess.run(["docker", "rm", "-f", launcher.job_name("test", run_id)], capture_output=True)
             code, output = 124, "Timeout: the tests took too long."
         finally:
             try:
@@ -738,7 +740,7 @@ class Runner:
                                           images=job.get("images") is True, route=job.get("route"),
                                           hub_tools=job.get("hub_tools") or [], credential=way)
             command = launcher.apply_limits(command, limits)
-            watch = Watch(self, run_id, ticket, adapter, f"agent-run-{run_id}", limits)
+            watch = Watch(self, run_id, ticket, adapter, launcher.job_name("run", run_id), limits)
             with self._networked(command) as command:
                 output, code, stopped = self.run_agent(command, prompt, watch)
             ok, text, tokens_in, tokens_out, login_problem = adapter.parse_run(output)
@@ -782,7 +784,7 @@ class Runner:
             command = adapter.brief_command(run_id=run_id, user_id=user_id, model=job["model"], ticket=ticket,
                                             effort=job.get("effort") or "", route=job.get("route"), credential=way)
             command = launcher.apply_limits(command, limits)
-            watch = Watch(self, run_id, ticket, adapter, f"agent-run-{run_id}", limits)
+            watch = Watch(self, run_id, ticket, adapter, launcher.job_name("run", run_id), limits)
             with self._networked(command) as command:
                 output, code, stopped = self.run_agent(command, job["prompt"], watch)
             ok, text, tokens_in, tokens_out, login_problem = adapter.parse_chat(output)
@@ -803,7 +805,7 @@ class Runner:
     def handle_device_logins(self) -> None:
         wanted = {int(i["user_id"]) for i in self.api.call("GET", "/runner/device-logins").get("logins", [])}
         for user_id in [u for u in self.device_logins if u not in wanted]:   # the user closed the dialog
-            subprocess.run(["docker", "rm", "-f", f"agent-login-chatgpt-{user_id}"], capture_output=True)
+            subprocess.run(["docker", "rm", "-f", launcher.job_name("login-chatgpt", user_id)], capture_output=True)
             self.device_logins.discard(user_id)
         for user_id in wanted - self.device_logins:
             self.device_logins.add(user_id)
@@ -883,7 +885,7 @@ class Runner:
         """Codex itself asks for the account's models (job "models" of codex_entry.py), with a ticket."""
         ticket = self.tickets.issue(secret, "chatgpt", **adapter.route({"user_id": user_id}))
         try:
-            command = launcher.build_codex_command(name=f"agent-chat-{900000000 + user_id}", user_id=user_id, model="",
+            command = launcher.build_codex_command(name=launcher.job_name("chat", 900000000 + user_id), user_id=user_id, model="",
                                                    effort="", auth=adapter._auth(ticket, user_id), job="models")
             with self._networked(command) as command:
                 done = subprocess.run(command, input="", capture_output=True, text=True, timeout=180)

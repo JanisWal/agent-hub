@@ -358,7 +358,7 @@ class WatchTest(unittest.TestCase):
         class Adapter:
             def thought(self, line):
                 return line.strip() + " "
-        self.watch = runner.Watch(self.r, 9, "hubrun-x", Adapter(), "agent-run-9",
+        self.watch = runner.Watch(self.r, 9, "hubrun-x", Adapter(), "agent-hub-job-run-9",
                                   {"silence_seconds": 60, "max_seconds": 300}, clock=lambda: self.clock[0])
 
     def at(self, seconds):
@@ -384,14 +384,14 @@ class WatchTest(unittest.TestCase):
         """23.11.2026: the kernel killed a process of a run (384 MB), the container went on and the run stood still for
         15 minutes. Docker's event for its container ends it with the reason."""
         self.assertTrue(self.at(1))
-        self.r.ooms.note("agent-run-4")                                        # another run: not ours
+        self.r.ooms.note("agent-hub-job-run-4")                                        # another run: not ours
         self.r.ooms.note("cloudflared-cloudflared-1")                          # not a job container at all
         self.assertTrue(self.at(2))
-        self.r.ooms.note("agent-run-9")
+        self.r.ooms.note("agent-hub-job-run-9")
         self.assertFalse(self.at(3))
         self.assertEqual(self.watch.reason, "memory")
-        self.r.ooms.forget("agent-run-9")
-        self.assertFalse(self.r.ooms.seen("agent-run-9"))
+        self.r.ooms.forget("agent-hub-job-run-9")
+        self.assertFalse(self.r.ooms.seen("agent-hub-job-run-9"))
         self.assertIn("480 MB", self.r._stopped("memory"))   # the default limit, no job here
 
     def test_the_longest_time_ends_it(self):
@@ -405,11 +405,11 @@ class WatchTest(unittest.TestCase):
         self.at(10)
         self.states[0] = "pause"
         self.assertTrue(self.at(20))
-        self.assertEqual(self.docker, [["pause", "agent-run-9"]])
+        self.assertEqual(self.docker, [["pause", "agent-hub-job-run-9"]])
         self.assertTrue(self.at(3000))                                         # paused: no standstill, no limit
         self.states[0] = "run"
         self.assertTrue(self.at(3010))
-        self.assertEqual(self.docker[-1], ["unpause", "agent-run-9"])
+        self.assertEqual(self.docker[-1], ["unpause", "agent-hub-job-run-9"])
         self.assertTrue(self.at(3050))                                         # the standstill starts again
         self.assertLess(self.watch.worked, 100)
 
@@ -447,7 +447,7 @@ class HelloTest(unittest.TestCase):
         finally:
             runner.subprocess.run = real
         self.assertEqual(calls, ["/runner/hello"])
-        self.assertIn("--filter=name=agent-run-", commands[0])
+        self.assertIn("--filter=name=agent-hub-job-run-", commands[0])
         self.assertEqual(commands[1], ["docker", "rm", "-f", "abc", "def"])
 
 
@@ -565,7 +565,7 @@ class ChatRunTest(unittest.TestCase):
             self.runner.handle_chat()
         finally:
             runner.subprocess.run = original
-        self.assertEqual(calls, [["docker", "rm", "-f", "agent-chat-5"]])
+        self.assertEqual(calls, [["docker", "rm", "-f", "agent-hub-job-chat-5"]])
         self.assertEqual(self.api.posted("/chat/5/finish")[0]["success"], "0")
         self.assertEqual(len(self.tickets.revoked), 1)                       # the ticket ends even then
 

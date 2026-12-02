@@ -21,13 +21,13 @@ def jobs():
                                                           code_dir=CODE, **base)
     yield "claude sign-in", L.build_login_command(user_id=5)
     for job in L.VIBE_JOBS:
-        work, name = (WORK if job == "run" else None), "agent-run-7" if job.startswith("run") else "agent-chat-9"
+        work, name = (WORK if job == "run" else None), "agent-hub-job-run-7" if job.startswith("run") else "agent-hub-job-chat-9"
         yield f"mistral {job}", L.build_vibe_command(name=name, model="mistral-small-2603", job=job, work_dir=work,
                                                      files_dir=FILES, **base)
         yield f"own ai {job}", L.build_hubloop_command(name=name, model="llama3", job=job, work_dir=work,
                                                        files_dir=FILES, **base)
     for job in L.CODEX_JOBS:
-        work, name = (WORK if job == "run" else None), "agent-run-7" if job.startswith("run") else "agent-chat-9"
+        work, name = (WORK if job == "run" else None), "agent-hub-job-run-7" if job.startswith("run") else "agent-hub-job-chat-9"
         yield f"chatgpt {job}", L.build_codex_command(name=name, user_id=5, model="" if job == "models" else "gpt-6-luna",
                                                       effort="", auth="", key_ticket=TICKET, job=job, work_dir=work)
     yield "chatgpt sign-in", L.build_codex_login_command(user_id=5, folder="/srv/claude/keys/chatgpt-login/5")
@@ -75,9 +75,9 @@ class SandboxTest(unittest.TestCase):
                     self.assertEqual(writable, [], label)
 
     def test_nothing_else_is_writable_and_no_other_name_passes(self):
-        good = dict(name="agent-run-1", user_id=1, image="agent-hub-agent", program=["true"], proxy=L.API_PROXY)
+        good = dict(name="agent-hub-job-run-1", user_id=1, image="agent-hub-agent", program=["true"], proxy=L.API_PROXY)
         for bad in (dict(writable=("/srv/x", "/etc")), dict(writable=("relative", "/work")), dict(name="web"),
-                    dict(name="agent-run-1 --privileged"), dict(user_id=0), dict(memory="1;rm"),
+                    dict(name="agent-hub-job-run-1 --privileged"), dict(user_id=0), dict(memory="1;rm"),
                     dict(network="host --x"), dict(files_dir="/srv/a,dst=/etc")):
             with self.subTest(bad), self.assertRaises(ValueError):
                 L.sandbox(**{**good, **bad})
