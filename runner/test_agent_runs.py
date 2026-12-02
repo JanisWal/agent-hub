@@ -61,7 +61,7 @@ class VibeCommandTest(unittest.TestCase):
         line = " ".join(cmd)
         for part in ("--read-only", "--user 10005:10005", "--network agent-hub-job", "--cap-drop ALL",
                      f"MISTRAL_API_KEY={TICKET}", "HUB_GATEWAY=http://egress:3131", "HUB_JOB=chat-all",
-                     "HTTPS_PROXY=http://egress:3128", "NO_PROXY=egress", "agent-hub-vibe python /opt/hub/vibe_entry.py"):
+                     "HTTPS_PROXY=http://egress:3128", "NO_PROXY=egress", "agent-hub-vibe python3 /opt/hub/vibe_entry.py"):
             self.assertIn(part, line)
         self.assertNotIn("--mount", line)                                     # no folder of any project in a chat
         apart = " ".join(launcher.build_vibe_command(name="agent-hub-job-chat-9", user_id=5, model="mistral-small-2603",

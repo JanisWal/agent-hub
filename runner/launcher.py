@@ -601,7 +601,7 @@ def build_vibe_command(*, name: str, user_id: int, model: str, ticket: str, job:
              "HUB_IMAGES": 1 if images is True else 0,
              "HUB_TOOLS": ",".join(dict.fromkeys(["look", *[n for n in (hub_tools or ()) if n in HUB_TOOL_NAMES]])),
              **_NO_PROXY},
-        program=["python", "/opt/hub/vibe_entry.py"])
+        program=["python3", "/opt/hub/vibe_entry.py"])
 
 
 def build_hubloop_command(*, name: str, user_id: int, model: str, ticket: str, job: str, net: str = "together",

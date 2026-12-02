@@ -143,8 +143,10 @@ fi
 say "Building and starting the hub (this takes a few minutes on a Pi)"
 docker network inspect web > /dev/null 2>&1 || docker network create web
 cd "$CLONE"
-as_admin docker build -t agent-hub-agent -f runner/Dockerfile runner
-as_admin docker build -t agent-hub-vibe -f runner/Dockerfile.vibe runner
+as_admin docker build --pull=false -t agent-hub-base -f runner/Dockerfile.base runner
+as_admin docker build --pull=false -t agent-hub-agent -f runner/Dockerfile runner
+as_admin docker build --pull=false -t agent-hub-vibe -f runner/Dockerfile.vibe runner
+as_admin docker build --pull=false -t agent-hub-codex -f runner/Dockerfile.codex runner
 as_admin docker compose up -d --build
 cd "$TUNNEL_DIR"
 as_admin docker compose up -d
