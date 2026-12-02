@@ -109,7 +109,7 @@ services:
       - tickets:/tickets:ro
     # The runner connects this service to the network of each job (runner/jobnet.py), as "egress".
     networks:
-      default: {}
+      egress: {}                 # its own network, only for the way out: it reaches no service of the hub (not web, not the gate)
     depends_on:
       - runner
     restart: unless-stopped
@@ -197,6 +197,7 @@ volumes:
       o: "size=1m,mode=0711"
 
 networks:
+  egress: {}                       # the filter's way to the internet; the jobs' own networks are made by the runner (jobnet.py)
   web:
     name: ${HUB_WEB_NETWORK:-web}   # made by the installer (deploy/steps/50-build.sh); shared with the tunnel
     external: true
