@@ -10,6 +10,10 @@ Stand 01.12.2026. Häkchen setzen, Fundstellen ans Ende schreiben. Dinge, die nu
 - [ ] Backup anlegen, auf einer zweiten Instanz einspielen
 - [ ] Nach einem Tag ohne Nutzung wird man abgemeldet; bei täglicher Nutzung nach einer Woche
 
+## Neues Repo
+- [ ] Export ausführen (`tools/export-public.sh … --repo <besitzer>/<name> --commit`, Anleitung KONZEPT-SCHLANK.md 10), pushen, Installation per Befehl in einer frischen VM
+- [ ] Ein Update einer bestehenden Instanz aus dem neuen Repo (Knopf)
+
 ## Mails
 - [ ] Einladung an eine Gmail-, eine Yahoo- und eine Outlook-Adresse: im Posteingang? In den Kopfzeilen `spf=pass dkim=pass dmarc=pass`? (Hinweise: MAILS.md Abschnitt 9)
 - [ ] Resend: Verfolgen von Öffnungen und Klicks ist aus; Rückläufer und Beschwerden ansehen
