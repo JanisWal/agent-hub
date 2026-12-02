@@ -7,14 +7,14 @@
   --glass-border: rgba(255, 255, 255, 0.4);
   --field: rgba(222, 170, 125, 0.28);
   --text: #3a2a20;
-  --muted: #6f5848;
+  --muted: #654f3f;   /* 4.8:1 on the darkest glass (WCAG AA for small text) */
   --accent: #e8845a;
   --on-accent: #2b1d14;
   --error: #a63a1f;
   --danger: #c03a20;
   --on-danger: #fff3ea;
   --success: #2c6e3a;
-  --go: #2f8f4e;
+  --go: #288245;   /* white-green text on it: 4.7:1 */
   --warn: #d9a21b;   /* status lamp: problems, but manageable */
   --rest: #e2711d;   /* status lamp: at rest, nothing to do and nothing stuck */
   --on-go: #f1fff5;
