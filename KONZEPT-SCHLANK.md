@@ -87,3 +87,16 @@ Nicht darin: Tests, Doku-Dateien (PROJEKT, PROTOKOLL, DESIGN, KONZEPT, MAILS, Ü
 | Repo | 10 Doku-Dateien, Tests, Namen | README, Installer, Quellcode |
 
 Der Speicher am Engpass wird durch Aufräumen und zram verbessert, nicht durch weniger Container.
+
+## 7. Auf einem Server mit vielen VMs und Containern (Janis, 02.12.2026)
+
+**Wunsch:** Der Hub soll sich auf einem Server, auf dem schon viele VMs und Docker-Container laufen, **gebündelt** zeigen (nicht viele Container nebeneinander), übersichtlich, wartbar und leicht zu verwalten; der Installer soll das berücksichtigen. Janis' Annahme war, die Container lägen heute verschachtelt; **heute liegen sie nebeneinander**: ein Compose-Projekt `agent-hub` mit sechs Containern, dazu die Wegwerf-Container der Aufträge (Bild: siehe Chat vom 02.12.2026).
+
+**Weg A, empfohlen: ein Stack, einheitlich benannt und beschriftet.** Alles trägt den Namen des Hubs als Vorsatz und dieselbe Beschriftung (`com.docker.compose.project=<Name>`), auch die Wegwerf-Container. Dann zeigt jede Oberfläche für Docker (Portainer, Dockge, `docker compose ls`) den Hub als **eine** Einheit und `docker compose -p <Name> ps` listet alles; Stoppen und Entfernen betrifft nur diese Einheit. Der Installer nimmt dafür `HUB_NAME` (gibt es schon), freie Ports und eigene Netze (gibt es schon). **Zu tun (kleine Änderung):** die Wegwerf-Container heißen heute `agent-run-…`, `agent-chat-…`, `agent-test-…` ohne den Namen des Hubs und ohne die Beschriftung; `uninstall.sh` entfernt sie über diese Namen, auch die eines zweiten Hubs auf demselben Docker. Künftig `<Name>-job-…` mit Beschriftung. Kosten: kein Speicher, keine Rechte, keine neue Abhängigkeit.
+
+**Weg B: echte Verschachtelung** (ein äußerer Container „agent-hub“ mit eigenem Docker darin). Das geht, hat aber Preise: (1) ein zweites Docker-Programm im Container, **ca. +135 MB** Speicher, auf einem 1-GB-Gerät zu viel; (2) ohne Zusatz braucht der äußere Container den Modus `--privileged`, und der ist praktisch Root auf dem Server, also **schwächer** als heute; ohne diesen Modus nur mit einer zusätzlichen Laufzeit auf dem Host (Sysbox), die nicht überall läuft (Pi OS, ARM, manche Kernel) und selbst gepflegt werden müsste; (3) Speicher-Schichten doppelt, langsamer, schwerer zu sichern. Der Vorteil wäre echt (der Docker-Zugang des Runners wäre dann nur der des inneren Dockers, nicht der des Servers), aber nur mit Sysbox. **Später prüfen, wenn jemand es verlangt.**
+
+**Weg C: eine eigene VM für den Hub** (so läuft Janis' Test-VM): Docker gehört dem Hub allein, alles ist gebündelt, der Server drumherum bleibt unberührt. Das ist für Server mit vielen anderen Diensten die sauberste Trennung und braucht keinen Code.
+
+**Empfehlung:** A bauen (klein, sofort nützlich), C im README nennen, B nicht bauen. In den Installer gehört außerdem eine Prüfung „läuft schon ein Hub mit diesem Namen?“ (gibt es: der zweite Lauf lehnt ab) und die Ausgabe der Beschriftung am Ende.
+
