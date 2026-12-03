@@ -35,6 +35,22 @@ Stand: 30.11.2026 (Backup endgültig: zwei Arten, Speicherort mit NAS, neues Fen
 
 **Janis' Testliste: `TESTLISTE-JANIS.md`** (Installation, Projekt-Rundlauf, Geräte, VPN, Ticket für die KI-Shell). Janis hat am 01.12. erlaubt, alles Wartende auszurollen (Zweig `all-in-one` = `next` + `broker-limits` + `session-lifetime`); Sitzungen: ein Tag ohne Nutzung, höchstens eine Woche. Die Kurzadresse für die Installation bleibt die GitHub-Adresse (keine Domain).
 
+## 03.12.2026: Was Janis entscheiden muss (eine Zeile je Sache, Stand abends)
+
+1. **Cloudflare:** TLS-Mindestversion 1.2 und „Immer HTTPS verwenden“ einschalten (nur in seinem Konto; Cloudflare nimmt noch TLS 1.0/1.1 an, gemessen). Empfehlung: ja, zwei Klicks.
+2. **GitHub:** Zwei-Faktor-Anmeldung und Branch-Schutz einschalten. Updates kommen bis zu den signierten Versionen aus `main`; wer das Konto übernimmt, übernimmt alle Hubs. Empfehlung: sofort.
+3. **Signierte Versionen (ab 0.1.1000):** Wo liegt der Signierschlüssel (zum Beispiel nur auf dem Mac, nie auf dem Server)? Noch nicht gebaut; ohne diese Entscheidung bleibt der Update-Weg ungeprüft.
+4. **Neues öffentliches Repo:** Besitzer und Name wählen, wann exportieren (`tools/export-public.sh … --repo`), das alte Repo danach privat stellen oder löschen. Empfehlung: nach dem Rundlauf mit Tailscale und den Aufträgen von heute.
+5. **Tailscale ohne Handarbeit:** wie weit die Einrichtung vom Hub übernommen wird (siehe Auftrag 1); ein einmaliger Schritt im Tailscale-Konto (Zugang erzeugen) bleibt vermutlich. Danach: ein Konto zum Ausprobieren (Rundlauf, `TESTLISTE-JANIS.md`).
+6. **Zweite VPN-Variante:** Headscale (offen, BSD-3, die normalen Tailscale-Apps funktionieren damit) als Ersatz, ohne Lizenzfragen; oder ein ganz eigenes WireGuard-System (großer Aufwand, siehe 3z). Empfehlung: Headscale als zweiter Weg, nichts Eigenes bauen.
+7. **Schlüssel der KIs im Browser versiegeln (Entscheidung F):** heute geht ein API-Schlüssel verschlüsselt (TLS) zum Hub und liegt dort verschlüsselt; versiegelt im Browser würde selbst der Web-Dienst den Klartext nie sehen. Empfehlung: nach der Veröffentlichung, kein Hindernis für den Start.
+8. **Ticket für die Geräte-Shell der KI (Stufe 4):** jetzt oder nach dem Start bauen (der Agent bekommt nie Schlüssel oder Passwort, nur ein kurzes Ticket). Empfehlung: nach dem Start.
+9. **„Für dich“ auf dem Handy:** viel Leerraum über der Karte, gewollt oder anpassen?
+10. **Ordnerstruktur des neuen Repos:** heutige Namen (`web/`, `runner/`, `broker/`) behalten oder `hub/` daraus machen (nur Pfade, kein Gewinn). Empfehlung: behalten.
+11. **Drei alte offene Aufgaben (5, 8, 9) im „Projekt 452“ seiner Instanz** (aus der Zeit vor dem Umbau der Kette): abbrechen oder übernehmen.
+12. **Test mit ChatGPT:** darf ich das verbundene Konto eines anderen Nutzers (wie bei Mistral mit Lucas) für einen kleinen Prüflauf nutzen, damit das neue Codex-Image einmal echt läuft? Empfehlung: ja, mit Bescheid an den Nutzer.
+13. **Nur zur Kenntnis:** Lucas Mistral-Konto wurde mit ca. 85 000 Tokens für den Test benutzt (Janis' Erlaubnis); er sollte Bescheid bekommen.
+
 ## 03.12.2026, nach dem Tailscale-Stand: Aufträge und Regeln von Janis (zuerst lesen, noch nichts davon gebaut)
 
 **Reihenfolge von Janis:** erst alles festhalten (dieser Abschnitt), dann abarbeiten. Janis testet selbst im Browser (Chrome und Safari auf dem MacBook).
