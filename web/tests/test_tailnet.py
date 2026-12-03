@@ -1,0 +1,156 @@
+"""Devices over the owner's Tailscale network (tailnet.py): one command per device, found by a name the hub chose,
+and everything that goes leaves the network too. The broker is a stand-in."""
+import os
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest import mock
+
+import pyrage
+
+from app import broker, db, devices, projects, tailnet, users
+from app.routes import devices as routes, system
+
+
+class FakeBroker:
+    def __init__(self):
+        self.calls, self.joined, self.keys = [], {}, 0
+
+    def __call__(self, op, device=None, origin="human", **args):
+        self.calls.append((op, args))
+        if op == "ts_check":
+            return {"ok": True, "devices": 0}
+        if op == "ts_key":
+            self.keys += 1
+            return {"ok": True, "key": f"tskey-auth-{self.keys}", "id": f"k{self.keys}"}
+        if op == "ts_find":
+            if args["name"] not in self.joined:
+                raise broker.BrokerError("missing")
+            node, address = self.joined[args["name"]]
+            return {"ok": True, "node": node, "ip": address, "name": args["name"]}
+        return {"ok": True}
+
+
+class TailnetTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        db.DB_PATH = os.path.join(self.tmp.name, "test.db")
+        env = {"HUB_VAULT_PUBLIC": str(pyrage.x25519.Identity.generate().to_public()),
+               "HUB_BROKER_URL": "broker:7000", "HUB_BROKER_TOKEN": "t"}
+        patcher = mock.patch.dict(os.environ, env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.fake = FakeBroker()
+        patched = mock.patch.object(broker, "call", self.fake)
+        patched.start()
+        self.addCleanup(patched.stop)
+        tailnet._last_key.clear()
+        tailnet._flushed["at"] = 0.0
+        self.owner = users.create_user("o@example.com", "Oooo!pass12", role="owner")
+        self.a = users.create_user("a@example.com", "Aaaa!pass12")
+        self.b = users.create_user("b@example.com", "Bbbb!pass12")
+        tailnet.save("client1", "secret-of-the-owner")
+        self.project = projects.create_project(self.a.id, "Of A")
+        self.device = devices.create(self.a.id, self.project.id, "Home server", "server.local")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def connect(self, address="100.64.0.7", node="n1"):
+        command = tailnet.start(self.a.id, self.device.id)
+        name = command.split("--hostname=")[1]
+        self.fake.joined[name] = (node, address)
+        return command, name, tailnet.check(self.a.id, self.device.id)
+
+    def wipes(self):
+        with db.connect() as conn:
+            return [tuple(r) for r in conn.execute("SELECT node, name, key_id FROM ts_wipes ORDER BY id")]
+
+    def test_the_secret_is_sealed_and_the_key_is_not_kept(self):
+        command, name, _ = self.connect()
+        self.assertTrue(command.startswith("sudo tailscale up --auth-key=tskey-auth-1 --hostname=hub-"))
+        with db.connect() as conn:
+            dump = "\n".join(conn.iterdump())
+        self.assertNotIn("secret-of-the-owner", dump)
+        self.assertNotIn("tskey-auth-1", dump)
+
+    def test_the_address_comes_from_the_hub_and_the_host_key_is_asked_anew(self):
+        devices.trust_host(self.a.id, self.device.id, "ssh-ed25519 AAAA", "SHA256:x", "192.168.1.5")
+        _, _, address = self.connect()
+        self.assertEqual(address, "100.64.0.7")
+        payload = devices.payload(self.a.id, self.device.id)
+        self.assertEqual((payload["ts_ip"], payload["host_key"], payload["pinned_ip"], payload["lan_ok"]),
+                         ("100.64.0.7", "", "", False))
+        devices.update(self.a.id, self.device.id, "Home server", "other.local", ip="100.64.0.99")
+        self.assertEqual(devices.payload(self.a.id, self.device.id)["ts_ip"], "100.64.0.7")   # not the user's to set
+
+    def test_nothing_before_the_device_has_joined_and_one_node_for_one_device(self):
+        tailnet.start(self.a.id, self.device.id)
+        with self.assertRaises(tailnet.TailnetError) as not_there:
+            tailnet.check(self.a.id, self.device.id)
+        self.assertEqual(not_there.exception.code, "missing")
+        tailnet._last_key.clear()
+        self.connect()
+        second = devices.create(self.a.id, self.project.id, "Second", "second.local")
+        name = tailnet.start(self.a.id, second.id).split("--hostname=")[1]
+        self.fake.joined[name] = ("n1", "100.64.0.7")
+        with self.assertRaises(tailnet.TailnetError) as taken:
+            tailnet.check(self.a.id, second.id)
+        self.assertEqual(taken.exception.code, "exists")
+
+    def test_somebody_else_gets_nothing(self):
+        self.connect()
+        for action in (lambda: routes.tailnet_start(self.device.id, user=self.b),
+                       lambda: routes.tailnet_check(self.device.id, user=self.b),
+                       lambda: routes.tailnet_remove(self.device.id, user=self.b)):
+            self.assertEqual(action().status_code, 404)
+        self.assertEqual(devices.payload(self.a.id, self.device.id)["ts_ip"], "100.64.0.7")
+        self.assertEqual(self.wipes(), [])
+
+    def test_every_way_a_device_goes_takes_it_out_of_the_network(self):
+        _, name, _ = self.connect()
+        devices.delete(self.a.id, self.device.id)
+        self.assertEqual(self.wipes(), [("n1", name, "k1")])
+        for gone in ("project", "account"):
+            tailnet._last_key.clear()
+            project = projects.create_project(self.a.id, gone)
+            self.device = devices.create(self.a.id, project.id, gone, "x.local")
+            _, name, _ = self.connect(node="n-" + gone)
+            if gone == "project":
+                projects.delete_project(self.a.id, project.id)
+            else:
+                users.delete_user(self.owner, self.a.id, now=0)
+                users.purge_deleted()
+            self.assertIn(("n-" + gone, name), [w[:2] for w in self.wipes()], gone)
+
+    def test_flush_removes_and_keeps_what_failed(self):
+        self.connect()
+        devices.ts_unlink(self.a.id, self.device.id)
+        with mock.patch.object(broker, "call", side_effect=broker.BrokerError("failed")):
+            self.assertEqual(tailnet.flush(now=1000), 0)
+        self.assertEqual(len(self.wipes()), 1)
+        self.assertEqual(tailnet.flush(now=2000), 1)
+        self.assertEqual(self.wipes(), [])
+        self.assertEqual(self.fake.calls[-1][0], "ts_remove")
+
+    def test_limits(self):
+        tailnet.start(self.a.id, self.device.id, now=100)
+        with self.assertRaises(tailnet.TailnetError) as soon:
+            tailnet.start(self.a.id, self.device.id, now=101)
+        self.assertEqual(soon.exception.code, "wait")
+        with mock.patch.object(tailnet, "MAX_PER_USER", 1):
+            other = devices.create(self.a.id, self.project.id, "Other", "o.local")
+            with self.assertRaises(tailnet.TailnetError) as full:
+                tailnet.start(self.a.id, other.id)
+            self.assertEqual(full.exception.code, "limit")
+
+    def test_only_the_owner_sets_it_up_and_with_his_password(self):
+        request = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"), headers={})
+        self.assertEqual(system.tailnet_save(request, "c", "s", "Aaaa!pass12", user=self.a).status_code, 403)
+        self.assertEqual(system.tailnet_save(request, "c", "s", "wrong", user=self.owner).status_code, 403)
+        self.assertTrue(system.tailnet_save(request, "c2", "s2", "Oooo!pass12", user=self.owner)["ok"])
+        self.assertEqual(tailnet.client()["client_id"], "c2")
+
+
+if __name__ == "__main__":
+    unittest.main()

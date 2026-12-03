@@ -372,6 +372,13 @@ CREATE TABLE IF NOT EXISTS server_settings (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
+-- Devices that still have to leave the owner's Tailscale network (tailnet.flush); filled by the trigger below.
+CREATE TABLE IF NOT EXISTS ts_wipes (
+    id     INTEGER PRIMARY KEY,
+    node   TEXT NOT NULL DEFAULT '',
+    name   TEXT NOT NULL DEFAULT '',
+    key_id TEXT NOT NULL DEFAULT ''
+);
 """
 
 # Columns added after the first release; added to existing databases on first use.
@@ -451,7 +458,10 @@ NEW_COLUMNS = {
     "claude_connections": {"expires_at": "INTEGER"},         # when the user's Claude token runs out (claude_link.py)
     # The broker's side of a device (devices.py, 17.11.2026): login, the trusted host key and address, the system it
     # runs, what the AI may do, the found updates. `key_enc` holds the key or the password (`auth`), sealed by vault.py.
-    "devices": {"ssh_user": "TEXT NOT NULL DEFAULT ''", "ssh_port": "INTEGER NOT NULL DEFAULT 22",
+    "devices": {"ts_name": "TEXT NOT NULL DEFAULT ''",     # the random name it joins Tailscale with (tailnet.py)
+                "ts_node": "TEXT NOT NULL DEFAULT ''", "ts_ip": "TEXT NOT NULL DEFAULT ''",   # set by the hub only
+                "ts_key_id": "TEXT NOT NULL DEFAULT ''",
+                "ssh_user": "TEXT NOT NULL DEFAULT ''", "ssh_port": "INTEGER NOT NULL DEFAULT 22",
                 "auth": "TEXT NOT NULL DEFAULT 'key'", "public_key": "TEXT NOT NULL DEFAULT ''",
                 "host_key": "TEXT NOT NULL DEFAULT ''", "host_fp": "TEXT NOT NULL DEFAULT ''",
                 "pinned_ip": "TEXT NOT NULL DEFAULT ''", "os_family": "TEXT NOT NULL DEFAULT ''",
@@ -493,6 +503,9 @@ def _prepare(conn: sqlite3.Connection) -> None:
                 except sqlite3.OperationalError:
                     pass  # another process added it first
     conn.execute("CREATE INDEX IF NOT EXISTS files_by_parent ON files (project_id, parent_id)")   # needs the new column
+    # One place for every way a device goes (by hand, with its project, with its account): it leaves Tailscale too.
+    conn.execute("CREATE TRIGGER IF NOT EXISTS devices_leave_tailnet AFTER DELETE ON devices WHEN old.ts_name != ''"
+                 " BEGIN INSERT INTO ts_wipes (node, name, key_id) VALUES (old.ts_node, old.ts_name, old.ts_key_id); END")
     if not had_one_tree:   # once (18.11.2026, file-tags): one folder tree per project, files.one_tree; the index marks it
         from . import files
         files.one_tree(conn)

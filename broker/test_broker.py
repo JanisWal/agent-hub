@@ -71,7 +71,7 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
             process_factory=handle, sftp_factory=lambda chan: asyncssh.SFTPServer(chan, chroot=root))
         self.port = self.server.sockets[0].getsockname()[1]
         self.saved_allowed = B.allowed
-        B.allowed = lambda address, lan_ok, networks=None: True    # the test server is on loopback
+        B.allowed = lambda address, lan_ok, networks=None, ts_ip="": True    # the test server is on loopback
         COMMANDS.clear()
         B.JOBS.clear()
 
@@ -233,6 +233,11 @@ class RulesTest(unittest.TestCase):
         self.assertTrue(allowed("192.168.178.20", True))
         self.assertFalse(allowed("100.101.1.2"))                 # Tailscale: the owner's network, closed to others
         self.assertTrue(allowed("100.101.1.2", True))
+        mine = lambda a: B.allowed(a, False, nets, ts_ip="100.101.1.2")   # brought in by the hub for this user
+        self.assertTrue(mine("100.101.1.2"))
+        for other in ("100.101.1.3", "192.168.178.20", "127.0.0.1", "172.18.0.5"):
+            self.assertFalse(mine(other), other)
+        self.assertFalse(B.allowed("192.168.1.9", False, nets, ts_ip="192.168.1.9"))   # only Tailscale addresses
         self.assertTrue(allowed("8.8.8.8"))
         self.assertFalse(allowed("::ffff:127.0.0.1", True))
         self.assertFalse(allowed("not an ip", True))

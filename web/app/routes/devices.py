@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from .. import broker, devices, device_profiles, i18n, users
+from .. import broker, devices, device_profiles, i18n, tailnet, users
 from ..deps import COOKIE_NAME, api_user, fail, ok, reauth
 
 router = APIRouter()
@@ -137,7 +137,8 @@ def _info(device: devices.Device, lang: str) -> dict:
             "actions": list(device.actions), "updates": devices.updates_pending(device, now),
             "reboot_needed": device.reboot_needed, "checked_at": device.checked_at,
             "sudoers": device_profiles.sudoers(device.os_family, device.ssh_user) if device.os_family else "",
-            "broker": broker.available()}
+            "broker": broker.available(), "tailnet": tailnet.configured(), "ts_ip": device.ts_ip,
+            "ts_waiting": device.ts_waiting}
 
 
 @router.get("/devices/{device_id}/info")
@@ -576,6 +577,37 @@ async def device_shell(websocket: WebSocket, device_id: int):
             await websocket.close()
         except RuntimeError:
             pass
+
+
+# --- reaching a device over the owner's Tailscale network (tailnet.py) -----------------------------------------------
+def _tailnet(action):
+    """The answer of a Tailscale step, or what went wrong: 404 for a foreign device, else 400 with a code."""
+    try:
+        return action()
+    except tailnet.TailnetError as problem:
+        return fail(404) if problem.code == "gone" else _bad(problem.code)
+
+
+@router.post("/devices/{device_id}/tailnet/start")
+def tailnet_start(device_id: int, user: users.User = Depends(api_user)):
+    """The command with a key for this one device. Shown once; the hub does not keep the key."""
+    return _tailnet(lambda: ok(command=tailnet.start(user.id, device_id)))
+
+
+@router.post("/devices/{device_id}/tailnet/check")
+def tailnet_check(device_id: int, user: users.User = Depends(api_user)):
+    answer = _tailnet(lambda: ok(ip=tailnet.check(user.id, device_id)))
+    if not isinstance(answer, JSONResponse):
+        _online.pop(device_id, None)
+    return answer
+
+
+@router.post("/devices/{device_id}/tailnet/remove")
+def tailnet_remove(device_id: int, user: users.User = Depends(api_user)):
+    if not devices.ts_unlink(user.id, device_id):
+        return fail(404)
+    _online.pop(device_id, None)
+    return ok()
 
 
 # --- what the manager asks for: only after the user's yes in "waiting for you" ---------------------

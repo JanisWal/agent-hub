@@ -14,7 +14,8 @@ connection and forgets it after.
 Rules it keeps itself (a second wall behind the web service):
 - Targets: never loopback, link-local, multicast, the Docker networks it is in or their gateway (the server's own
   services); private addresses (home network) and Tailscale addresses only for the owner's devices (`lan_ok`): the
-  server may be part of the owner's Tailscale network, where nobody else may knock. The address is resolved
+  server is part of the owner's Tailscale network, where nobody else may knock. The one exception is a device the hub
+  itself brought into that network for this user: its own address (`ts_ip`, set by the hub only), no other. The address is resolved
   once and that address is connected to, so DNS can not switch it in between. A device with a pinned address whose
   name now resolves elsewhere is refused (`address_changed`).
 - Host keys: no connection without the trusted host key of the device; `hostkey` only reads the key so the user can
@@ -40,6 +41,7 @@ import asyncssh
 import pyrage
 
 from . import device_profiles as profiles
+from . import tailnet_api
 
 PORT = int(os.environ.get("HUB_BROKER_PORT", "7000"))
 MAX_LINE = 256 * 1024                # one JSON line (a file chunk is 128 KB before base64)
@@ -53,14 +55,14 @@ SHELL_IDLE = 15 * 60                 # a shell without input is closed after thi
 MAX_SHELLS = 4
 ERRORS = ("token", "bad", "target", "address_changed", "unreachable", "refused", "timeout", "auth", "host_key_unknown",
           "host_key_changed", "secret", "unsupported", "sudo", "busy", "not_allowed", "failed", "missing", "exists",
-          "too_many")
+          "too_many", "tailnet_auth")
 # The hub must not become a tool against other people's servers (the connection leaves from the owner's address):
 BAD_LOGINS = (5, 600)       # failed logins at one address and port in 10 minutes, then it waits, for everybody
 PROBES = (30, 3600)         # new addresses a user may read a host key from in an hour
 _TRIES: dict[str, list[float]] = {}
 CGNAT = ipaddress.ip_network("100.64.0.0/10")   # Tailscale's addresses: closed like the home network
 HUMAN_ONLY = ("shell", "ls", "get", "put", "rename", "delete", "mkdir", "read", "write", "logs", "keygen", "test",
-              "browser_key", "reseal")
+              "browser_key", "reseal", "ts_check", "ts_key", "ts_find", "ts_remove")
 
 JOBS: dict[str, dict] = {}
 _shells = {"open": 0}
@@ -121,7 +123,7 @@ def own_networks() -> list:
     return nets
 
 
-def allowed(address: str, lan_ok: bool, networks: list | None = None) -> bool:
+def allowed(address: str, lan_ok: bool, networks: list | None = None, ts_ip: str = "") -> bool:
     """May the broker connect to this address? (rules in the module text)"""
     try:
         ip = ipaddress.ip_address(address)
@@ -134,14 +136,16 @@ def allowed(address: str, lan_ok: bool, networks: list | None = None) -> bool:
     for net in networks if networks is not None else own_networks():
         if ip.version == net.version and ip in net:
             return False
-    if ip.is_private or (ip.version == 4 and ip in CGNAT):
+    if ip.version == 4 and ip in CGNAT:
+        return bool(lan_ok) or str(ip) == ts_ip
+    if ip.is_private:
         return bool(lan_ok)
     return ip.is_global
 
 
 async def target(device: dict) -> str:
     """The checked address to connect to (see the module text)."""
-    fixed = (device.get("ip") or "").strip()
+    fixed = (device.get("ts_ip") or device.get("ip") or "").strip()   # brought in over Tailscale: only that way
     if fixed:
         address = fixed
     else:
@@ -154,7 +158,7 @@ async def target(device: dict) -> str:
         if pinned and pinned not in found:
             raise BrokerError("address_changed")
         address = pinned or found[0]
-    if not allowed(address, bool(device.get("lan_ok"))):
+    if not allowed(address, bool(device.get("lan_ok")), ts_ip=device.get("ts_ip") or ""):
         raise BrokerError("target")
     return address
 
@@ -291,7 +295,7 @@ async def op_resolve(device: dict, args: dict) -> dict:
     except OSError:
         raise BrokerError("unreachable") from None
     for address in dict.fromkeys(info[4][0] for info in infos):
-        if allowed(address, bool(device.get("lan_ok"))):
+        if allowed(address, bool(device.get("lan_ok")), ts_ip=device.get("ts_ip") or ""):
             return {"address": address}
     raise BrokerError("target")
 
@@ -606,7 +610,36 @@ async def op_shell(device: dict, args: dict, reader, writer) -> None:
         _shells["open"] -= 1
 
 
-SIMPLE = {"browser_key": op_browser_key, "reseal": op_reseal, "hostkey": op_hostkey, "resolve": op_resolve, "online": op_online, "test": op_test, "start": op_start, "job": op_job,
+# --- the owner's Tailscale network (tailnet_api.py) ----------------------------------------------------------------
+async def _tailnet(args: dict, job):
+    """Open the sealed client secret for this one request and run `job(client)` outside the event loop."""
+    secret = unseal(str(args.get("client_secret") or ""))
+    try:
+        return await asyncio.to_thread(lambda: job(tailnet_api.Client(str(args.get("client_id") or ""), secret)))
+    except tailnet_api.TailnetError as problem:
+        raise BrokerError("tailnet_auth" if problem.code == "auth" else problem.code) from None
+
+
+async def op_ts_check(device: dict, args: dict) -> dict:
+    """Does the owner's client work (token and list of devices)?"""
+    return {"devices": len(await _tailnet(args, lambda client: client.devices()))}
+
+
+async def op_ts_key(device: dict, args: dict) -> dict:
+    return await _tailnet(args, lambda client: client.make_key())
+
+
+async def op_ts_find(device: dict, args: dict) -> dict:
+    return await _tailnet(args, lambda client: client.find(str(args.get("name") or "")))
+
+
+async def op_ts_remove(device: dict, args: dict) -> dict:
+    await _tailnet(args, lambda client: client.remove(*(str(args.get(k) or "") for k in ("node", "name", "key_id"))))
+    return {}
+
+
+SIMPLE = {"ts_check": op_ts_check, "ts_key": op_ts_key, "ts_find": op_ts_find, "ts_remove": op_ts_remove,
+          "browser_key": op_browser_key, "reseal": op_reseal, "hostkey": op_hostkey, "resolve": op_resolve, "online": op_online, "test": op_test, "start": op_start, "job": op_job,
           "logs": op_logs, "keygen": op_keygen}
 FILES = ("ls", "get", "put", "rename", "delete", "mkdir", "read", "write")
 
@@ -650,7 +683,8 @@ async def handle(reader, writer) -> None:
             raise BrokerError("bad")
         _check_origin(op, device, request.get("origin", "human"))
         if op in SIMPLE:
-            result = await (SIMPLE[op](device, args) if op in ("start", "job", "keygen", "browser_key", "reseal")
+            result = await (SIMPLE[op](device, args)
+                            if op in ("start", "job", "keygen", "browser_key", "reseal") or op.startswith("ts_")
                             else _limited(SIMPLE[op], device, args))
             await _send(writer, {"ok": True, **result})
         elif op in FILES:
