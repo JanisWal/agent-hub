@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import JSONResponse
 
-from .. import hostjobs, netaddresses, serversettings, systempage, sysstats, users
+from .. import hostjobs, netaddresses, serversettings, systempage, sysstats, tailnet, users
 from ..deps import api_user, error, fail, ok, reauth
 
 router = APIRouter()
@@ -108,3 +108,28 @@ def address_remove(entry_id: int, user: users.User = Depends(api_user)):
         return denied
     netaddresses.remove(entry_id)
     return ok(list=systempage.address_list(user.language))
+
+
+@router.post("/system/tailnet")
+def tailnet_save(request: Request, client_id: str = Form(""), client_secret: str = Form(""), confirm: str = Form(""),
+                 user: users.User = Depends(api_user)):
+    """The owner's Tailscale client (tailnet.py), tried out before it is kept. His password, like every serious
+    action: with it the hub makes keys for his network."""
+    denied = _owner_only(user) or reauth(request, user, confirm)
+    if denied:
+        return denied
+    try:
+        tailnet.save(client_id, client_secret)
+    except tailnet.TailnetError as problem:
+        key = "tn_e_" + (problem.code if problem.code in ("tailnet_auth", "off") else "failed")
+        return error(user.language, key, 400)
+    return ok()
+
+
+@router.post("/system/tailnet/remove")
+def tailnet_forget(request: Request, confirm: str = Form(""), user: users.User = Depends(api_user)):
+    denied = _owner_only(user) or reauth(request, user, confirm)
+    if denied:
+        return denied
+    tailnet.forget()
+    return ok()

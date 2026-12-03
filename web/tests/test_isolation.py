@@ -50,6 +50,16 @@ class IsolationTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_b_cannot_touch_the_tailscale_side_of_a_device_of_a(self):
+        mine = devices.create(self.a.id, self.project.id, "Server", "server.local")
+        self.assertTrue(devices.ts_begin(self.a.id, mine.id, "hub-0123456789abcdef", "k1"))
+        before = snapshot()
+        self.assertIsNone(devices.ts_state(self.b.id, mine.id))
+        self.assertFalse(devices.ts_begin(self.b.id, mine.id, "hub-ffffffffffffffff", "k2"))
+        self.assertFalse(devices.ts_linked(self.b.id, mine.id, "hub-0123456789abcdef", "n1", "100.64.0.7"))
+        self.assertFalse(devices.ts_unlink(self.b.id, mine.id))
+        self.assertEqual(snapshot(), before)
+
     def test_b_switching_the_chat_setting_starts_nothing_of_a(self):
         with db.connect() as conn:
             item = board.add_from_ai(conn, self.project.id, "minor", "Held of A", source="manager", held=True)
