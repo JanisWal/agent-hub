@@ -214,8 +214,7 @@
     var id = current.id, error = $("dw-ts-error");
     button.disabled = true;
     show(error, false);
-    fetch(url("/tailnet/" + step), { method: "POST", credentials: "same-origin" })
-      .then(function (r) { return r.json(); })
+    AgentHub.send(url("/tailnet/" + step), null)
       .then(function (data) {
         button.disabled = false;
         if (!current || current.id !== id) return;

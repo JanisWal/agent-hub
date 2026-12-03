@@ -133,8 +133,7 @@
     var tnError = tnForm.querySelector("[data-error]");
     var tnSend = function (url, body) {
       tnError.hidden = true;
-      return fetch(url, { method: "POST", body: body })
-        .then(function (r) { return r.json(); })
+      return AgentHub.send(url, body)
         .then(function (data) {
           if (data.ok) { AgentHub.reload(); return; }
           tnError.textContent = data.message || tnForm.dataset.failed;
