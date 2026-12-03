@@ -166,7 +166,12 @@
   }
 
   var watchers = [];
+  // Typing anywhere (also in a field outside the live parts, like the project's name and description in the top bar)
+  // pauses every live look for a few seconds: a look fetches and parses the whole page, which stops a slow machine
+  // between two keystrokes. Written once here, so no field needs its own rule.
+  var lastTyped = 0, TYPING_PAUSE = 4000;
   function quiet() {
+    if (Date.now() - lastTyped < TYPING_PAUSE) return false;
     if (document.hidden || holds || acting || batch) return false;
     if (document.querySelector("dialog[open]") || root.classList.contains("dragging-active")) return false;
     var typing = document.activeElement;
@@ -324,6 +329,7 @@
   });
 
   document.addEventListener("input", function (event) {
+    lastTyped = Date.now();
     if (event.target.matches("label.has-error input")) show(event.target, "");
   });
 
