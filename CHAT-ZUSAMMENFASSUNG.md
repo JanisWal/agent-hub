@@ -35,6 +35,24 @@ Stand: 30.11.2026 (Backup endgültig: zwei Arten, Speicherort mit NAS, neues Fen
 
 **Janis' Testliste: `TESTLISTE-JANIS.md`** (Installation, Projekt-Rundlauf, Geräte, VPN, Ticket für die KI-Shell). Janis hat am 01.12. erlaubt, alles Wartende auszurollen (Zweig `all-in-one` = `next` + `broker-limits` + `session-lifetime`); Sitzungen: ein Tag ohne Nutzung, höchstens eine Woche. Die Kurzadresse für die Installation bleibt die GitHub-Adresse (keine Domain).
 
+## 03.12.2026, abends: Janis' Antworten auf die Entscheidungsliste (gelten, zuerst lesen)
+
+1. **Cloudflare (TLS 1.2, „Immer HTTPS“):** macht Janis selbst; **später noch einmal nachfragen**, ob es erledigt ist.
+2. **GitHub:** Zwei-Faktor-Anmeldung ist **erledigt**.
+3. **Signierschlüssel:** **auf dem Pi**, nicht auf dem Mac (der Mac ist nicht immer an, der Pi schon), wenn technisch möglich und sinnvoll. Einschätzung: möglich und praktisch, weil die Versionen ohnehin vom Pi aus entstehen; Bedingung: der Schlüssel liegt nur für root lesbar außerhalb jedes Containers, ein eigenes kleines Signierskript, kein Dienst darf ihn lesen; öffentlicher Teil im Installer; der Update-Schritt prüft die Signatur. Restrisiko (wer den Pi übernimmt, kann signieren) ist dem Risiko des Hubs gleich und wird im Plan benannt; Entscheidung der Verschlüsselung des Schlüssels (Passwort bei jeder Signatur oder nicht) steht bei Janis. **Noch nicht gebaut.**
+4. **Neues öffentliches Repo:** Besitzer ist Janis (sein GitHub-Konto). Sicher ist: ein **frisches, öffentliches Repo**, das **nur größere Produktivschritte** bekommt (keine mikrokleinen Commits; kleinere Schritte im Verhältnis zu heute, aber gebündelt), **professionell aufgebaut**. Einzelheiten (Name, Zeitpunkt, was mit dem alten Repo geschieht) klären wir, wenn es so weit ist.
+5. **Name des Produkts:** Janis überlegt, **von „Agent-Hub“ wegzugehen** auf einen **professionelleren, allgemeineren Namen mit Bezug zu „Projekt“**. Grund: „Agent-Hub“ und der Ursprungsname („Vibe-Coder Pro Max“, spaßeshalber) klingen, als gehe es nur ums Vibe-Coden; die Philosophie hat sich geändert (siehe PROJEKT.md, „Philosophie und Name“). Offen: Name wählen (Vorschläge liefert Claude, wenn Janis es verlangt); technisch wird der Name zentral gehalten (Marke, Kennung für Container und ZIP), damit eine Umbenennung an einer Stelle geschieht.
+6. **Tailscale ohne Handarbeit:** Janis versteht die Frage dazu nicht: **es gibt hier nichts zu entscheiden.** Claude klärt selbst, wie weit der Hub die Einrichtung übernehmen kann, setzt das um und berichtet (Auftrag 1 oben).
+7. **Zweite VPN-Variante:** **Headscale**, umsetzen und beschreiben.
+8. **API-Schlüssel der KIs „so sicher wie möglich“ transportieren, jetzt** (die Beta ist halb öffentlich: erreichbar, aber nicht beworben, nur enge Freunde wissen davon): **nicht auf nach dem Start schieben**, sondern jetzt bauen. **Ticket für die Geräte-Shell der KI (Stufe 4): ebenfalls jetzt**, nicht nach dem Start.
+9. **„Für dich“ auf dem Handy:** die Karte soll **höher** stehen. Die **Handy-Fassung wird grundsätzlich am Schluss gemeinsam angegangen**, wenn die Fassung für den Rechner steht (parallel zu bauen hat sich als unpraktisch gezeigt).
+10. **Namen der ZIP-Datei beim Export:** nicht die Projektnummer, sondern **ein Name nach dem Projekt**, zum Beispiel `Hub-<Projektname>` (Vorsilbe aus der zentralen Markenkennung); **Umlaute und Zeichen anderer Sprachen werden umgeschrieben** (ä zu ae, ö zu oe, ü zu ue, ß zu ss, é zu e und so weiter), damit kein Programm ein Problem bekommt. (Die Ordnernamen im neuen Repo bleiben, wie sie sind.)
+11. **Alte Aufgaben 5, 8, 9 (Projekt 452):** **abbrechen**, das Projekt ist nicht produktiv.
+12. **ChatGPT-Test:** erlaubt; **Florian** hat ChatGPT verbunden und ist mit Tests einverstanden. Auch Lukas hatte vorher zugestimmt. (Offen für Claude: bestätigen, welches Konto Florians ist; das einzige mit ChatGPT ist das Konto 4, Rolle Admin, Adresse beginnt mit „nx“.)
+13. **Tokens für den Mistral-Test (ca. 85 000):** kein Problem, Lukas hat genug.
+
+**Reihenfolge, die Claude jetzt abarbeitet:** (a) Doku (dies hier), (b) alte Aufgaben abbrechen, (c) Export und Import in der Bedienung (ZIP-Name, Endung gegen das Entpacken in Safari, Export-Zeichen, Import-Knopf, Text), (d) Import mit Board-Punkten, Chat und Programmierer-Reiter, (e) API-Schlüssel versiegelt im Browser, (f) Ticket für die Geräte-Shell, (g) Headscale und Tailscale-Einrichtung, (h) Signierung der Versionen (Schlüssel auf dem Pi), (i) Name und Handy-Fassung am Schluss mit Janis.
+
 ## 03.12.2026: Was Janis entscheiden muss (eine Zeile je Sache, Stand abends)
 
 1. **Cloudflare:** TLS-Mindestversion 1.2 und „Immer HTTPS verwenden“ einschalten (nur in seinem Konto; Cloudflare nimmt noch TLS 1.0/1.1 an, gemessen). Empfehlung: ja, zwei Klicks.
