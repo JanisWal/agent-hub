@@ -32,7 +32,8 @@ Stand 01.12.2026. Häkchen setzen, Fundstellen ans Ende schreiben. Dinge, die nu
 - [ ] Zu viele falsche Anmeldungen bei einem Gerät: „Zu viele Versuche“ erscheint
 
 ## Netze (VPN)
-- [ ] Tailscale: Gerät im fremden Netz erreichen
+- [ ] **Tailscale für Geräte von Nutzern (Zweig `tailscale`, jetzt zusammengeführt):** am besten in einem **zweiten, kostenlosen Tailnet zum Ausprobieren**, nicht in deinem Haupt-Tailnet: die Regeln aus dem Dialog **ersetzen** die bisherigen Zugriffsregeln des Tailnets. Schritte: (1) Verwaltung, „Tailscale einrichten“ (nur Owner): die Regeln in Tailscale unter „Access controls“ einsetzen. (2) Auf dem Server Tailscale installieren und `sudo tailscale up --advertise-tags=tag:hub` ausführen; läuft es schon mit anderen Einstellungen (zum Beispiel Routen), diese im Befehl wieder mit angeben. (3) In Tailscale einen OAuth-Client anlegen: Schreibrechte für „Auth Keys“ und „Devices Core“, Tag `tag:hub-device`; ID und Secret im Dialog eintragen (mit deinem Passwort). (4) Im Projekt ein Gerät anlegen, im Gerätefenster „Über Tailscale verbinden“, den Befehl auf dem Gerät ausführen (Tailscale muss dort installiert sein), „Verbindung prüfen“: die Adresse `100.…` erscheint. (5) Hostschlüssel vertrauen, Shell und Dateien ausprobieren. (6) Gerät löschen: nach etwa einer Minute ist es im Tailscale-Verwaltungsbereich weg. (7) Kontrollen: ein anderer Nutzer sieht das Gerät nicht und kann es nicht ansprechen; das Gerät selbst kann keine Verbindung zum Server oder zu anderen Geräten aufbauen.
+- [ ] Tailscale auf Janis' Pi (schon eingerichtet, Subnetz-Router für das Heimnetz): nicht anfassen, bevor entschieden ist, ob dieser Tailnet für den Hub-Zugang bleibt oder ein eigener dafür kommt (die Regeln würden die Heimnetz-Routen sperren)
 - [ ] Zweiter, offener VPN (Variante ohne Lizenzkosten, vom Server gehostet): sobald gebaut, dasselbe Gerät darüber erreichen (PROJEKT.md 3z)
 
 ## Noch zu bauen, bevor es hier etwas zu testen gibt

@@ -22,7 +22,7 @@ Ziel, Entscheidungen, Reihenfolge, Codeaufbau, Betrieb, Tests und offene Punkte:
 
 **Wann:** nach **10 Merges oder 1500 geänderten Zeilen** seit dem letzten Durchlauf und **vor jeder neuen Version**. Am Ende jedes Auftrags nachzählen:
 `git rev-list --count --merges <Stand>..main` und `git diff --shortstat <Stand> main`
-**Letzter Durchlauf:** teilweise am 01.12.2026 (`main` dc5ace3; Bereiche und Reste: DURCHSICHT.md). Noch offen: Rest des Runners, Oberfläche Seite für Seite, Zweig `tailscale`. Danach zählen ab dem Stand des letzten vollständigen Durchlaufs.
+**Letzter Durchlauf:** 01. bis 03.12.2026 (`main` 653bb08; Bereiche und Funde: DURCHSICHT.md; offen nur Tastatur, Bildschirmleser, Safari). Gezählt wird ab `653bb08`.
 
 ## Zusammenarbeit
 - Janis bestimmt die Struktur. Vor dem Code erst die Schnittstelle zeigen (Signaturen, Datenformat), dann die Implementierung.
