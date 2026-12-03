@@ -157,7 +157,15 @@
     return box.dataset.waiting.replace("{name}", m.ai || box.dataset.ai || "");
   }
 
+  var shown = null;   // what the log shows now: a look that finds nothing new leaves it alone (no rebuild while one types)
   function render(messages) {
+    var key = JSON.stringify(messages);
+    if (key === shown) {
+      clearTimeout(timer);
+      if (messages.some(function (m) { return m.status === "queued" || m.status === "running"; })) timer = setTimeout(load, 2000);
+      return;
+    }
+    shown = key;
     log.textContent = "";
     var open = false;
     messages.forEach(function (m) {
@@ -218,9 +226,15 @@
 
   // The field grows with what is written, up to three lines, then it scrolls inside.
   // max-height in project.css sets the limit; scrollHeight is read after the height went back to one line.
-  function fit() {
-    input.style.height = "auto";
-    input.style.height = input.scrollHeight + 2 + "px";
+  var fitting = false;
+  function fit() {   // once per frame, however fast one types: reading the height forces a layout
+    if (fitting) return;
+    fitting = true;
+    requestAnimationFrame(function () {
+      fitting = false;
+      input.style.height = "auto";
+      input.style.height = input.scrollHeight + 2 + "px";
+    });
   }
   input.addEventListener("input", fit);
   input.addEventListener("keydown", function (event) {
