@@ -255,3 +255,22 @@ class UploadAndStateTest(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FileNameTest(Base):
+    def test_the_name_is_made_of_plain_letters_and_digits(self):
+        slug = projectzip.file_slug
+        self.assertEqual(slug("Küche & Bäder"), "Kueche-Baeder")
+        self.assertEqual(slug("Größe ÄÖÜ"), "Groesse-AeOeUe")
+        self.assertEqual(slug("Café Création – Øresund"), "Cafe-Creation-Oresund")
+        self.assertEqual(slug("  ../etc/passwd  "), "etc-passwd")                   # no path, no dots
+        self.assertEqual(slug("日本語"), "Projekt")                                # nothing left: the fallback
+        self.assertEqual(len(slug("x" * 200)), 40)
+
+    def test_the_download_is_named_after_the_project_and_is_not_a_zip_to_safari(self):
+        project = projects.create_project(self.user.id, "Küche 2026")
+        name = projectzip.download_name(self.user.id, project.id)
+        self.assertEqual(name, "Hub-Kueche-2026.hubproject")
+        self.assertTrue(name.isascii())
+        other = users.create_user("other@example.com", "Aaaa!pass12")
+        self.assertIsNone(projectzip.download_name(other.id, project.id))           # a foreign project has no name here

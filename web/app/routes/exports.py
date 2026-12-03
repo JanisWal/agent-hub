@@ -40,10 +40,11 @@ def project_zip(project_id: int, export: int = 0, user: users.User = Depends(api
     without code. The ZIP is made while it is sent."""
     code = exports.path(user.id, project_id, export) if export else None
     stream = projectzip.export_stream(user.id, project_id, code)
-    if stream is None:
+    name = projectzip.download_name(user.id, project_id)
+    if stream is None or name is None:
         return fail(404)
-    return StreamingResponse(stream, media_type="application/zip", headers={
-        "Content-Disposition": f"attachment; filename=\"project-{project_id}.zip\"", "Cache-Control": "private, no-store"})
+    return StreamingResponse(stream, media_type="application/octet-stream", headers={
+        "Content-Disposition": f"attachment; filename=\"{name}\"", "Cache-Control": "private, no-store"})
 
 
 @router.post("/import/upload")
