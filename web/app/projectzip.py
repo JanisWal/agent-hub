@@ -20,8 +20,9 @@ runner packed (exports.py), the only part that can read the repository.
 Import (`receive`, `begin`, `run`): the ZIP comes from somebody else, so everything in it is hostile. A NEW project of
 the importing user is made (new numbers; nothing in the ZIP names an owner, a number or a place on the disk). Every
 name is checked, no links, no `..`, limits on the number and size of everything, the size and sha256 of each file must
-match, every value is checked as when it is typed. Open items of the board arrive as suggestions that wait for his yes
-(a foreign file must not make his AI start work by itself); the chat stays an archive the manager never reads. The code
+match, every value is checked as when it is typed. The board arrives as it was (open stays open, a suggestion stays a
+suggestion, finished stays finished; an item a task was working on is open again), and the chat is the manager chat
+again, with its archive: a project moved from one hub to another is the same project. The code
 goes to the runner (`pending_code`, `code_done`), which makes it the first commit of the project (runner/workspace.py).
 What a foreign project's text says (RULES.md, the board) reaches the packages of the user's own AI: he trusts it like the
 code of a repository somebody gave him.
@@ -98,7 +99,7 @@ def _snapshot(user_id: int, project_id: int) -> dict | None:
                         "review_focus": project["review_focus"]},
             "files": listed, "stored": stored,
             "board": [{"kind": r["kind"], "title": r["title"], "details": r["details"], "status": r["status"],
-                       "created_at": r["created_at"]} for r in conn.execute(
+                       "source": r["source"], "created_at": r["created_at"]} for r in conn.execute(
                 "SELECT * FROM board_items WHERE project_id = ? AND status != 'trash' ORDER BY kind, position, id",
                 (project_id,))],
             "todos": [{"text": r["text"], "note": r["note"], "done": r["done_at"] is not None,
@@ -106,10 +107,19 @@ def _snapshot(user_id: int, project_id: int) -> dict | None:
                 "SELECT * FROM todos WHERE project_id = ? ORDER BY id", (project_id,))],
             "checks": [{"text": r["text"], "cycle": r["cycle"], "days": r["days"], "last_done": r["last_done"]}
                        for r in conn.execute("SELECT * FROM checks WHERE project_id = ? ORDER BY id", (project_id,))],
-            "chat": [{"prompt": r["prompt"], "answer": r["answer"], "status": r["status"], "model": r["model"],
-                      "effort": r["effort"], "created_at": r["created_at"], "answered_at": r["answered_at"]}
-                     for r in conn.execute("SELECT * FROM chat_archive WHERE project_id = ? AND user_id = ? ORDER BY id",
-                                           (project_id, user_id))],
+            # the chat as it stands (answered questions of the manager chat) and its archive, in the order they were asked
+            "chat": sorted([{"prompt": r["prompt"], "answer": r["answer"], "status": r["status"], "model": r["model"],
+                             "effort": r["effort"], "created_at": r["created_at"], "answered_at": r["created_at"],
+                             "archived": False}
+                            for r in conn.execute("SELECT * FROM chat_messages WHERE project_id = ? AND user_id = ?"
+                                                  " AND kind = 'chat' AND status IN ('done', 'failed') ORDER BY id",
+                                                  (project_id, user_id))]
+                           + [{"prompt": r["prompt"], "answer": r["answer"], "status": r["status"], "model": r["model"],
+                               "effort": r["effort"], "created_at": r["created_at"], "answered_at": r["answered_at"],
+                               "archived": True}
+                              for r in conn.execute("SELECT * FROM chat_archive WHERE project_id = ? AND user_id = ?"
+                                                    " ORDER BY id", (project_id, user_id))],
+                           key=lambda entry: entry["created_at"]),
         }
 
 
@@ -440,14 +450,15 @@ def _fill(user_id, project_id, archive, meta, entries, board, todo_list, check_l
         except files.FileError:
             raise ImportError_("unsafe")
     with db.connect() as conn:
-        for kind in ("bug", "minor", "major"):                              # the board: suggestions, never a start
+        for kind in ("bug", "minor", "major"):                              # the board, as it was
             for position, item in enumerate(i for i in board[:MAX_BOARD] if isinstance(i, dict) and i.get("kind") == kind):
                 title = _text(item.get("title"), 200)
-                status = "archived" if item.get("status") == "archived" else "proposed"
+                status = {"open": "open", "working": "open", "proposed": "proposed", "archived": "archived"}.get(item.get("status"), "open")
+                source = item.get("source") if item.get("source") in ("user", "agent", "manager") else "user"
                 if title:
                     conn.execute("INSERT INTO board_items (project_id, kind, title, source, status, position, created_at,"
-                                 " details, held) VALUES (?, ?, ?, 'user', ?, ?, ?, ?, 0)",
-                                 (project_id, kind, title, status, position, _int(item.get("created_at"), now) or now,
+                                 " details, held) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)",
+                                 (project_id, kind, title, source, status, position, _int(item.get("created_at"), now) or now,
                                   _block(item.get("details"), 4000)))
         for entry in todo_list[:todos.MAX_PER_PROJECT]:
             text = _text(entry.get("text"), todos.MAX_TEXT) if isinstance(entry, dict) else ""
@@ -468,11 +479,16 @@ def _fill(user_id, project_id, archive, meta, entries, board, todo_list, check_l
             if not isinstance(entry, dict) or not isinstance(entry.get("prompt"), str):
                 continue
             stamp = _int(entry.get("created_at"), now) or now
-            conn.execute("INSERT INTO chat_archive (user_id, project_id, prompt, answer, status, model, effort, created_at,"
-                         " answered_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                         (user_id, project_id, _block(entry["prompt"], 8000), _block(entry.get("answer"), 20000),
-                          "failed" if entry.get("status") == "failed" else "done", _text(entry.get("model"), 100),
-                          _text(entry.get("effort"), 20), stamp, _int(entry.get("answered_at"), stamp) or stamp))
+            values = (user_id, project_id, _block(entry["prompt"], 8000), _block(entry.get("answer"), 20000),
+                      "failed" if entry.get("status") == "failed" else "done", _text(entry.get("model"), 100),
+                      _text(entry.get("effort"), 20), stamp)
+            if entry.get("archived") is False:                               # a visible answer of the manager chat
+                conn.execute("INSERT INTO chat_messages (user_id, project_id, prompt, answer, status, model, effort,"
+                             " created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", values)
+            else:                                                            # an older file, or an archived one
+                conn.execute("INSERT INTO chat_archive (user_id, project_id, prompt, answer, status, model, effort,"
+                             " created_at, answered_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                             values + (_int(entry.get("answered_at"), stamp) or stamp,))
 
 
 def _file(project_id, archive, entry, parts, parent, listed, now) -> None:
