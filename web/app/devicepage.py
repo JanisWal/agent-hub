@@ -367,7 +367,7 @@ def tips_view(lang: str) -> str:
     def keys(label: str) -> str:
         chords = []
         for chord in label.split(" / "):
-            chords.append("+".join(f"<kbd>{esc(ctrl if k == 'ctrl' else k)}</kbd>" for k in chord.split("+")))
+            chords.append('<span class="chord">' + "+".join(f"<kbd>{esc(ctrl if k == 'ctrl' else k)}</kbd>" for k in chord.split("+")) + "</span>")
         return " / ".join(chords)
     html = []
     for title, rows in TIPS:

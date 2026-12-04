@@ -795,8 +795,9 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .tips-body { overflow: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px 32px; margin-top: 4px; padding-right: 4px; }
 .tips-section h3 { margin: 0 0 6px; font-size: 1rem; }
 .tips-section dl { margin: 0; }
-.tips-row { display: grid; grid-template-columns: minmax(104px, 160px) minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 7px 0; border-top: var(--bw) solid var(--glass-border); }
+.tips-row { display: grid; grid-template-columns: minmax(120px, 230px) minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 7px 0; border-top: var(--bw) solid var(--glass-border); }
 .tips-row dt { font-weight: 600; }
+.tips-row .chord { display: inline-block; white-space: nowrap; }
 .tips-row dd { margin: 0; color: var(--muted); line-height: 1.4; }
 .tips-row kbd { display: inline-block; min-width: 24px; padding: 1px 7px; margin-right: 2px; text-align: center; font-family: var(--font-mono); font-size: 0.8rem; border-radius: calc(6px * var(--round)); border: var(--bw) solid var(--glass-border); background: var(--field); box-shadow: var(--inset); }
 .tips-row code { font-family: var(--font-mono); font-size: 0.84rem; overflow-wrap: anywhere; }

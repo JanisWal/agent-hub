@@ -324,7 +324,7 @@ class DevicesTest(unittest.TestCase):
                 for kind, label, text in rows:
                     self.assertIn(i18n.t(lang, text).replace("&", "&amp;"), html.replace("&#x27;", "'"), text)
                     self.assertEqual(kind in ("keys", "cmd", "note"), True)
-        self.assertIn("<kbd>Strg</kbd>+<kbd>R</kbd>", devicepage.tips_view("de"))
+        self.assertIn("<kbd>Strg</kbd>+<kbd>R</kbd>", devicepage.tips_view("de"))   # one chord, never broken across lines
         self.assertIn("<kbd>Ctrl</kbd>+<kbd>R</kbd>", devicepage.tips_view("en"))
         self.assertIn("<code>df -h</code>", devicepage.tips_view("de"))
 
