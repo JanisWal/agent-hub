@@ -307,8 +307,11 @@ class DevicesTest(unittest.TestCase):
         self.answers["ls"] = {"path": "/home/pi", "entries": []}
         denied = R.device_logs(FakeRequest(), d.id, "journal", user=self.user)
         self.assertEqual((denied.status_code, denied.body), (403, b'{"ok":false,"error":"grant"}'))
+        self.assertEqual(R.device_granted(FakeRequest(), d.id, user=self.user), {"ok": True, "granted": False})   # the assistant asks first
         self.assertEqual(R.device_grant(FakeRequest(), d.id, "nope", user=self.user).status_code, 403)
         self.assertTrue(R.device_grant(FakeRequest(), d.id, "Aaaa!pass12", user=self.user)["ok"])
+        self.assertTrue(R.device_granted(FakeRequest(), d.id, user=self.user)["granted"])
+        self.assertFalse(R.device_granted(FakeRequest("cookie-other"), d.id, user=self.user)["granted"])        # another login has none
         self.assertEqual(R.device_logs(FakeRequest(), d.id, "journal", user=self.user)["text"], "boot ok")
         self.assertEqual(R.device_files(FakeRequest(), d.id, "", user=self.user)["path"], "/home/pi")
         self.assertEqual(R.device_logs(FakeRequest("other-login"), d.id, "journal", user=self.user).status_code, 403)

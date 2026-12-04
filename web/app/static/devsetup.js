@@ -24,7 +24,6 @@
     urls: { xterm: wiz.dataset.xterm, fit: wiz.dataset.xtermFit, css: wiz.dataset.xtermCss },
     note: t("webNote"), closedNote: t("shellClosed"),
     visible: function () { return wiz.open && !$("wiz-side").hidden; },
-    denied: function () { askGrant(); },
     failed: function (code) { fail(code); }
   });
 
@@ -65,7 +64,7 @@
     code.textContent = command;
     code.dataset.copyText = "";
     wrap.appendChild(code);
-    if (adoptable) wrap.appendChild($("wiz-adopt-tpl").content.cloneNode(true));
+    if (adoptable) { wrap.classList.add("has-adopt"); wrap.appendChild($("wiz-adopt-tpl").content.cloneNode(true)); }
     wrap.appendChild(window.AgentHub.copyButton());   // core.js copies on a click
     return wrap;
   }
@@ -149,8 +148,9 @@
   function openShell() {
     $("wiz-shell-connect").hidden = true;
     if (shell.open()) { setTimeout(shell.fit, 50); return; }
-    shell.connect(url("/shell"));
-    setTimeout(shell.fit, 50);
+    AgentHub.send(url("/grant")).then(function (answer) {   // the server refuses a shell without the password
+      if (answer.granted) { shell.connect(url("/shell")); setTimeout(shell.fit, 50); } else askGrant();
+    }, function () { fail("failed"); });
   }
   function askGrant() {
     if (granting) return;

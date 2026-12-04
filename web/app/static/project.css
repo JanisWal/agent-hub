@@ -776,7 +776,8 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .wiz-side h3 { margin: 0; font-size: 1.1rem; }
 .wiz-side .dw-term { flex: 1; min-height: 340px; }
 .wiz-use-new { margin-top: 12px; }
-.setup-cmd .adopt-btn { flex: none; }
+.setup-cmd.has-adopt { padding-right: 82px; }
+.setup-cmd .adopt-btn { position: absolute; top: 5px; right: 41px; }
 @media (max-width: 860px) { .dialog.device-wizard.wiz-split { max-width: 640px; } .wiz-split .wiz-body { grid-template-columns: 1fr; } .wiz-split .wiz-main { min-height: 0; } }   /* visible: the hidden list of the select would make it scroll */
 .wiz-head { display: flex; align-items: center; gap: 10px; }
 .wiz-head h2 { flex: 1; margin: 0; outline: none; }
