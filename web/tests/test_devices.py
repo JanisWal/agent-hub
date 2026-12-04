@@ -257,6 +257,26 @@ class DevicesTest(unittest.TestCase):
         self.answers["keygen"] = {"sealed": "PLAINTEXT", "public": "ssh-ed25519 AAAA"}
         self.assertEqual(R.device_keygen(d.id, user=self.user).status_code, 400)           # never stores clear text
 
+    def test_setup_key_hands_the_broker_a_box_and_stores_only_the_sealed_key(self):
+        d = self.ready()
+        box = '{"k": "a2V5", "iv": "aXY=", "c": "Y2lwaGVy"}'
+        sealed = vault.seal("PRIVATE")
+        self.answers["setup_key"] = {"sealed": sealed, "public": "ssh-ed25519 AAAAPUB agent-hub"}
+        answer = R.device_setup_key(d.id, box, user=self.user)
+        self.assertEqual(answer, {"ok": True, "public": "ssh-ed25519 AAAAPUB agent-hub"})
+        op, device, args = self.calls[-1]
+        self.assertEqual((op, args), ("setup_key", {"wrapped": {"k": "a2V5", "iv": "aXY=", "c": "Y2lwaGVy"}}))
+        self.assertEqual(device["id"], d.id)                                      # the device as the broker gets it
+        self.assertEqual(self.stored(d.id), sealed)
+        self.assertEqual([(e.action, e.result) for e in devices.history(self.user.id, d.id)][0], ("setup_key", "ok"))   # newest first
+        for junk in ("", "not json", "[]", '{"k": "x"}', '{"k": "a", "iv": "b", "c": 5}'):
+            self.assertEqual(R.device_setup_key(d.id, junk, user=self.user).status_code, 400, junk)
+        self.answers["setup_key"] = {"sealed": "PLAINTEXT", "public": "ssh-ed25519 AAAA"}
+        self.assertEqual(R.device_setup_key(d.id, box, user=self.user).status_code, 400)    # never stores clear text
+        self.answers["setup_key"] = broker.BrokerError("auth")
+        self.assertEqual(R.device_setup_key(d.id, box, user=self.user).status_code, 400)
+        self.assertEqual(self.stored(d.id), sealed)                                # a refused password changes nothing
+
     def test_the_buttons_need_no_password(self):
         d = self.ready()
         self.assertTrue(R.device_action(FakeRequest(), d.id, "reboot", "", user=self.user)["ok"])

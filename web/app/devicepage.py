@@ -85,17 +85,38 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
   </section>
   <section class="wiz-step" data-step="guide" data-guide="ssh_on"></section>
   <section class="wiz-step" data-step="guide" data-guide="user"></section>
+  <section class="wiz-step" data-step="hostkey">
+    <h3>%t.dev_wiz_hostkey%</h3>
+    <p class="wiz-text">%t.dev_connection_info%</p>
+    <div class="wiz-actions"><button type="button" class="primary" id="wiz-hostkey">%t.dev_hostkey%</button></div>
+    <p class="wiz-state" id="wiz-host-state" role="status"></p>
+    <code class="wiz-fp" id="wiz-fp" hidden></code>
+    <div class="wiz-actions"><button type="button" class="primary" id="wiz-trust" hidden>%t.dev_trust%</button></div>
+  </section>
   <section class="wiz-step" data-step="access">
     <h3>%t.dev_wiz_key_title%</h3>
     <p class="wiz-text">%t.dev_wiz_access_text%</p>
-    <div class="wiz-actions"><button type="button" class="primary" id="wiz-keygen">%t.dev_keygen%</button></div>
-    <p class="wiz-state" id="wiz-key-state" role="status"></p>
-    <div id="wiz-key-cmd"></div>
-    <details class="wiz-more"><summary>%t.dev_paste%</summary>
-      <p class="wiz-text">%t.dev_paste_note%</p>
+    <div class="file-tabs wiz-ways" role="tablist"><span class="file-thumb" aria-hidden="true"></span>
+      <button class="file-tab" type="button" role="tab" data-way="password" aria-selected="true"><span class="file-tab-label">%t.dev_way_password%</span></button>
+      <button class="file-tab" type="button" role="tab" data-way="make" aria-selected="false"><span class="file-tab-label">%t.dev_way_make%</span></button>
+      <button class="file-tab" type="button" role="tab" data-way="own" aria-selected="false"><span class="file-tab-label">%t.dev_way_own%</span></button>
+    </div>
+    <div class="wiz-way" data-way="password">
+      <p class="wiz-text">%t.dev_way_password_text%</p>
+      <div class="wiz-inline"><input type="password" id="wiz-setup-pass" maxlength="256" autocomplete="off" aria-label="%t.dev_way_password_label%" placeholder="%t.dev_wiz_pass_placeholder%">
+        <button type="button" class="primary" id="wiz-setup-key">%t.dev_way_password_go%</button></div>
+    </div>
+    <div class="wiz-way" data-way="make" hidden>
+      <p class="wiz-text">%t.dev_way_make_text%</p>
+      <div class="wiz-actions"><button type="button" class="primary" id="wiz-keygen">%t.dev_keygen%</button></div>
+      <div id="wiz-key-cmd"></div>
+    </div>
+    <div class="wiz-way" data-way="own" hidden>
+      <p class="wiz-text">%t.dev_way_own_text%</p>
       <textarea class="device-key" id="wiz-key" maxlength="%MAX_KEY%" autocomplete="off" autocapitalize="off" spellcheck="false" rows="4" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
-      <div class="wiz-inline"><button type="button" id="wiz-key-save">%t.save%</button></div>
-    </details>
+      <div class="wiz-inline"><button type="button" class="primary" id="wiz-key-save">%t.save%</button></div>
+    </div>
+    <p class="wiz-state" id="wiz-key-state" role="status"></p>
   </section>
   <section class="wiz-step" data-step="password">
     <h3>%t.dev_wiz_pass_title%</h3>
@@ -106,14 +127,6 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
   </section>
   <section class="wiz-step" data-step="guide" data-guide="sudoers"></section>
   <section class="wiz-step" data-step="guide" data-guide="modules"></section>
-  <section class="wiz-step" data-step="hostkey">
-    <h3>%t.dev_wiz_hostkey%</h3>
-    <p class="wiz-text">%t.dev_connection_info%</p>
-    <div class="wiz-actions"><button type="button" class="primary" id="wiz-hostkey">%t.dev_hostkey%</button></div>
-    <p class="wiz-state" id="wiz-host-state" role="status"></p>
-    <code class="wiz-fp" id="wiz-fp" hidden></code>
-    <div class="wiz-actions"><button type="button" class="primary" id="wiz-trust" hidden>%t.dev_trust%</button></div>
-  </section>
   <section class="wiz-step" data-step="test">
     <h3>%t.setup_title_test%</h3>
     <p class="wiz-text">%t.dev_wiz_test_text%</p>
@@ -278,11 +291,11 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
 
 ERROR_CODES = ("off", "target", "address_changed", "unreachable", "refused", "timeout", "auth", "host_key_unknown",
                "host_key_changed", "secret", "unsupported", "sudo", "busy", "not_allowed", "failed", "missing", "exists",
-               "grant", "too_big", "picture", "too_many")
+               "grant", "too_big", "picture", "too_many", "key_rejected")
 TAILNET_ERRORS = ("off", "limit", "wait", "missing", "exists", "tailnet_auth", "failed")
 FIELD_ERRORS = ("name", "kind", "ip", "hostname", "description", "key", "duplicate", "limit", "vault", "user", "port",
                 "mac", "auth", "other")
-HISTORY = ("trust", "forget_host", "test", "keygen", "secret", "shell", "file_get", "file_put", "file_rename",
+HISTORY = ("trust", "forget_host", "test", "keygen", "setup_key", "secret", "shell", "file_get", "file_put", "file_rename",
            "file_delete", "file_mkdir", "file_write", "wake")
 FACTS = ("kind", "hostname", "ip", "system", "user", "mac", "description", "login", "password", "hostkey", "rights")
 

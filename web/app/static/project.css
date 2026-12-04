@@ -781,18 +781,15 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .wiz-state { min-height: 1.35em; margin: 6px 0; font-weight: 600; }
 .wiz-fp { padding: 10px 12px; border-radius: calc(10px * var(--round)); background: var(--field); border: var(--bw) solid var(--glass-border); }
 .setup-cmd { position: relative; margin: 8px 0; padding: 10px 46px 10px 12px; border-radius: calc(10px * var(--round)); background: var(--field); border: var(--bw) solid var(--glass-border); }
-.wiz-more { margin-top: 12px; }
-.wiz-more summary { cursor: pointer; font-weight: 600; color: var(--muted); min-height: 36px; display: flex; align-items: center; }
 .wiz-inline { display: flex; gap: 10px; align-items: center; }
 .wiz-inline input { flex: 1; margin: 0; }
 .wiz-inline button { min-height: 46px; padding: 0 18px; }
+.wiz-inline .primary { width: auto; flex: none; margin: 0; }
+.wiz-ways { margin: 4px 0 14px; }
+.wiz-ways .file-tab-label { display: inline; }
+.wiz-way textarea { margin: 0 0 10px; }
 .wiz-nav { margin-top: 20px; }
 @media (prefers-reduced-motion: reduce) { .wiz-dots li { transition: none; } }
-.wiz-more summary { list-style: none; gap: 8px; }
-.wiz-more summary::-webkit-details-marker { display: none; }
-.wiz-more summary::before { content: "›"; display: inline-block; font-size: 1.1rem; transition: transform 0.3s var(--spring); }
-.wiz-more[open] summary::before { transform: rotate(90deg); }
-@media (prefers-reduced-motion: reduce) { .wiz-more summary::before { transition: none; } }
 
 /* --- One folder tree and labels in the file tile (`file-tags`; DESIGN.md "Kachel Dateien").
    "All" goes folder by folder: the path line has the look of the tabs (field with an inner shadow and blur), the
