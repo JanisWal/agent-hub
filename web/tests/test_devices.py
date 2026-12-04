@@ -1,16 +1,21 @@
 """Devices of a project (devices.py, vault.py, device_profiles.py, routes/devices.py): data rules, the sealed secret,
 the broker's side with a fake broker, the password and the grant, the AI's limits, the owner's approval, the manager's
 inventory. Needs the package `pyrage` (web image)."""
+import asyncio
 import base64
+import json
 import os
+import time
 import re
 import tempfile
 import unittest
 from types import SimpleNamespace
 
 import pyrage
+from starlette.websockets import WebSocketDisconnect
 
 from app import broker, chat, db, device_profiles, devicepage, devices, projects, prompts, users, vault
+from app.deps import COOKIE_NAME
 from app.routes import devices as R
 
 
@@ -418,6 +423,124 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual(R.device_action(FakeRequest(), d.id, "wake", "", user=self.user)["action"], "wake")
         self.assertEqual(devices.claim_wake(), "dc:a6:32:01:02:03")
         self.assertIsNone(devices.claim_wake())                                   # handed out once
+
+
+class FakeSocket:
+    """The browser's side of the shell WebSocket: what it says, what it is sent, how it was closed."""
+    def __init__(self, token, messages):
+        self.cookies = {COOKIE_NAME: token}
+        self.headers = {"origin": "http://hub.test", "host": "hub.test"}
+        self.query_params = {"cols": "80", "rows": "24"}
+        self.messages, self.sent, self.closed, self.done = list(messages), [], None, asyncio.Event()
+
+    async def accept(self):
+        pass
+
+    async def receive_text(self):
+        if self.messages:
+            return self.messages.pop(0)
+        self.done.set()
+        await asyncio.sleep(0.3)
+        raise WebSocketDisconnect()
+
+    async def send_text(self, text):
+        self.sent.append(("text", json.loads(text)))
+
+    async def send_bytes(self, data):
+        self.sent.append(("bytes", data))
+
+    async def close(self, code=1000):
+        self.closed = code
+
+
+class FakeLines:
+    """The broker's side: lines the web service writes to it."""
+    def __init__(self):
+        self.lines = []
+
+    def write(self, data):
+        self.lines.append(json.loads(data))
+
+    async def drain(self):
+        pass
+
+    def close(self):
+        pass
+
+
+class ShellRelayTest(unittest.TestCase):
+    """The shell WebSocket (routes/devices.py device_shell): the first frame says end to end or plain; end to end the web
+    service passes frames on without looking inside and ignores anything in the clear."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        db.DB_PATH = os.path.join(self.tmp.name, "test.db")
+        self.saved = os.environ.get("HUB_VAULT_PUBLIC")
+        os.environ["HUB_VAULT_PUBLIC"] = str(pyrage.x25519.Identity.generate().to_public())
+        self.user = users.create_user("a@example.com", "Aaaa!pass12")
+        project = projects.create_project(self.user.id, "Project")
+        self.device = devices.create(self.user.id, project.id, "Roadster", "roadster.local", "Car", "", ssh_user="pi")
+        self.token = users.create_session(self.user.id)
+        R._grants[(R._session_key(self.token), self.device.id)] = time.time() + 600
+        self.saved_open = broker.open_shell
+
+    def tearDown(self):
+        broker.open_shell = self.saved_open
+        if self.saved is None:
+            os.environ.pop("HUB_VAULT_PUBLIC", None)
+        else:
+            os.environ["HUB_VAULT_PUBLIC"] = self.saved
+        self.tmp.cleanup()
+
+    def run_shell(self, messages, device_lines=()):
+        opened, writer = [], FakeLines()
+
+        async def go():
+            reader = asyncio.StreamReader()
+            for line in device_lines:
+                reader.feed_data(json.dumps(line).encode() + b"\n")
+
+            async def fake_open(payload, cols, rows, wrapped=None):
+                opened.append(wrapped)
+                return reader, writer
+            broker.open_shell = fake_open
+            sock = FakeSocket(self.token, messages)
+
+            async def end_of_device():
+                await sock.done.wait()
+                reader.feed_eof()
+            task = asyncio.ensure_future(end_of_device())
+            await R.device_shell(sock, self.device.id)
+            task.cancel()
+            return sock
+        sock = asyncio.run(go())
+        return sock, opened, writer.lines
+
+    def test_end_to_end_the_service_passes_frames_on_and_ignores_the_clear(self):
+        box = {"k": "a2V5", "iv": "aXY=", "c": "Y2lwaGVy"}
+        sock, opened, lines = self.run_shell(
+            [json.dumps({"seal": box}), json.dumps({"e": "AAAA"}), json.dumps({"in": "rm -rf /\r"}), json.dumps({"size": [100, 30]})],
+            [{"e": base64.b64encode(b"cipher").decode()}])
+        self.assertEqual(opened, [box])                                      # the broker got the sealed key, nobody else read it
+        self.assertEqual(lines, [{"e": "AAAA"}])                              # the frame as it came, nothing in the clear went on
+        self.assertIn(("bytes", b"cipher"), sock.sent)                        # the broker's frame as it came
+
+    def test_a_plain_page_still_works_until_the_hub_answers_on_https_only(self):
+        sock, opened, lines = self.run_shell([json.dumps({"plain": True}), json.dumps({"in": "ls\r"}), json.dumps({"size": [90, 20]})],
+                                             [{"out": base64.b64encode(b"hi").decode()}])
+        self.assertEqual(opened, [None])
+        self.assertEqual(lines, [{"in": base64.b64encode(b"ls\r").decode()}, {"size": [90, 20]}])
+        self.assertIn(("bytes", b"hi"), sock.sent)
+
+    def test_a_first_frame_that_says_nothing_clear_ends_it(self):
+        for first in ("not json", "[]", json.dumps({"hello": 1}), json.dumps({"seal": {"k": 1}}), json.dumps({"plain": "yes"})):
+            sock, opened, lines = self.run_shell([first])
+            self.assertEqual((opened, lines), ([], []), first)               # the broker is never asked
+            self.assertEqual(sock.sent[0][0], "text", first)                  # the page is told
+
+    def test_without_the_grant_there_is_no_shell(self):
+        R._grants.clear()
+        sock, opened, lines = self.run_shell([json.dumps({"plain": True})])
+        self.assertEqual((sock.closed, opened), (4403, []))
 
 
 if __name__ == "__main__":

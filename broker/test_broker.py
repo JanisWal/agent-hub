@@ -332,6 +332,12 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(b"got:hello", output(lines))
         self.assertNotIn(b"got:hello", json.dumps(lines).encode())      # on the wire it is ciphertext
 
+    async def test_the_end_to_end_shell_takes_the_size_inside_a_frame(self):
+        wrapped, frame, output = await self.shell_session()
+        lines = await self.ask("shell", self.device(), size=[80, 24], wrapped=wrapped, follow=(
+            frame(0, json.dumps({"size": [100, 30]}).encode()), frame(1, json.dumps({"in": "hello\r"}).encode())))
+        self.assertIn(b"hello", output(lines))                  # the session went on after the size frame (counters 0, 1)
+
     async def test_the_end_to_end_shell_ends_on_a_replayed_forged_or_plain_frame(self):
         wrapped, frame, output = await self.shell_session()
         said = lambda text: json.dumps({"in": text}).encode()
