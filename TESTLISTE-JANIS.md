@@ -57,4 +57,7 @@ Stand 01.12.2026. Häkchen setzen, Fundstellen ans Ende schreiben. Dinge, die nu
 - [ ] Tab zeigt ein Menü, graue Vorschläge aus dem Verlauf (Pfeil rechts nimmt sie), Befehle werden beim Tippen eingefärbt, Strg+R sucht den Verlauf
 - [ ] Ein sehr langer Befehl bricht dort um, wo die Shell es erwartet (Fenster größer und kleiner ziehen)
 - [ ] Die Konsole eines Windows- und eines Mac-Geräts: Farben stimmen (Komfort für diese Systeme ist noch nicht gebaut)
+- [ ] Tipps-Knopf (Tastatur-Symbol oben rechts in der Konsole): öffnet eine ganze Ansicht, nicht nur einen Hinweis
+- [ ] Langen Befehl starten (`sleep 60; echo fertig`), Browser schließen, nach einer Minute wieder öffnen: die Ausgabe ist da, `exit` beendet die Sitzung
+- [ ] Text in der Konsole markieren und Strg+C: kopiert (ohne Markierung bricht es den Befehl ab)
 
