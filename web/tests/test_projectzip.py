@@ -268,9 +268,8 @@ class FileNameTest(Base):
         self.assertEqual(len(slug("x" * 200)), 40)
 
     def test_the_download_is_named_after_the_project_and_is_not_a_zip_to_safari(self):
-        project = projects.create_project(self.user.id, "Küche 2026")
-        name = projectzip.download_name(self.user.id, project.id)
+        project = projects.create_project(self.a.id, "Küche 2026")
+        name = projectzip.download_name(self.a.id, project.id)
         self.assertEqual(name, "Hub-Kueche-2026.hubproject")
         self.assertTrue(name.isascii())
-        other = users.create_user("other@example.com", "Aaaa!pass12")
-        self.assertIsNone(projectzip.download_name(other.id, project.id))           # a foreign project has no name here
+        self.assertIsNone(projectzip.download_name(self.b.id, project.id))           # a foreign project has no name here
