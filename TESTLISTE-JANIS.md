@@ -42,8 +42,13 @@ Stand 01.12.2026. Häkchen setzen, Fundstellen ans Ende schreiben. Dinge, die nu
 - Freigabe der Projekte per Link, später Zusammenarbeit (gleiche Instanz oder verschiedene Instanzen).
 
 ## Geräte (neu, 04.12.2026)
-- [ ] Gerät anlegen: die Einrichtung beginnt sofort (Zielbild; heute noch Schließen und Neuöffnen)
+- [ ] Gerät anlegen: die Einrichtung beginnt sofort, ohne dass das Fenster flackert
 - [ ] Zugang mit Passwort bei einem echten Gerät: Schlüssel wird eingerichtet, danach geht die Konsole ohne Passwort
 - [ ] Schlüssel erzeugen und selbst eintragen; eigener Schlüssel einfügen
 - [ ] Konsole mit `root` oder `sudo -i`: volle Rechte
 - [ ] Eigenen Skin-Hinweis in der README lesen, sobald sie steht (Open Source, eigene Verantwortung)
+- [ ] Hostschlüssel: im Heimnetz ohne Frage; bei einem Gerät im Internet erscheint der Fingerabdruck mit dem Befehl zum Vergleichen
+- [ ] Geteiltes Fenster ab dem Schritt „Eigenen Benutzer anlegen“: Konsole rechts, Pfeil „Übernehmen“ fügt den Befehl ein, Enter drückst du selbst
+- [ ] „Mit dem neuen Benutzer verbinden“ führt zurück in den Zugang
+- [ ] Texte des Assistenten lesen (Deutsch und Englisch): verständlich, kurz, ohne Semikolons
+
