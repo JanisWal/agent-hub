@@ -58,6 +58,16 @@ class HubAnswersTest(unittest.TestCase):
 
 
 
+class TextStyleTest(unittest.TestCase):
+    def test_no_semicolon_in_any_ui_text(self):
+        """Texts are short sentences without semicolons (CLAUDE.md, NORMEN.md N-17). The one exception is a value that
+        has one itself: the DMARC record the user is told to enter."""
+        source = (Path(__file__).resolve().parent.parent / "app" / "i18n.py").read_text()
+        for number, line in enumerate(source.splitlines(), 1):
+            if line.lstrip().startswith('"') and not line.lstrip().startswith('"""') and ";" in line and "v=DMARC1; p=none" not in line:
+                self.fail(f"i18n.py line {number} has a semicolon: {line.strip()[:80]}")
+
+
 class TypingTest(unittest.TestCase):
     def test_typing_is_never_paused_for_and_swap_keeps_typed_fields(self):
         """Typing is the browser's business (CLAUDE.md): a part follows the server while someone types in it, because

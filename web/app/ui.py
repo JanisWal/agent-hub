@@ -401,6 +401,13 @@ def copy_button(lang: str) -> str:
             f'data-tip="{label}" data-done="{done}">{icon("copy")}{icon("check", "copy-done")}</button>')
 
 
+def adopt_button(lang: str) -> str:
+    """The arrow next to a command (NORMEN.md N-43): it puts the command into the shell beside it without running it."""
+    label = esc(i18n.t(lang, "adopt"))
+    return (f'<button class="icon-button card-btn adopt-btn" type="button" data-adopt aria-label="{label}" '
+            f'data-tip="{label}">{icon("arrow_right")}</button>')
+
+
 def _status(lang: str, text_key: str, attrs: str, manage: str = "", plan: str = "") -> str:
     """The state of a row is its one button (no underlined links beside it): it glows under the
     pointer in the colour of its state and opens the dialog of the AI, which offers what fits the state (connect,

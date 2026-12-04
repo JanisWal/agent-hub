@@ -183,7 +183,7 @@ def device_hostkey(device_id: int, user: users.User = Depends(api_user)):
     _pending[device_id] = (time.time(), answer["key"], answer["fingerprint"], answer["address"])
     devices.set_ip_hint(user.id, device_id, answer["address"])
     return ok(fingerprint=answer["fingerprint"], address=answer["address"], known=device.host_fp,
-              same=answer["fingerprint"] == device.host_fp)
+              same=answer["fingerprint"] == device.host_fp, scope=answer.get("scope", "internet"))
 
 
 @router.post("/devices/{device_id}/trust")
@@ -409,6 +409,14 @@ def device_action(request: Request, device_id: int, button: str = Form(""), pass
 
 
 # --- shell, files and logs: for the human, after the password ------------------------------------------------------
+@router.get("/devices/{device_id}/grant")
+def device_granted(request: Request, device_id: int, user: users.User = Depends(api_user)):
+    """Whether the password was given for this device in this login (the shell opens without asking again)."""
+    if devices.get(user.id, device_id) is None:
+        return fail(404)
+    return ok(granted=_granted(request.cookies, device_id))
+
+
 @router.post("/devices/{device_id}/grant")
 def device_grant(request: Request, device_id: int, password: str = Form(""), user: users.User = Depends(api_user)):
     """The password once for shell, files and logs of this device, valid GRANT_SECONDS for this login."""

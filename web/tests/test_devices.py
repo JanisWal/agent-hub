@@ -209,6 +209,10 @@ class DevicesTest(unittest.TestCase):
         self.assertIn("ssh-ed25519 AAAAC3Nz agent-hub", steps["key"])
         self.assertIn("visudo -c", steps["sudoers"])
         self.assertEqual(dict(device_profiles.guide("debian", "pi", "ssh-ed25519 AA; rm -rf /", "x"))["key"], "")   # no odd keys
+        for family in device_profiles.FAMILIES:   # the command that shows the fingerprint to compare, for every system
+            shown = dict(device_profiles.guide(family, "pi", "", "x"))["fingerprint"]
+            self.assertIn("ssh-keygen -lf", shown)
+            self.assertIn("ProgramData" if family == "windows" else "/etc/ssh", shown)
         for family in device_profiles.FAMILIES:   # every command of a button is in the sudoers rule
             for action in ("reboot", "poweroff", "updates_install"):
                 command = device_profiles.command(family, action)
@@ -236,9 +240,11 @@ class DevicesTest(unittest.TestCase):
 
     def test_host_key_is_read_then_trusted_only_as_read(self):
         d = self.make()
-        self.answers["hostkey"] = {"key": "ssh-ed25519 KEY", "fingerprint": "SHA256:good", "address": "192.168.1.5"}
+        self.answers["hostkey"] = {"key": "ssh-ed25519 KEY", "fingerprint": "SHA256:good", "address": "192.168.1.5", "scope": "home"}
         answer = R.device_hostkey(d.id, user=self.user)
-        self.assertEqual((answer["fingerprint"], answer["same"]), ("SHA256:good", False))
+        self.assertEqual((answer["fingerprint"], answer["same"], answer["scope"]), ("SHA256:good", False, "home"))
+        self.answers["hostkey"] = {"key": "ssh-ed25519 KEY", "fingerprint": "SHA256:good", "address": "192.168.1.5"}
+        self.assertEqual(R.device_hostkey(d.id, user=self.user)["scope"], "internet")   # unknown counts as the careful case
         self.assertEqual(R.device_trust(d.id, "SHA256:evil", user=self.user).status_code, 400)
         self.assertTrue(R.device_trust(d.id, "SHA256:good", user=self.user)["ok"])
         d = devices.get(self.user.id, d.id)
@@ -301,8 +307,11 @@ class DevicesTest(unittest.TestCase):
         self.answers["ls"] = {"path": "/home/pi", "entries": []}
         denied = R.device_logs(FakeRequest(), d.id, "journal", user=self.user)
         self.assertEqual((denied.status_code, denied.body), (403, b'{"ok":false,"error":"grant"}'))
+        self.assertEqual(R.device_granted(FakeRequest(), d.id, user=self.user), {"ok": True, "granted": False})   # the assistant asks first
         self.assertEqual(R.device_grant(FakeRequest(), d.id, "nope", user=self.user).status_code, 403)
         self.assertTrue(R.device_grant(FakeRequest(), d.id, "Aaaa!pass12", user=self.user)["ok"])
+        self.assertTrue(R.device_granted(FakeRequest(), d.id, user=self.user)["granted"])
+        self.assertFalse(R.device_granted(FakeRequest("cookie-other"), d.id, user=self.user)["granted"])        # another login has none
         self.assertEqual(R.device_logs(FakeRequest(), d.id, "journal", user=self.user)["text"], "boot ok")
         self.assertEqual(R.device_files(FakeRequest(), d.id, "", user=self.user)["path"], "/home/pi")
         self.assertEqual(R.device_logs(FakeRequest("other-login"), d.id, "journal", user=self.user).status_code, 403)
@@ -327,7 +336,7 @@ class DevicesTest(unittest.TestCase):
         self.assertNotIn('192.168.1.5', html)                                   # no IP in the row
         plain = self.make("Plain", "plain.local")
         self.assertIn("disabled", devicepage.row("de", devices.get(self.user.id, plain.id)))   # nothing before setup
-        self.assertIn("Diesen Namen", devicepage.dialogs("de"))
+        self.assertIn("Dieser Name ist schon vergeben, auch in anderer Schreibweise.", devicepage.dialogs("de"))
         self.assertIn('id="device-wizard"', devicepage.dialogs("en"))
 
     def test_login_secret_and_mac_on_their_own(self):
