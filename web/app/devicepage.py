@@ -144,12 +144,21 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
       </div>
     </div>
     <aside class="wiz-side" id="wiz-side" hidden aria-label="%t.dev_wiz_shell%">
-      <h3>%t.dev_wiz_shell%</h3>
+      <div class="wiz-side-head"><h3>%t.dev_wiz_shell%</h3>%TIPS_BUTTON%</div>
       <div class="dw-term" id="wiz-term"></div>
       <div class="wiz-actions"><button type="button" id="wiz-shell-connect" hidden>%t.dev_connect%</button></div>
     </aside>
   </div>
   <template id="wiz-adopt-tpl">%ADOPT_BUTTON%</template>
+</dialog>
+
+<dialog class="dialog device-tips" id="device-tips" aria-labelledby="tips-title">
+  <header class="wiz-head">
+    <h2 id="tips-title" tabindex="-1">%t.tips_title%</h2>
+    <button class="icon-button card-btn" type="button" data-close aria-label="%t.close%" data-tip="%t.close%">%CROSS%</button>
+  </header>
+  <p class="wiz-text">%t.tips_lead%</p>
+  <div class="tips-body">%TIPS%</div>
 </dialog>
 
 <dialog class="dialog device-window" id="device-window" aria-labelledby="dw-name" %ERRS%
@@ -263,7 +272,8 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
           </form>
           <p class="error" role="alert" id="dw-connect-error" hidden></p>
         </div>
-        <div class="dw-panel" data-panel="shell">
+        <div class="dw-panel dw-panel-shell" data-panel="shell">
+          %TIPS_BUTTON%
           <div class="dw-term" id="dw-term"></div>
         </div>
         <div class="dw-panel" data-panel="files" hidden>
@@ -332,6 +342,50 @@ def _names(lang: str) -> str:
     return " ".join(parts)
 
 
+# The tips of the console (04.12.2026): a whole view like the assistant, not a hint. Rows are (kind, label, text): "keys" (the
+# label has keys like "ctrl+R / alt+C", ctrl is "Strg" or "Ctrl"), "cmd" (a command, the same in every language) or "note"
+# (the label is a text key). Sorted by what one does: type, edit, files, system, this console.
+TIPS = (
+    ("tips_s_write", (("keys", "Tab", "tips_tab"), ("keys", "→", "tips_right"), ("keys", "↑ / ↓", "tips_updown"),
+                      ("keys", "ctrl+R", "tips_ctrl_r"), ("keys", "ctrl+T", "tips_ctrl_t"), ("keys", "alt+C", "tips_alt_c"))),
+    ("tips_s_edit", (("keys", "ctrl+A / ctrl+E", "tips_home_end"), ("keys", "ctrl+← / ctrl+→", "tips_words"),
+                     ("keys", "ctrl+W", "tips_ctrl_w"), ("keys", "ctrl+U / ctrl+K", "tips_ctrl_uk"),
+                     ("keys", "ctrl+C", "tips_ctrl_c"), ("keys", "ctrl+L", "tips_ctrl_l"))),
+    ("tips_s_files", (("cmd", "ll", "tips_ll"), ("cmd", "cd ..", "tips_cd_up"), ("cmd", "cd -", "tips_cd_back"),
+                      ("cmd", "less NAME", "tips_less"), ("cmd", "nano NAME", "tips_nano"), ("cmd", "du -sh *", "tips_du"))),
+    ("tips_s_system", (("cmd", "df -h", "tips_df"), ("cmd", "free -h", "tips_free"), ("cmd", "top", "tips_top"),
+                       ("cmd", "systemctl status NAME", "tips_status"), ("cmd", "journalctl -f", "tips_journal"),
+                       ("cmd", "sudo reboot", "tips_reboot"))),
+    ("tips_s_console", (("note", "tips_stays_t", "tips_stays"), ("cmd", "exit", "tips_exit"),
+                        ("keys", "ctrl+B, [", "tips_scroll"), ("keys", "ctrl+V", "tips_paste"))),
+)
+
+
+def tips_view(lang: str) -> str:
+    """The sections of the tips, from TIPS and the texts of i18n.py."""
+    ctrl = i18n.t(lang, "tips_ctrl")
+    def keys(label: str) -> str:
+        chords = []
+        for chord in label.split(" / "):
+            chords.append("+".join(f"<kbd>{esc(ctrl if k == 'ctrl' else k)}</kbd>" for k in chord.split("+")))
+        return " / ".join(chords)
+    html = []
+    for title, rows in TIPS:
+        items = []
+        for kind, label, text in rows:
+            head = keys(label) if kind == "keys" else f"<code>{esc(label)}</code>" if kind == "cmd" else f"<strong>{esc(i18n.t(lang, label))}</strong>"
+            items.append(f"<div class=\"tips-row\"><dt>{head}</dt><dd>{esc(i18n.t(lang, text))}</dd></div>")
+        html.append(f"<section class=\"tips-section\"><h3>{esc(i18n.t(lang, title))}</h3><dl>{''.join(items)}</dl></section>")
+    return "".join(html)
+
+
+def ui_tips_button(lang: str) -> str:
+    """The small button that opens the tips (shown in the console of the window and of the assistant)."""
+    label = esc(i18n.t(lang, "tips_button"))
+    return (f'<button class="icon-button card-btn tips-btn" type="button" data-console-tips aria-label="{label}" '
+            f'data-tip="{label}">{icon("keyboard")}</button>')
+
+
 def _fields(lang: str) -> str:
     return fill(FIELDS_NEW, lang, MAX_NAME=str(devicestore.MAX_NAME), MAX_HOSTNAME=str(devicestore.MAX_HOSTNAME),
                 MAX_DESCRIPTION=str(devicestore.MAX_DESCRIPTION), MAX_IP=str(devicestore.MAX_IP),
@@ -349,6 +403,7 @@ def dialogs(lang: str) -> str:
         CHEVRON=icon("chevron_down"), CROSS=icon("cross"), COPY_BUTTON=ui.copy_button(lang), ADOPT_BUTTON=ui.adopt_button(lang), PENCIL=icon("pencil"),
         TERMINAL=icon("terminal"), FOLDER=icon("folder"), LIST=icon("list"), NOTE=icon("note"), PLUS=icon("plus"),
         ARROW_LEFT=icon("arrow_left"), REFRESH=icon("refresh"), POWER=icon("power"), UPDATE=icon("update"),
+        TIPS=tips_view(lang), TIPS_BUTTON=ui_tips_button(lang),
         FOLDER_E=esc(icon("folder")), FILE_E=esc(icon("file")), PENCIL_E=esc(icon("pencil")), TRASH_E=esc(icon("trash")),
         MAX_KEY=str(devicestore.MAX_KEY),
         FAMILIES="".join(f'<option value="{f}">{esc(device_profiles.PROFILES[f]["name"])}</option>'

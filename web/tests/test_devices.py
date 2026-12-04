@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import pyrage
 from starlette.websockets import WebSocketDisconnect
 
-from app import broker, chat, db, device_profiles, devicepage, devices, projects, prompts, users, vault
+from app import broker, chat, db, device_profiles, devicepage, devices, i18n, projects, prompts, users, vault
 from app.deps import COOKIE_NAME
 from app.routes import devices as R
 
@@ -313,6 +313,20 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual(answer["comfort"], {"ok": False, "error": "sudo"})                   # the key is there anyway
         R.device_setup_key(d.id, box, "", user=self.user)
         self.assertNotIn("comfort", self.calls[-1][2])                                        # only asked for when wanted
+
+    def test_the_tips_of_the_console_are_complete_in_both_languages(self):
+        for lang in ("de", "en"):
+            html = devicepage.dialogs(lang)
+            self.assertIn('id="device-tips"', html)
+            self.assertEqual(html.count("data-console-tips"), 2)                         # in the window and in the assistant
+            for title, rows in devicepage.TIPS:
+                self.assertIn(i18n.t(lang, title), html)
+                for kind, label, text in rows:
+                    self.assertIn(i18n.t(lang, text).replace("&", "&amp;"), html.replace("&#x27;", "'"), text)
+                    self.assertEqual(kind in ("keys", "cmd", "note"), True)
+        self.assertIn("<kbd>Strg</kbd>+<kbd>R</kbd>", devicepage.tips_view("de"))
+        self.assertIn("<kbd>Ctrl</kbd>+<kbd>R</kbd>", devicepage.tips_view("en"))
+        self.assertIn("<code>df -h</code>", devicepage.tips_view("de"))
 
     def test_the_buttons_need_no_password(self):
         d = self.ready()

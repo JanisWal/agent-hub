@@ -133,6 +133,15 @@ var DeviceShell = (function () {
             term.unicode.activeVersion = "11";
           }
           term.open(options.box);
+          // Ctrl+C (Cmd+C on a Mac) copies what is selected, else it stops the running command as always.
+          term.attachCustomKeyEventHandler(function (e) {
+            if (e.type === "keydown" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "c" && term.hasSelection()) {
+              if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(term.getSelection()).catch(function () {});
+              term.clearSelection();
+              return false;
+            }
+            return true;
+          });
           term.onData(function (text) { send({ in: text }); });
           term.onResize(function (size) { send({ size: [size.cols, size.rows] }); });
           if (window.ResizeObserver) new ResizeObserver(refit).observe(options.box);
@@ -183,5 +192,12 @@ var DeviceShell = (function () {
       }
     };
   }
+  // The small button of a console opens the tips: a whole view like the assistant, not a hint (devicepage.tips_view).
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest ? event.target.closest("[data-console-tips]") : null;
+    var view = document.getElementById("device-tips");
+    if (button && view && !view.open) view.showModal();
+  });
+
   return { create: create, family: family, frames: frames };
 })();
