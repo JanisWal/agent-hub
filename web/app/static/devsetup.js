@@ -12,7 +12,7 @@
   if (!wiz || !window.DeviceUI || !window.DeviceShell) return;
   var UI = window.DeviceUI;
   var steps = Array.prototype.slice.call(wiz.querySelectorAll(".wiz-step"));
-  var device = null, guide = {}, index = 0, pendingFp = "", onDone = null, hostOk = false, granting = false;
+  var device = null, guide = {}, index = 0, pendingFp = "", onDone = null, hostOk = false, granting = false, comfortDone = false;
   function $(id) { return document.getElementById(id); }
   function t(name) { return wiz.dataset[name] || ""; }
   function url(rest) { return "/devices/" + device.id + rest; }
@@ -121,6 +121,7 @@
     onDone = done || null;
     device = { id: id };
     hostOk = false;
+    comfortDone = false;
     return loadDevice().then(function (d) {
       if (!d) return;
       var family = d.os_family || { mac: "macos", windows_pc: "windows", windows_server: "windows" }[d.kind] || "debian";
@@ -131,6 +132,8 @@
       $("wiz-port").value = d.ssh_port || 22;
       $("wiz-host").hidden = true;
       state("wiz-check-state", "");
+      state("wiz-comfort-state", "");
+      $("wiz-comfort-ask").hidden = true;
       state("wiz-test-state", "");
       pickWay("password");
       return loadGuide(family).then(function () {
@@ -268,10 +271,36 @@
           return false;
         }
         state("wiz-check-state", t("connected").replace("{name}", answer.name || ""));
+        if (answer.family === "debian" && !comfortDone) return comfort("").then(function () { return true; });
         return true;
       });
     });
   }
+  // The console made comfortable (zsh with suggestions, colours, a menu for Tab) without a question: root or a sudo rule
+  // without a password is enough; if sudo wants the password the page asks once (sealed, used once, not stored).
+  function comfortResult(answer) {
+    if (answer.ok) { comfortDone = true; $("wiz-comfort-ask").hidden = true; state("wiz-comfort-state", t("comfortDone")); return; }
+    if (answer.error === "unsupported") { comfortDone = true; state("wiz-comfort-state", ""); return; }
+    if (answer.error === "sudo") { $("wiz-comfort-ask").hidden = false; state("wiz-comfort-state", ""); return; }
+    comfortDone = true;
+    state("wiz-comfort-state", t("comfortFailed"));
+  }
+  function comfort(sealedPassword) {
+    state("wiz-comfort-state", t("comfortRunning"));
+    var body = new FormData();
+    if (sealedPassword) body.append("wrapped", JSON.stringify(sealedPassword));
+    return UI.post(url("/comfort"), body).then(comfortResult);
+  }
+  $("wiz-comfort-go").addEventListener("click", function () {
+    var button = this, field = $("wiz-comfort-pass");
+    if (!field.value) return;
+    button.disabled = true;
+    AgentHub.seal("/devices/sealkey", field.value).then(function (sealed) {
+      field.value = "";
+      if (!sealed.ok) { state("wiz-comfort-state", t("comfortFailed")); return null; }
+      return comfort(sealed.wrapped);
+    }).then(function () { button.disabled = false; });
+  });
   $("wiz-check").addEventListener("click", function () {
     var button = this;
     button.disabled = true;
@@ -289,9 +318,16 @@
         if (!sealed.ok) return { ok: false, error: sealed.error === "secret" ? "secret" : "failed" };
         var body = new FormData();
         body.append("wrapped", JSON.stringify(sealed.wrapped));
+        body.append("comfort", "1");
+        state("wiz-comfort-state", t("comfortRunning"));
         return UI.post(url("/setup-key"), body);
       }).then(function (answer) {
-        if (!answer.ok) { fail(answer.error || "failed"); return null; }
+        if (!answer.ok) { state("wiz-comfort-state", ""); fail(answer.error || "failed"); return null; }
+        if (answer.comfort) {   // the password was there: sudo refusing it means this user may not use sudo
+          comfortDone = true;
+          state("wiz-comfort-state", answer.comfort.ok ? t("comfortDone") : answer.comfort.error === "sudo" ? t("comfortNosudo")
+                                      : answer.comfort.error === "unsupported" ? "" : t("comfortFailed"));
+        } else state("wiz-comfort-state", "");
         return loadDevice().then(function () { return loadGuide($("wiz-family").value); }).then(function () { keyState(); return check(); });
       });
     }).then(function () { button.disabled = false; });

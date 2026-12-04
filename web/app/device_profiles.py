@@ -197,6 +197,81 @@ def sudoers(family: str, user: str) -> str:
     return f"{user} ALL=(root) NOPASSWD: {commands}"
 
 
+# The comfortable console (04.12.2026): on a Debian-family device the hub installs zsh and a few helpers and keeps its own
+# configuration in ~/.config/hub-console (a ZDOTDIR the hub's console starts zsh with: the user's own files stay as
+# they are and are read first). Suggestions from the history, colours while typing, a menu for Tab, a search for
+# the history (fzf), a clear prompt. Only fixed text, nothing of a user or an AI.
+COMFORT_FAMILIES = ("debian",)
+COMFORT_DIR = ".config/hub-console"
+COMFORT_APT = "{sudo}env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get install -y -qq "
+COMFORT_UPDATE = "{sudo}/usr/bin/apt-get update -qq"
+COMFORT_REQUIRED = ("zsh",)
+COMFORT_OPTIONAL = ("zsh-autosuggestions", "zsh-syntax-highlighting", "fzf", "bash-completion")   # each on its own: one missing does not stop the rest
+COMFORT_FILES = {
+    ".zshenv": '[ -r "$HOME/.zshenv" ] && source "$HOME/.zshenv"\n',
+    ".zprofile": '[ -r "$HOME/.zprofile" ] && source "$HOME/.zprofile"\n',
+    ".zshrc": """# Made by the hub for its console. The hub starts zsh with this folder as ZDOTDIR. Your own ~/.zshrc stays as it is and is read first.
+[ -r "$HOME/.zshrc" ] && source "$HOME/.zshrc"
+
+autoload -Uz compinit && compinit -u
+zmodload zsh/complist 2>/dev/null
+zstyle ':completion:*' menu select
+zstyle ':completion:*' matcher-list 'm:{a-zA-Z}={A-Za-z}'
+(( $+commands[dircolors] )) && eval "$(dircolors -b)"
+zstyle ':completion:*' list-colors ${(s.:.)LS_COLORS}
+
+HISTFILE="$HOME/.zsh_history"
+HISTSIZE=50000
+SAVEHIST=50000
+setopt HIST_IGNORE_ALL_DUPS HIST_REDUCE_BLANKS SHARE_HISTORY INC_APPEND_HISTORY INTERACTIVE_COMMENTS AUTO_CD
+
+autoload -Uz up-line-or-beginning-search down-line-or-beginning-search
+zle -N up-line-or-beginning-search
+zle -N down-line-or-beginning-search
+bindkey '^[[A' up-line-or-beginning-search
+bindkey '^[OA' up-line-or-beginning-search
+bindkey '^[[B' down-line-or-beginning-search
+bindkey '^[OB' down-line-or-beginning-search
+bindkey '^[[1;5C' forward-word
+bindkey '^[[1;5D' backward-word
+bindkey '^[[3~' delete-char
+bindkey '^[[H' beginning-of-line
+bindkey '^[[F' end-of-line
+
+alias ls='ls --color=auto'
+alias ll='ls -lah'
+alias grep='grep --color=auto'
+alias ..='cd ..'
+
+autoload -Uz vcs_info
+zstyle ':vcs_info:git:*' formats ' %F{magenta}(%b)%f'
+precmd() { vcs_info }
+setopt PROMPT_SUBST
+PROMPT='%F{green}%n@%m%f %F{blue}%~%f${vcs_info_msg_0_} %(?.%F{green}.%F{red})❯%f '
+
+# Ctrl+R searches the history, Ctrl+T finds files, Alt+C changes into a folder (fzf)
+if [ -r /usr/share/doc/fzf/examples/key-bindings.zsh ]; then
+  source /usr/share/doc/fzf/examples/key-bindings.zsh
+elif (( $+commands[fzf] )) && fzf --zsh >/dev/null 2>&1; then
+  source <(fzf --zsh)
+fi
+
+# Grey suggestions from the history (Right arrow takes them), then colours while typing. The highlighting comes last.
+ZSH_AUTOSUGGEST_STRATEGY=(history completion)
+[ -r /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh ] && source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+[ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ] && source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+""",
+}
+# What the console runs on such a device: zsh with the hub's folder if it is there, else the user's own login shell.
+CONSOLE_COMFORT = ("""sh -c 'if command -v zsh >/dev/null 2>&1 && [ -r "$HOME/.config/hub-console/.zshrc" ]; then """
+                   """ZDOTDIR="$HOME/.config/hub-console" exec zsh -il; fi; exec "${SHELL:-/bin/sh}" -il'""")
+
+
+def console_command(family: str) -> str:
+    """The command of the console on a device (empty: the user's login shell as it is)."""
+    return CONSOLE_COMFORT if family in COMFORT_FAMILIES else ""
+
+
 FINGERPRINT_UNIX = 'for f in /etc/ssh/ssh_host_*.pub; do ssh-keygen -lf "$f"; done'
 FINGERPRINT_WINDOWS = ('Get-ChildItem "$env:ProgramData\\ssh\\ssh_host_*.pub" | ForEach-Object { ssh-keygen -lf $_.FullName }')
 

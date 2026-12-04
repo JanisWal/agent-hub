@@ -288,6 +288,32 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual(R.device_setup_key(d.id, box, user=self.user).status_code, 400)
         self.assertEqual(self.stored(d.id), sealed)                                # a refused password changes nothing
 
+    def test_comfort_goes_to_the_broker_with_a_box_only_when_sudo_asked_for_the_password(self):
+        d = self.ready()
+        box = '{"k": "a2V5", "iv": "aXY=", "c": "Y2lwaGVy"}'
+        self.answers["comfort"] = {"packages": ["zsh", "fzf"]}
+        self.assertEqual(R.device_comfort(d.id, "", user=self.user), {"ok": True, "packages": ["zsh", "fzf"]})
+        self.assertEqual(self.calls[-1][:1] + (self.calls[-1][2],), ("comfort", {}))          # no password asked for
+        R.device_comfort(d.id, box, user=self.user)
+        self.assertEqual(self.calls[-1][2], {"wrapped": {"k": "a2V5", "iv": "aXY=", "c": "Y2lwaGVy"}})
+        for junk in ("not json", "[]", '{"k": "x"}'):
+            self.assertEqual(R.device_comfort(d.id, junk, user=self.user).status_code, 400, junk)
+        self.answers["comfort"] = broker.BrokerError("sudo")
+        refused = R.device_comfort(d.id, "", user=self.user)
+        self.assertEqual((refused.status_code, refused.body), (400, b'{"ok":false,"error":"sudo"}'))   # the page asks for the password
+        self.assertEqual(devices.history(self.user.id, d.id)[0].action, "comfort")
+
+    def test_setup_key_can_ask_for_the_comfort_in_the_same_go(self):
+        d = self.ready()
+        box = '{"k": "a2V5", "iv": "aXY=", "c": "Y2lwaGVy"}'
+        self.answers["setup_key"] = {"sealed": vault.seal("PRIVATE"), "public": "ssh-ed25519 AAAAPUB agent-hub",
+                                     "comfort": {"ok": False, "error": "sudo"}}
+        answer = R.device_setup_key(d.id, box, "1", user=self.user)
+        self.assertEqual(self.calls[-1][2]["comfort"], True)
+        self.assertEqual(answer["comfort"], {"ok": False, "error": "sudo"})                   # the key is there anyway
+        R.device_setup_key(d.id, box, "", user=self.user)
+        self.assertNotIn("comfort", self.calls[-1][2])                                        # only asked for when wanted
+
     def test_the_buttons_need_no_password(self):
         d = self.ready()
         self.assertTrue(R.device_action(FakeRequest(), d.id, "reboot", "", user=self.user)["ok"])

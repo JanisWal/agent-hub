@@ -284,7 +284,7 @@ def device_secret(device_id: int, kind: str = Form("key"), wrapped: str = Form("
 
 
 @router.post("/devices/{device_id}/setup-key")
-def device_setup_key(device_id: int, wrapped: str = Form(""), user: users.User = Depends(api_user)):
+def device_setup_key(device_id: int, wrapped: str = Form(""), comfort: str = Form(""), user: users.User = Depends(api_user)):
     """Set the login up with a password that is used once: the browser sealed it for the broker, which signs in, puts a
     new key on the device and checks it. Only the sealed private key and the public line come back; the password is
     neither stored nor logged. The host key must be trusted first."""
@@ -294,14 +294,39 @@ def device_setup_key(device_id: int, wrapped: str = Form(""), user: users.User =
     box = _box(wrapped)
     if box is None:
         return _bad("bad")
-    answer = _broker("setup_key", payload, wrapped=box)
+    wants_comfort = _given(comfort, "") == "1"      # the console made comfortable in the same go, while the password is there
+    answer = _broker("setup_key", payload, wrapped=box, **({"comfort": True} if wants_comfort else {}))
     if isinstance(answer, JSONResponse):
         devices.log(device_id, user.id, "setup_key", json.loads(answer.body).get("error", "failed"))
         return answer
     if not devices.set_generated_key(user.id, device_id, answer.get("sealed", ""), answer.get("public", "")):
         return _bad("failed")
     devices.log(device_id, user.id, "setup_key", "ok")
-    return ok(public=answer["public"])
+    result = answer.get("comfort")
+    if isinstance(result, dict):
+        devices.log(device_id, user.id, "comfort", "ok" if result.get("ok") else str(result.get("error", "failed")))
+    return ok(public=answer["public"], **({"comfort": {"ok": bool(result.get("ok")), "error": str(result.get("error", ""))}}
+                                          if isinstance(result, dict) else {}))
+
+
+@router.post("/devices/{device_id}/comfort")
+def device_comfort(device_id: int, wrapped: str = Form(""), user: users.User = Depends(api_user)):
+    """Make the console of the device comfortable (zsh with suggestions, colours, a menu for Tab; device_profiles.COMFORT_*).
+    Rights come from root, a sudo rule without a password or `wrapped`: the user's password sealed in the browser for this
+    one call (the broker uses it and keeps nothing). "sudo" in the answer means the page should ask for it."""
+    device, payload = _device(user, device_id)
+    if device is None:
+        return fail(404)
+    given = _given(wrapped, "")
+    box = _box(given) if given else None
+    if given and box is None:
+        return _bad("bad")
+    answer = _broker("comfort", payload, **({"wrapped": box} if box else {}))
+    if isinstance(answer, JSONResponse):
+        devices.log(device_id, user.id, "comfort", json.loads(answer.body).get("error", "failed"))
+        return answer
+    devices.log(device_id, user.id, "comfort", "ok", ",".join(answer.get("packages", []))[:200])
+    return ok(packages=answer.get("packages", []))
 
 
 @router.post("/devices/{device_id}/picture")
