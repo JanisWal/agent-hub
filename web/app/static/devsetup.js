@@ -1,7 +1,9 @@
 // The setup assistant of a device: one step at a time with "back" and "next", opened after a new
 // device and from the device window, never by itself. Steps: system and SSH user, switch on SSH, own user, access
-// (make a key: only its public line comes back; or a password; or an own key), rights for the buttons (or the
-// Windows module for updates), password sign-in off (optional), trust the host key, test. Commands come from the
+// (three ways to get a key onto the device: a password used once, a key made here whose public line is put on the
+// device, or an own key; then an optional password for the human), rights for the buttons (or the
+// Windows module for updates), password sign-in off (optional), test. The host key is trusted before the access step,
+// so a password is never sent to a host that was not checked. Commands come from the
 // server (routes/devices.py /setup, device_profiles.py) with the device's values put in; each has a copy button.
 // Texts from data-* of the dialog (i18n.py). Needs core.js and devices.js (DeviceUI).
 (function () {
@@ -74,6 +76,7 @@
       if (n === index) dot.className = "now";
       dots.appendChild(dot);
     });
+    if (waySeg) waySeg.place(true);
     $("wiz-count").textContent = t("step").replace("{n}", index + 1).replace("{total}", list.length);
     $("wiz-back").hidden = index === 0;
     var last = index === list.length - 1;
@@ -142,7 +145,41 @@
   });
   $("wiz-back").addEventListener("click", function () { show(index - 1); });
 
-  // --- access
+  // --- access: three ways to get the key onto the device, one panel each (a segment slider chooses)
+  var wayBox = wiz.querySelector(".wiz-ways");
+  var ways = Array.prototype.slice.call(wayBox.querySelectorAll(".file-tab"));
+  var waySeg = window.Segment ? Segment.attach(wayBox, {
+    thumb: wayBox.querySelector(".file-thumb"),
+    items: function () { return ways; },
+    current: function () { return ways.filter(function (b) { return b.getAttribute("aria-selected") === "true"; })[0]; },
+    pick: function (b) { pickWay(b.dataset.way); }
+  }) : null;
+  function pickWay(name) {
+    ways.forEach(function (b) { b.setAttribute("aria-selected", b.dataset.way === name ? "true" : "false"); });
+    Array.prototype.forEach.call(wiz.querySelectorAll(".wiz-way"), function (panel) { panel.hidden = panel.dataset.way !== name; });
+    if (waySeg) waySeg.place();
+  }
+  ways.forEach(function (b) { b.addEventListener("click", function () { pickWay(b.dataset.way); }); });
+
+  // Way 1: the password is sealed for the broker in this browser, used once there and never stored.
+  $("wiz-setup-key").addEventListener("click", function () {
+    var button = this, field = $("wiz-setup-pass");
+    if (!field.value) return;
+    button.disabled = true;
+    fail("");
+    AgentHub.seal("/devices/sealkey", field.value).then(function (sealed) {
+      field.value = "";
+      if (!sealed.ok) return { ok: false, error: sealed.error === "secret" ? "secret" : "failed" };
+      var body = new FormData();
+      body.append("wrapped", JSON.stringify(sealed.wrapped));
+      return UI.post(url("/setup-key"), body);
+    }).then(function (answer) {
+      button.disabled = false;
+      if (!answer.ok) { fail(answer.error || "failed"); return; }
+      loadDevice().then(function () { return loadGuide($("wiz-family").value); }).then(keyState);
+    });
+  });
+
   $("wiz-keygen").addEventListener("click", function () {
     var button = this;
     button.disabled = true;

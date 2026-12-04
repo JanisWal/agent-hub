@@ -240,6 +240,17 @@ def device_login(device_id: int, ssh_user: str = Form(""), ssh_port: str = Form(
     return fail(404) if done is None else ok()
 
 
+def _box(wrapped) -> dict | None:
+    """A secret the browser sealed for the broker ({k, iv, c}), checked for its shape only; None if it is not one."""
+    try:
+        box = json.loads(_given(wrapped, "") or "{}")
+    except ValueError:
+        return None
+    if not isinstance(box, dict) or not all(isinstance(box.get(k), str) and len(box[k]) < 20000 for k in ("k", "iv", "c")):
+        return None
+    return {k: box[k] for k in ("k", "iv", "c")}
+
+
 @router.get("/devices/sealkey")
 def device_sealkey(user: users.User = Depends(api_user)):
     """The broker's public key for the browser's end-to-end encryption of a pasted key or password (17.11.2026)."""
@@ -257,13 +268,10 @@ def device_secret(device_id: int, kind: str = Form("key"), wrapped: str = Form("
         return fail(404)
     sealed = None
     if not removing:
-        try:
-            box = json.loads(_given(wrapped, "") or "{}")
-        except ValueError:
+        box = _box(wrapped)
+        if box is None:
             return _bad("bad")
-        if not isinstance(box, dict) or not all(isinstance(box.get(k), str) and len(box[k]) < 20000 for k in ("k", "iv", "c")):
-            return _bad("bad")
-        answer = _broker("reseal", None, wrapped={k: box[k] for k in ("k", "iv", "c")}, kind=kind)
+        answer = _broker("reseal", None, wrapped=box, kind=kind)
         if isinstance(answer, JSONResponse):
             return answer
         sealed = answer.get("sealed", "")
@@ -273,6 +281,27 @@ def device_secret(device_id: int, kind: str = Form("key"), wrapped: str = Form("
         return _bad(str(exc))
     devices.log(device_id, user.id, "secret", "removed" if removing else kind)
     return ok() if done else fail(404)
+
+
+@router.post("/devices/{device_id}/setup-key")
+def device_setup_key(device_id: int, wrapped: str = Form(""), user: users.User = Depends(api_user)):
+    """Set the login up with a password that is used once: the browser sealed it for the broker, which signs in, puts a
+    new key on the device and checks it. Only the sealed private key and the public line come back; the password is
+    neither stored nor logged. The host key must be trusted first."""
+    device, payload = _device(user, device_id)
+    if device is None:
+        return fail(404)
+    box = _box(wrapped)
+    if box is None:
+        return _bad("bad")
+    answer = _broker("setup_key", payload, wrapped=box)
+    if isinstance(answer, JSONResponse):
+        devices.log(device_id, user.id, "setup_key", json.loads(answer.body).get("error", "failed"))
+        return answer
+    if not devices.set_generated_key(user.id, device_id, answer.get("sealed", ""), answer.get("public", "")):
+        return _bad("failed")
+    devices.log(device_id, user.id, "setup_key", "ok")
+    return ok(public=answer["public"])
 
 
 @router.post("/devices/{device_id}/picture")

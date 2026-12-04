@@ -55,14 +55,14 @@ SHELL_IDLE = 15 * 60                 # a shell without input is closed after thi
 MAX_SHELLS = 4
 ERRORS = ("token", "bad", "target", "address_changed", "unreachable", "refused", "timeout", "auth", "host_key_unknown",
           "host_key_changed", "secret", "unsupported", "sudo", "busy", "not_allowed", "failed", "missing", "exists",
-          "too_many", "tailnet_auth")
+          "too_many", "tailnet_auth", "key_rejected")
 # The hub must not become a tool against other people's servers (the connection leaves from the owner's address):
 BAD_LOGINS = (5, 600)       # failed logins at one address and port in 10 minutes, then it waits, for everybody
 PROBES = (30, 3600)         # new addresses a user may read a host key from in an hour
 _TRIES: dict[str, list[float]] = {}
 CGNAT = ipaddress.ip_network("100.64.0.0/10")   # Tailscale's addresses: closed like the home network
 HUMAN_ONLY = ("shell", "ls", "get", "put", "rename", "delete", "mkdir", "read", "write", "logs", "keygen", "test",
-              "browser_key", "reseal", "ts_check", "ts_key", "ts_find", "ts_remove")
+              "browser_key", "reseal", "setup_key", "ts_check", "ts_key", "ts_find", "ts_remove")
 
 JOBS: dict[str, dict] = {}
 _shells = {"open": 0}
@@ -456,6 +456,77 @@ async def op_keygen(device: dict, args: dict) -> dict:
     return {"sealed": seal(private), "public": public}
 
 
+AUTHORIZED_KEYS = ".ssh/authorized_keys"      # relative to the home directory the SFTP session starts in
+MAX_AUTHORIZED = 256 * 1024
+
+
+async def _add_key(sftp: asyncssh.SFTPClient, public: str) -> None:
+    """Append the public line to ~/.ssh/authorized_keys over SFTP (no command line, no shell): the folder and a new
+    file get the rights SSH insists on, an existing file keeps its own."""
+    await sftp.makedirs(".ssh", attrs=asyncssh.SFTPAttrs(permissions=0o700), exist_ok=True)
+    try:
+        async with sftp.open(AUTHORIZED_KEYS, "rb") as handle:
+            old = await handle.read(MAX_AUTHORIZED + 1)
+        existing = True
+    except (asyncssh.SFTPNoSuchFile, FileNotFoundError):
+        old, existing = b"", False
+    if len(old) > MAX_AUTHORIZED:
+        raise BrokerError("failed")
+    if public.encode() in old.splitlines():
+        return
+    if old and not old.endswith(b"\n"):
+        old += b"\n"
+    async with sftp.open(AUTHORIZED_KEYS, "wb") as handle:
+        await handle.write(old + public.encode() + b"\n")
+    if not existing:
+        await sftp.chmod(AUTHORIZED_KEYS, 0o600)
+
+
+async def _remove_key(sftp: asyncssh.SFTPClient, public: str) -> None:
+    try:
+        async with sftp.open(AUTHORIZED_KEYS, "rb") as handle:
+            old = await handle.read(MAX_AUTHORIZED + 1)
+        kept = [line for line in old.splitlines() if line != public.encode()]
+        async with sftp.open(AUTHORIZED_KEYS, "wb") as handle:
+            await handle.write(b"".join(line + b"\n" for line in kept))
+    except (asyncssh.Error, OSError):
+        pass
+
+
+async def op_setup_key(device: dict, args: dict) -> dict:
+    """Set the login up for the human: sign in once with the password the browser sealed for this call, put a new
+    public key into the device's authorized_keys, check that the key logs in on its own, hand back the sealed private
+    key. The password lives in this function only (never stored, never given on) and the host key must be trusted
+    already: a password is never sent to a host that was not checked. Without SFTP on the device: "unsupported"."""
+    wrapped = args.get("wrapped")
+    if not isinstance(wrapped, dict):
+        raise BrokerError("bad")
+    password = open_from_browser(wrapped)
+    if not password or len(password) > 256 or any(c in password for c in "\x00\r\n"):
+        raise BrokerError("bad")
+    key = asyncssh.generate_private_key("ssh-ed25519", comment="agent-hub")
+    private = key.export_private_key("openssh").decode()
+    public = key.export_public_key("openssh").decode().strip()
+    conn, _ = await connect(dict(device, secret="", password=seal(password)))
+    password = ""
+    async with conn:
+        try:
+            sftp = await conn.start_sftp_client()
+        except asyncssh.Error:
+            raise BrokerError("unsupported") from None
+        async with sftp:
+            await _add_key(sftp, public)
+            try:
+                check, _ = await connect(dict(device, secret=seal(private), password=""))
+            except BrokerError as exc:
+                if exc.code != "auth":
+                    raise
+                await _remove_key(sftp, public)       # leave the device as it was
+                raise BrokerError("key_rejected") from None
+            check.close()
+    return {"sealed": seal(private), "public": public}
+
+
 def _clean_path(path) -> str:
     if not isinstance(path, str) or not path or len(path) > 4096 or "\x00" in path:
         raise BrokerError("bad")
@@ -626,7 +697,7 @@ async def op_ts_remove(device: dict, args: dict) -> dict:
 
 
 SIMPLE = {"ts_check": op_ts_check, "ts_key": op_ts_key, "ts_find": op_ts_find, "ts_remove": op_ts_remove,
-          "browser_key": op_browser_key, "reseal": op_reseal, "hostkey": op_hostkey, "resolve": op_resolve, "online": op_online, "test": op_test, "start": op_start, "job": op_job,
+          "browser_key": op_browser_key, "reseal": op_reseal, "setup_key": op_setup_key, "hostkey": op_hostkey, "resolve": op_resolve, "online": op_online, "test": op_test, "start": op_start, "job": op_job,
           "logs": op_logs, "keygen": op_keygen}
 FILES = ("ls", "get", "put", "rename", "delete", "mkdir", "read", "write")
 
