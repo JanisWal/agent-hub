@@ -35,8 +35,8 @@ def sealkey(user: users.User = Depends(api_user)):
 
 
 @router.post("/{provider}/api")
-def api_save(provider: str, key: str = Form(""), wrapped: str = Form(""), mode: str = Form("fallback"),
-             scope: str = Form("all"), daily: str = Form("0"), user: users.User = Depends(api_user)):
+def api_save(provider: str, key: str = Form(""), mode: str = Form("fallback"), scope: str = Form("all"),
+             daily: str = Form("0"), wrapped: str = Form(""), user: users.User = Depends(api_user)):
     """Save the settings and, if one is given, a new key (the runner checks it). 400 with the field that does not fit."""
     if provider not in credentials.API_FOR:
         return fail(404)
@@ -91,8 +91,8 @@ def status(provider: str, user: users.User = Depends(api_user)):
 
 
 @router.post("/{provider}/connect")
-def connect(provider: str, key: str = Form(""), wrapped: str = Form(""), endpoint: str = Form(""), model: str = Form(""),
-            label: str = Form(""), user: users.User = Depends(api_user)):
+def connect(provider: str, key: str = Form(""), endpoint: str = Form(""), model: str = Form(""),
+            label: str = Form(""), wrapped: str = Form(""), user: users.User = Depends(api_user)):
     """The key the user pasted (for a further AI also its address, model and name): 400 with the field that does not
     fit (`field`), 409 while an earlier one is being checked. "custom" takes the next free place and names it in the
     answer (`provider`), so the page asks that one how the check went."""

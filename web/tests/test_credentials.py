@@ -31,7 +31,7 @@ class Base(unittest.TestCase):
 
     def key(self, user, provider="claude", key=CLAUDE_KEY, **settings):
         form = {"mode": "fallback", "scope": "all", "daily": "0", **settings}
-        answer = ai_routes.api_save(provider, key=key, user=user, **form)
+        answer = ai_routes.api_save(provider, key=key, wrapped="", user=user, **form)
         self.assertTrue(answer["ok"], answer)
         [item] = ai_link.take_keys()
         self.assertEqual(item["provider"], credentials.API_FOR[provider])
@@ -51,11 +51,11 @@ class SettingsTest(Base):
         for bad in ({"mode": "sometimes"}, {"scope": "nights"}, {"daily": "-1"}, {"daily": "ten"},
                     {"daily": str(credentials.MAX_DAILY + 1)}):
             form = {"mode": "fallback", "scope": "all", "daily": "0", **bad}
-            answer = ai_routes.api_save("claude", key="", user=self.a, **form)
+            answer = ai_routes.api_save("claude", key="", wrapped="", user=self.a, **form)
             self.assertEqual((answer.status_code, answer.body), (400, b'{"ok":false,"field":"settings"}'), bad)
-        answer = ai_routes.api_save("claude", key="sk-not-a-key", mode="always", scope="all", daily="0", user=self.a)
+        answer = ai_routes.api_save("claude", key="sk-not-a-key", mode="always", scope="all", daily="0", wrapped="", user=self.a)
         self.assertEqual((answer.status_code, answer.body), (400, b'{"ok":false,"field":"key"}'))
-        answer = ai_routes.api_save("claude", key="", mode="always", scope="runs", daily="500", user=self.a)
+        answer = ai_routes.api_save("claude", key="", mode="always", scope="runs", daily="500", wrapped="", user=self.a)
         self.assertEqual((answer["mode"], answer["scope"], answer["daily"]), ("always", "runs", 500))
 
     def test_the_key_is_checked_by_the_runner_and_never_shown(self):
@@ -84,9 +84,9 @@ class OrderTest(Base):
         self.assertEqual(self.ways(self.a, "chat"), ["plan"])
         self.key(self.a)
         self.assertEqual(self.ways(self.a, "chat"), ["plan", "api"])
-        ai_routes.api_save("claude", key="", mode="always", scope="all", daily="0", user=self.a)
+        ai_routes.api_save("claude", key="", mode="always", scope="all", daily="0", wrapped="", user=self.a)
         self.assertEqual(self.ways(self.a, "run"), ["api", "plan"])
-        ai_routes.api_save("claude", key="", mode="off", scope="all", daily="0", user=self.a)
+        ai_routes.api_save("claude", key="", mode="off", scope="all", daily="0", wrapped="", user=self.a)
         self.assertEqual(self.ways(self.a, "run"), ["plan"])
 
     def test_scope_and_daily_limit(self):
