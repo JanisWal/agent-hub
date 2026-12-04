@@ -51,7 +51,7 @@ class FileKeyServer(FakeServer):
 async def handle(process: asyncssh.SSHServerProcess):
     command = process.command or ""
     COMMANDS.append(command)
-    if command is None or command == "" or command.startswith("sh -c 'if command -v zsh"):   # the console: the hub's own command is a shell too
+    if command is None or command == "" or command.startswith("sh -c 'if [ -r"):   # the console: the hub's own command is a shell too
         process.stdout.write("$ ")
         data = (await process.stdin.readline()).strip()   # the server's line editor gives whole lines
         process.stdout.write(f"got:{data}")
@@ -379,14 +379,17 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
     async def test_comfort_installs_the_helpers_and_writes_the_hub_s_own_zsh_folder(self):
         answer = (await self.ask("comfort", self.device(), wrapped=await self.wrapped("pw")))[0]
         self.assertTrue(answer["ok"], answer)
-        self.assertEqual(answer["packages"], ["zsh", "zsh-autosuggestions", "zsh-syntax-highlighting", "fzf", "bash-completion"])
+        self.assertEqual(answer["packages"], ["zsh", "tmux", "zsh-autosuggestions", "zsh-syntax-highlighting", "fzf", "bash-completion"])
         installs = [c for c in COMMANDS if "apt-get install" in c]
-        self.assertEqual(len(installs), 5)                                           # each package on its own
+        self.assertEqual(len(installs), 6)                                           # each package on its own
         self.assertTrue(all(c.startswith("sudo -S -p ''") for c in installs))         # the password goes on stdin, never on the line
         self.assertFalse(any("pw" in c.split("apt-get")[0] for c in COMMANDS))
-        for name in (".zshenv", ".zprofile", ".zshrc"):
+        for name in (".zshenv", ".zprofile", ".zshrc", "tmux.conf", "start"):
             self.assertTrue(os.path.exists(os.path.join(self.tmp.name, ".config", "hub-console", name)), name)
         self.assertIn("zsh-syntax-highlighting", self.zshrc())
+        start = open(os.path.join(self.tmp.name, ".config", "hub-console", "start")).read()
+        self.assertIn("tmux", start)                                                 # the session stays when the browser is closed
+        self.assertIn("status off", open(os.path.join(self.tmp.name, ".config", "hub-console", "tmux.conf")).read())
         self.assertEqual(oct(os.stat(os.path.join(self.tmp.name, ".config", "hub-console")).st_mode & 0o777), "0o700")
 
     async def test_comfort_needs_the_right_rights_and_a_debian_family_device(self):
@@ -412,7 +415,7 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         answer = (await self.ask("setup_key", device, wrapped=await self.wrapped("pw"), comfort=True))[0]
         self.assertTrue(answer["ok"], answer)
         self.assertTrue(answer["comfort"]["ok"], answer["comfort"])
-        self.assertEqual(len(answer["comfort"]["packages"]), 5)
+        self.assertEqual(len(answer["comfort"]["packages"]), 6)
         SETTINGS["sudo_s_refuses"] = True                                             # a user that may not use sudo: the key is set up anyway
         again = (await self.ask("setup_key", device, wrapped=await self.wrapped("pw"), comfort=True))[0]
         self.assertTrue(again["ok"], again)
@@ -421,7 +424,7 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_console_of_a_debian_device_starts_the_hub_s_zsh_and_others_their_own_shell(self):
         await self.ask("shell", self.device(), size=[80, 24], follow=({"in": base64.b64encode(b"x\r").decode()},))
-        self.assertTrue(any(c.startswith("sh -c 'if command -v zsh") and "ZDOTDIR=\"$HOME/.config/hub-console\"" in c for c in COMMANDS))
+        self.assertTrue(any(c.startswith("sh -c 'if [ -r") and ".config/hub-console/start" in c for c in COMMANDS))
         COMMANDS.clear()
         await self.ask("shell", self.device(family="windows"), size=[80, 24], follow=({"in": base64.b64encode(b"x\r").decode()},))
         self.assertFalse(any("zsh" in c for c in COMMANDS))                           # a device that is not Debian-like: the shell as it is

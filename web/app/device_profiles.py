@@ -206,8 +206,35 @@ COMFORT_DIR = ".config/hub-console"
 COMFORT_APT = "{sudo}env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get install -y -qq "
 COMFORT_UPDATE = "{sudo}/usr/bin/apt-get update -qq"
 COMFORT_REQUIRED = ("zsh",)
-COMFORT_OPTIONAL = ("zsh-autosuggestions", "zsh-syntax-highlighting", "fzf", "bash-completion")   # each on its own: one missing does not stop the rest
+COMFORT_OPTIONAL = ("tmux", "zsh-autosuggestions", "zsh-syntax-highlighting", "fzf", "bash-completion")   # each on its own: one missing does not stop the rest
+# The session stays (04.12.2026, Janis): the console runs inside tmux, so a long command goes on when the browser is closed
+# and the console shows it all again when opened. tmux is made invisible: no status line, no mouse capture (the browser
+# selects and copies as usual), and the outer terminal's alternate screen is not used, so what scrolls up stays in the
+# browser's own scrollback. `exit` ends the session, closing the browser does not.
+COMFORT_TMUX = """set -g status off
+set -g history-limit 50000
+set -g mouse off
+set -g escape-time 10
+set -g allow-rename off
+set -g default-terminal "tmux-256color"
+set -ga terminal-overrides ',*:smcup@:rmcup@'
+set -ga terminal-overrides ',xterm-256color:Tc'
+"""
+COMFORT_START = """#!/bin/sh
+# Started by the hub's console. zsh with the hub's settings, inside tmux so that the session stays when the browser is closed.
+dir="$HOME/.config/hub-console"
+if command -v zsh >/dev/null 2>&1 && [ -r "$dir/.zshrc" ]; then
+  export ZDOTDIR="$dir"
+  if command -v tmux >/dev/null 2>&1; then
+    exec tmux -f "$dir/tmux.conf" new-session -A -s hub "ZDOTDIR=\"$dir\" exec zsh -il"
+  fi
+  exec zsh -il
+fi
+exec "${SHELL:-/bin/sh}" -il
+"""
 COMFORT_FILES = {
+    "tmux.conf": COMFORT_TMUX,
+    "start": COMFORT_START,
     ".zshenv": '[ -r "$HOME/.zshenv" ] && source "$HOME/.zshenv"\n',
     ".zprofile": '[ -r "$HOME/.zprofile" ] && source "$HOME/.zprofile"\n',
     ".zshrc": """# Made by the hub for its console. The hub starts zsh with this folder as ZDOTDIR. Your own ~/.zshrc stays as it is and is read first.
@@ -262,9 +289,9 @@ ZSH_AUTOSUGGEST_STRATEGY=(history completion)
 [ -r /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ] && source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
 """,
 }
-# What the console runs on such a device: zsh with the hub's folder if it is there, else the user's own login shell.
-CONSOLE_COMFORT = ("""sh -c 'if command -v zsh >/dev/null 2>&1 && [ -r "$HOME/.config/hub-console/.zshrc" ]; then """
-                   """ZDOTDIR="$HOME/.config/hub-console" exec zsh -il; fi; exec "${SHELL:-/bin/sh}" -il'""")
+# What the console runs on such a device: the hub's start script if it is there (zsh in tmux), else the user's own login shell.
+CONSOLE_COMFORT = ("""sh -c 'if [ -r "$HOME/.config/hub-console/start" ]; then exec sh "$HOME/.config/hub-console/start"; fi; """
+                   """exec "${SHELL:-/bin/sh}" -il'""")
 
 
 def console_command(family: str) -> str:
