@@ -40,3 +40,10 @@ Stand 01.12.2026. Häkchen setzen, Fundstellen ans Ende schreiben. Dinge, die nu
 - Geräte-Shell für die KI im Programmierer-Kontext **mit Ticket** (wie bei Kerberos): Der Agent bekommt nie Schlüssel oder Passwort, er bittet den Vermittler um ein kurzes Ticket für ein freigegebenes Gerät, und nur der Vermittler verbindet (PROJEKT.md 11a, Stufe 4).
 - Zweiter VPN (Headscale, NetBird oder WireGuard; Entscheidung steht aus).
 - Freigabe der Projekte per Link, später Zusammenarbeit (gleiche Instanz oder verschiedene Instanzen).
+
+## Geräte (neu, 04.12.2026)
+- [ ] Gerät anlegen: die Einrichtung beginnt sofort (Zielbild; heute noch Schließen und Neuöffnen)
+- [ ] Zugang mit Passwort bei einem echten Gerät: Schlüssel wird eingerichtet, danach geht die Konsole ohne Passwort
+- [ ] Schlüssel erzeugen und selbst eintragen; eigener Schlüssel einfügen
+- [ ] Konsole mit `root` oder `sudo -i`: volle Rechte
+- [ ] Eigenen Skin-Hinweis in der README lesen, sobald sie steht (Open Source, eigene Verantwortung)
