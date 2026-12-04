@@ -209,6 +209,10 @@ class DevicesTest(unittest.TestCase):
         self.assertIn("ssh-ed25519 AAAAC3Nz agent-hub", steps["key"])
         self.assertIn("visudo -c", steps["sudoers"])
         self.assertEqual(dict(device_profiles.guide("debian", "pi", "ssh-ed25519 AA; rm -rf /", "x"))["key"], "")   # no odd keys
+        for family in device_profiles.FAMILIES:   # the command that shows the fingerprint to compare, for every system
+            shown = dict(device_profiles.guide(family, "pi", "", "x"))["fingerprint"]
+            self.assertIn("ssh-keygen -lf", shown)
+            self.assertIn("ProgramData" if family == "windows" else "/etc/ssh", shown)
         for family in device_profiles.FAMILIES:   # every command of a button is in the sudoers rule
             for action in ("reboot", "poweroff", "updates_install"):
                 command = device_profiles.command(family, action)
@@ -236,9 +240,11 @@ class DevicesTest(unittest.TestCase):
 
     def test_host_key_is_read_then_trusted_only_as_read(self):
         d = self.make()
-        self.answers["hostkey"] = {"key": "ssh-ed25519 KEY", "fingerprint": "SHA256:good", "address": "192.168.1.5"}
+        self.answers["hostkey"] = {"key": "ssh-ed25519 KEY", "fingerprint": "SHA256:good", "address": "192.168.1.5", "scope": "home"}
         answer = R.device_hostkey(d.id, user=self.user)
-        self.assertEqual((answer["fingerprint"], answer["same"]), ("SHA256:good", False))
+        self.assertEqual((answer["fingerprint"], answer["same"], answer["scope"]), ("SHA256:good", False, "home"))
+        self.answers["hostkey"] = {"key": "ssh-ed25519 KEY", "fingerprint": "SHA256:good", "address": "192.168.1.5"}
+        self.assertEqual(R.device_hostkey(d.id, user=self.user)["scope"], "internet")   # unknown counts as the careful case
         self.assertEqual(R.device_trust(d.id, "SHA256:evil", user=self.user).status_code, 400)
         self.assertTrue(R.device_trust(d.id, "SHA256:good", user=self.user)["ok"])
         d = devices.get(self.user.id, d.id)

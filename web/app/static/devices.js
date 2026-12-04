@@ -202,10 +202,10 @@
     if (!AgentHub.validate(form)) return;
     post("/projects/" + projectId + "/devices", new FormData(form)).then(function (answer) {
       if (!answer.ok) { showError(answer.error); return; }
-      dialog.close();
-      refresh().then(function () {
-        if (window.DeviceSetup) window.DeviceSetup.open(answer.id, function (id) { if (window.DeviceWindow) window.DeviceWindow.open(id); });
-      });
+      refresh();   // the tile follows in the background; the assistant opens on top at once, then the form closes
+      if (!window.DeviceSetup) { dialog.close(); return; }
+      window.DeviceSetup.open(answer.id, function (id) { if (window.DeviceWindow) window.DeviceWindow.open(id); })
+        .then(function () { dialog.close(); });
     });
   });
 

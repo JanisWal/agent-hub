@@ -197,6 +197,10 @@ def sudoers(family: str, user: str) -> str:
     return f"{user} ALL=(root) NOPASSWD: {commands}"
 
 
+FINGERPRINT_UNIX = 'for f in /etc/ssh/ssh_host_*.pub; do ssh-keygen -lf "$f"; done'
+FINGERPRINT_WINDOWS = ('Get-ChildItem "$env:ProgramData\\ssh\\ssh_host_*.pub" | ForEach-Object { ssh-keygen -lf $_.FullName }')
+
+
 def guide(family: str, user: str, public_key: str, hostname: str) -> list[tuple[str, str]]:
     """The steps of "set up on the device": (step, command) with the device's values put in; the step's text comes
     from i18n.py ("setup_<step>_<family>" or "setup_<step>"). An empty command means the step is text only."""
@@ -218,5 +222,6 @@ def guide(family: str, user: str, public_key: str, hostname: str) -> list[tuple[
         rule = sudoers(family, user)
         steps.append(("sudoers", f"echo '{rule}' | sudo tee /etc/sudoers.d/agent-hub && sudo chmod 440 "
                                  f"/etc/sudoers.d/agent-hub && sudo visudo -c" if rule else ""))
+    steps.append(("fingerprint", FINGERPRINT_WINDOWS if windows else FINGERPRINT_UNIX))   # to compare with what the hub shows
     steps.append(("test", ""))
     return steps

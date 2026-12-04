@@ -183,7 +183,7 @@ def device_hostkey(device_id: int, user: users.User = Depends(api_user)):
     _pending[device_id] = (time.time(), answer["key"], answer["fingerprint"], answer["address"])
     devices.set_ip_hint(user.id, device_id, answer["address"])
     return ok(fingerprint=answer["fingerprint"], address=answer["address"], known=device.host_fp,
-              same=answer["fingerprint"] == device.host_fp)
+              same=answer["fingerprint"] == device.host_fp, scope=answer.get("scope", "internet"))
 
 
 @router.post("/devices/{device_id}/trust")

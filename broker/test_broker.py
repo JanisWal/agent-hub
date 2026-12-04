@@ -134,6 +134,7 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         answer = (await self.ask("hostkey", self.device(host_key="")))[0]
         self.assertTrue(answer["ok"])
         self.assertEqual(answer["fingerprint"], self.host_key.get_fingerprint("sha256"))
+        self.assertEqual(answer["scope"], "home")                  # the test server is on a private address
         self.assertEqual(COMMANDS, [])
 
     async def test_no_connection_without_or_with_a_wrong_host_key(self):
@@ -306,6 +307,11 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
 
 
 class RulesTest(unittest.TestCase):
+    def test_the_scope_of_an_address(self):
+        for address, scope in (("192.168.178.20", "home"), ("10.1.2.3", "home"), ("172.20.0.9", "home"), ("fd12::1", "home"),
+                               ("100.101.1.2", "tailnet"), ("8.8.8.8", "internet"), ("2001:4860:4860::8888", "internet")):
+            self.assertEqual(B.scope_of(address), scope, address)
+
     def test_targets(self):
         import ipaddress
         nets = [ipaddress.ip_network("172.18.0.0/16"), ipaddress.ip_network("172.18.0.1/32")]

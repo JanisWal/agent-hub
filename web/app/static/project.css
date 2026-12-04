@@ -765,7 +765,19 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 }
 
 /* ===== The setup assistant: one step at a time ===== */
-.dialog.device-wizard { max-width: 640px; overflow: visible; }   /* visible: the hidden list of the select would make it scroll */
+.dialog.device-wizard { max-width: 640px; overflow: visible; }
+/* With a connection the assistant gets taller and squarer: the steps on the left, the device's shell on the right. */
+.dialog.device-wizard.wiz-split { max-width: 1040px; }
+.wiz-split .wiz-body { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 22px; align-items: stretch; }
+.wiz-split .wiz-main { min-height: 440px; display: flex; flex-direction: column; }
+.wiz-split .wiz-nav { margin-top: auto; }
+.wiz-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.wiz-side[hidden] { display: none; }
+.wiz-side h3 { margin: 0; font-size: 1.1rem; }
+.wiz-side .dw-term { flex: 1; min-height: 340px; }
+.wiz-use-new { margin-top: 12px; }
+.setup-cmd .adopt-btn { flex: none; }
+@media (max-width: 860px) { .dialog.device-wizard.wiz-split { max-width: 640px; } .wiz-split .wiz-body { grid-template-columns: 1fr; } .wiz-split .wiz-main { min-height: 0; } }   /* visible: the hidden list of the select would make it scroll */
 .wiz-head { display: flex; align-items: center; gap: 10px; }
 .wiz-head h2 { flex: 1; margin: 0; outline: none; }
 .wiz-progress { display: flex; align-items: center; gap: 12px; margin: 10px 0 18px; }

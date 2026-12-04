@@ -15,7 +15,7 @@
   var UI = window.DeviceUI;
   var form = document.getElementById("dw-form");
   var current = null, panel = "shell", path = "", logSource = "journal";
-  var granted = false, term = null, fit = null, socket = null, xtermLoading = null, confirmAction = null;
+  var granted = false, confirmAction = null;
   var stateTimer = null;
   var icons = document.getElementById("dw-icons").dataset;
 
@@ -98,7 +98,7 @@
   }
 
   function open(id) {
-    closeShell();
+    shell.close();
     $("dw-ts-command").textContent = "";
     show($("dw-ts-new"), false);
     granted = false;
@@ -113,7 +113,7 @@
     });
   }
   window.DeviceWindow = { open: open };
-  win.addEventListener("close", function () { closeShell(); clearTimeout(stateTimer); current = null; granted = false; });
+  win.addEventListener("close", function () { shell.close(); clearTimeout(stateTimer); current = null; granted = false; });
 
   // --- state and the three actions ----------------------------------------------------------------------------------
   function poll() {
@@ -296,11 +296,11 @@
     show($("dw-connect"), locked);
     win.querySelectorAll(".dw-panel").forEach(function (p) { p.hidden = locked || p.dataset.panel !== name; });
     if (locked) { $("dw-connect-form").elements.password.focus(); return; }
-    if (name === "shell" && !socket) connectShell();
+    if (name === "shell" && !shell.open()) shell.connect(url("/shell"));
     if (name === "files") listFiles(path || "");
     if (name === "logs") loadLogs();
     if (name === "history") loadHistory();
-    if (name === "shell" && fit) setTimeout(function () { fit.fit(); }, 30);
+    if (name === "shell") setTimeout(shell.fit, 30);
   }
   tabs.forEach(function (b) { b.addEventListener("click", function () { select(b.dataset.panel); }); });
   $("dw-connect-form").addEventListener("submit", function (event) {
@@ -325,63 +325,14 @@
   }
 
   // --- shell ------------------------------------------------------------------------------------------------------------
-  function loadScript(src) {
-    return new Promise(function (resolve, reject) {
-      var s = document.createElement("script");
-      s.src = src; s.onload = resolve; s.onerror = reject;
-      document.head.appendChild(s);
-    });
-  }
-  function loadXterm() {
-    if (window.Terminal) return Promise.resolve();
-    if (!xtermLoading) {
-      var css = document.createElement("link");
-      css.rel = "stylesheet"; css.href = win.dataset.xtermCss;
-      document.head.appendChild(css);
-      xtermLoading = loadScript(win.dataset.xterm).then(function () { return loadScript(win.dataset.xtermFit); });
-    }
-    return xtermLoading;
-  }
-  function closeShell() {
-    if (socket) { try { socket.close(); } catch (e) {} socket = null; }
-  }
-  function connectShell() {
-    loadXterm().then(function () {
-      if (!term) {
-        var style = getComputedStyle(document.documentElement);
-        term = new window.Terminal({ cursorBlink: true, fontSize: 13, scrollback: 4000,
-          fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-          theme: { background: style.getPropertyValue("--term-bg").trim(), foreground: style.getPropertyValue("--term-fg").trim(),
-                   cursor: style.getPropertyValue("--accent").trim() } });
-        fit = new window.FitAddon.FitAddon();
-        term.loadAddon(fit);
-        term.open($("dw-term"));
-        term.onData(function (text) { if (socket && socket.readyState === 1) socket.send(JSON.stringify({ in: text })); });
-        term.onResize(function (size) { if (socket && socket.readyState === 1) socket.send(JSON.stringify({ size: [size.cols, size.rows] })); });
-        window.addEventListener("resize", function () { if (win.open && panel === "shell" && fit) fit.fit(); });
-      }
-      fit.fit();
-      term.writeln("\x1b[2m" + t("webNote") + "\x1b[0m");
-      var proto = location.protocol === "https:" ? "wss://" : "ws://";
-      socket = new WebSocket(proto + location.host + url("/shell") + "?cols=" + term.cols + "&rows=" + term.rows);
-      socket.binaryType = "arraybuffer";
-      socket.onmessage = function (event) {
-        if (typeof event.data === "string") {
-          var m = {};
-          try { m = JSON.parse(event.data); } catch (e) {}
-          if (m.error) status(err(m.error), true);
-          return;
-        }
-        term.write(new Uint8Array(event.data));
-      };
-      socket.onclose = function (event) {
-        socket = null;
-        if (event.code === 4403) { granted = false; select(panel); return; }
-        if (term) term.writeln("\r\n\x1b[2m" + t("shellClosed") + "\x1b[0m");
-      };
-      term.focus();
-    }, function () { status(err("failed")); });
-  }
+  var shell = DeviceShell.create({
+    box: $("dw-term"),
+    urls: { xterm: win.dataset.xterm, fit: win.dataset.xtermFit, css: win.dataset.xtermCss },
+    note: t("webNote"), closedNote: t("shellClosed"),
+    visible: function () { return win.open && panel === "shell"; },
+    denied: function () { granted = false; select(panel); },
+    failed: function (code) { status(err(code), true); }
+  });
 
   // --- files: an explorer ---------------------------------------------------------------------------------------------
   function size(n) {

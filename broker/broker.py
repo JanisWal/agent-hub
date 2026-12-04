@@ -268,6 +268,15 @@ def _sudo_refused(out: str) -> bool:
 
 
 # --- ops -----------------------------------------------------------------------------------------------------------
+def scope_of(address: str) -> str:
+    """Where an address is: "home" (a private address), "tailnet" (Tailscale's range) or "internet". The setup assistant
+    trusts the host key of the first two by itself and asks for the third."""
+    ip = ipaddress.ip_address(address)
+    if ip in CGNAT:
+        return "tailnet"
+    return "home" if ip.is_private or ip.is_link_local else "internet"
+
+
 async def op_hostkey(device: dict, args: dict) -> dict:
     """Read the device's host key (no login), for the user to compare and trust. A user may do it 30 times an hour: else
     the hub would be a way to look at what answers on other people's addresses."""
@@ -284,7 +293,7 @@ async def op_hostkey(device: dict, args: dict) -> dict:
     if key is None:
         raise BrokerError("unreachable")
     return {"key": key.export_public_key("openssh").decode().strip(), "fingerprint": key.get_fingerprint("sha256"),
-            "address": address}
+            "address": address, "scope": scope_of(address)}
 
 
 async def op_resolve(device: dict, args: dict) -> dict:

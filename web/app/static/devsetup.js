@@ -1,23 +1,32 @@
-// The setup assistant of a device: one step at a time with "back" and "next", opened after a new
-// device and from the device window, never by itself. Steps: system and SSH user, switch on SSH, own user, access
-// (three ways to get a key onto the device: a password used once, a key made here whose public line is put on the
-// device, or an own key; then an optional password for the human), rights for the buttons (or the
-// Windows module for updates), password sign-in off (optional), test. The host key is trusted before the access step,
-// so a password is never sent to a host that was not checked. Commands come from the
-// server (routes/devices.py /setup, device_profiles.py) with the device's values put in; each has a copy button.
-// Texts from data-* of the dialog (i18n.py). Needs core.js and devices.js (DeviceUI).
+// The setup assistant of a device: one step at a time with "back" and "next", opened right after a new device and from
+// the device window. Steps: system, switch on SSH, access (user, then one of three ways to give the server a key: a
+// password used once, a key made here whose public line is put on the device, an own key; the host key is taken over
+// here, see ensureHost), then the steps that need a connection (own user, rights for the buttons, the Windows module)
+// beside the device's shell, and the test of what the device can do. Commands come from the server (routes/devices.py
+// /setup, device_profiles.py) with the device's values put in; each has a copy button and, in the shell steps, an arrow
+// that puts it into the shell without running it. Texts from data-* of the dialog (i18n.py). Needs core.js, devices.js
+// (DeviceUI) and devshell.js.
 (function () {
   "use strict";
   var wiz = document.getElementById("device-wizard");
-  if (!wiz || !window.DeviceUI) return;
+  if (!wiz || !window.DeviceUI || !window.DeviceShell) return;
   var UI = window.DeviceUI;
   var steps = Array.prototype.slice.call(wiz.querySelectorAll(".wiz-step"));
-  var device = null, guide = {}, index = 0, pendingFp = "", onDone = null;
+  var device = null, guide = {}, index = 0, pendingFp = "", onDone = null, hostOk = false, granting = false;
   function $(id) { return document.getElementById(id); }
   function t(name) { return wiz.dataset[name] || ""; }
   function url(rest) { return "/devices/" + device.id + rest; }
   function fail(code) { var e = $("wiz-error"); e.textContent = code ? UI.errorText(code, wiz) : ""; e.hidden = !code; }
   function state(id, text) { $(id).textContent = text || ""; }
+
+  var shell = DeviceShell.create({
+    box: $("wiz-term"),
+    urls: { xterm: wiz.dataset.xterm, fit: wiz.dataset.xtermFit, css: wiz.dataset.xtermCss },
+    note: t("webNote"), closedNote: t("shellClosed"),
+    visible: function () { return wiz.open && !$("wiz-side").hidden; },
+    denied: function () { askGrant(); },
+    failed: function (code) { fail(code); }
+  });
 
   function visible() {   // the guide steps without a command or text for this system are left out
     return steps.filter(function (s) {
@@ -34,22 +43,36 @@
       if (!g) return;
       var h = document.createElement("h3"); h.textContent = g.title; s.appendChild(h);
       var p = document.createElement("p"); p.className = "wiz-text"; p.textContent = g.text; s.appendChild(p);
-      if (g.command) s.appendChild(commandBox(g.command));
+      if (g.command) s.appendChild(commandBox(g.command, s.hasAttribute("data-shell")));
+      if (s.dataset.guide === "user" && g.command) {   // with a new user the server signs in as that user from then on
+        var again = document.createElement("button");
+        again.type = "button"; again.className = "wiz-use-new"; again.textContent = t("useNew");
+        again.addEventListener("click", function () { $("wiz-user").value = ""; show(indexOf("access")); $("wiz-user").focus(); });
+        s.appendChild(again);
+      }
     });
-    var key = guide.key;
     var box = $("wiz-key-cmd");
     box.textContent = "";
-    if (key && key.command) box.appendChild(commandBox(key.command));
+    if (guide.key && guide.key.command) box.appendChild(commandBox(guide.key.command, false));
+    var cmd = $("wiz-fp-cmd");
+    cmd.textContent = "";
+    if (guide.fingerprint && guide.fingerprint.command) cmd.appendChild(commandBox(guide.fingerprint.command, false));
   }
-  function commandBox(command) {
+  function commandBox(command, adoptable) {
     var wrap = document.createElement("div");
     wrap.className = "setup-cmd copy-box";
     var code = document.createElement("code");
     code.textContent = command;
     code.dataset.copyText = "";
     wrap.appendChild(code);
+    if (adoptable) wrap.appendChild($("wiz-adopt-tpl").content.cloneNode(true));
     wrap.appendChild(window.AgentHub.copyButton());   // core.js copies on a click
     return wrap;
+  }
+  function indexOf(name) {
+    var list = visible();
+    for (var i = 0; i < list.length; i++) if (list[i].dataset.step === name) return i;
+    return 0;
   }
 
   function loadGuide(family) {
@@ -83,19 +106,22 @@
     var next = $("wiz-next");
     next.textContent = last ? t("finish") : t("next");
     next.classList.toggle("primary", last || !list[index].querySelector(".primary"));   // one main button per step
+    var withShell = list[index].hasAttribute("data-shell");
+    wiz.classList.toggle("wiz-split", withShell);
+    $("wiz-side").hidden = !withShell;
+    if (withShell) openShell();
     fail("");
     keyState();
   }
   function keyState() {
-    if (!device) return;
-    state("wiz-key-state", device.has_key ? t("keyStored") : "");
-    state("wiz-pass-state", device.has_password ? t("passStored") : "");
+    if (device) state("wiz-key-state", device.has_key ? t("keyStored") : "");
   }
 
   function open(id, done) {
     onDone = done || null;
     device = { id: id };
-    loadDevice().then(function (d) {
+    hostOk = false;
+    return loadDevice().then(function (d) {
       if (!d) return;
       var family = d.os_family || { mac: "macos", windows_pc: "windows", windows_server: "windows" }[d.kind] || "debian";
       var select = $("wiz-family");
@@ -103,11 +129,10 @@
       select.dispatchEvent(new Event("change", { bubbles: true }));
       $("wiz-user").value = d.ssh_user || "";
       $("wiz-port").value = d.ssh_port || 22;
-      state("wiz-host-state", d.host_fp ? t("hostTrusted") : "");
-      $("wiz-fp").hidden = !d.host_fp;
-      $("wiz-fp").textContent = d.host_fp || "";
-      $("wiz-trust").hidden = true;
+      $("wiz-host").hidden = true;
+      state("wiz-check-state", "");
       state("wiz-test-state", "");
+      pickWay("password");
       return loadGuide(family).then(function () {
         if (!wiz.open) wiz.showModal();
         show(0);
@@ -116,9 +141,38 @@
     });
   }
   window.DeviceSetup = { open: open };
+  wiz.addEventListener("close", function () { shell.close(); });
 
   $("wiz-family").addEventListener("change", function () { if (device && wiz.open) loadGuide(this.value).then(function () { show(index); }); });
 
+  // --- the shell beside the steps that need a connection: asks for the hub password once (the server's grant)
+  function openShell() {
+    $("wiz-shell-connect").hidden = true;
+    if (shell.open()) { setTimeout(shell.fit, 50); return; }
+    shell.connect(url("/shell"));
+    setTimeout(shell.fit, 50);
+  }
+  function askGrant() {
+    if (granting) return;
+    granting = true;
+    UI.askPassword(t("passTitle"), t("passText"), function (password) {
+      var body = new FormData();
+      body.append("password", password);
+      return UI.post(url("/grant"), body);
+    }).then(function (answer) {
+      granting = false;
+      if (answer && answer.ok) shell.connect(url("/shell")); else $("wiz-shell-connect").hidden = false;
+    });
+  }
+  $("wiz-shell-connect").addEventListener("click", function () { $("wiz-shell-connect").hidden = true; askGrant(); });
+  wiz.addEventListener("click", function (event) {   // the arrow of a command: into the shell, not run
+    var arrow = event.target.closest ? event.target.closest(".adopt-btn") : null;
+    if (!arrow) return;
+    var text = arrow.closest(".copy-box").querySelector("[data-copy-text]").textContent;
+    if (!shell.type(text)) openShell();
+  });
+
+  // --- save the login (user and port), then go on
   function saveLogin() {
     var body = new FormData();
     body.append("ssh_user", $("wiz-user").value.trim());
@@ -130,8 +184,7 @@
   }
   $("wiz-next").addEventListener("click", function () {
     var list = visible();
-    var current = list[index];
-    var go = current.dataset.step === "system" ? saveLogin() : Promise.resolve(true);
+    var go = list[index].dataset.step === "access" ? saveLogin() : Promise.resolve(true);
     go.then(function (ok) {
       if (!ok) return;
       if (index === visible().length - 1) {
@@ -144,6 +197,41 @@
     });
   });
   $("wiz-back").addEventListener("click", function () { show(index - 1); });
+
+  // --- the host key: a device at home or in the tailnet is taken over at once (nobody could compare it, and the
+  // attacker would have to sit in a network of the owner); one on the internet, or one that changed, waits for a yes
+  // after comparing the fingerprint with what the device itself shows (the command below it).
+  function decide(text, answer) {
+    pendingFp = answer.fingerprint;
+    $("wiz-host-text").textContent = text;
+    $("wiz-fp").textContent = answer.fingerprint + "  ·  " + answer.address;
+    $("wiz-host").hidden = false;
+  }
+  function ensureHost() {
+    if (hostOk || device.host_fp) { hostOk = true; return Promise.resolve(true); }
+    return UI.post(url("/hostkey")).then(function (answer) {
+      if (!answer.ok) { fail(answer.error); return false; }
+      if (answer.same) { hostOk = true; return true; }
+      if (answer.known) { decide(t("hostChanged"), answer); return false; }
+      if (answer.scope === "home" || answer.scope === "tailnet") {
+        pendingFp = answer.fingerprint;
+        return trust().then(function (ok) { if (ok) state("wiz-check-state", t("hostAuto") + " " + answer.fingerprint); return ok; });
+      }
+      decide(t("hostNew"), answer);
+      return false;
+    });
+  }
+  function trust() {
+    var body = new FormData();
+    body.append("fingerprint", pendingFp);
+    return UI.post(url("/trust"), body).then(function (answer) {
+      if (!answer.ok) { fail(answer.error); return false; }
+      hostOk = true;
+      $("wiz-host").hidden = true;
+      return loadDevice().then(function () { return true; });
+    });
+  }
+  $("wiz-trust").addEventListener("click", function () { trust(); });
 
   // --- access: three ways to get the key onto the device, one panel each (a segment slider chooses)
   var wayBox = wiz.querySelector(".wiz-ways");
@@ -161,71 +249,76 @@
   }
   ways.forEach(function (b) { b.addEventListener("click", function () { pickWay(b.dataset.way); }); });
 
+  // Every way needs the user first; a connection also needs the host key.
+  function withLogin(needsHost, work) {
+    fail("");
+    return saveLogin().then(function (ok) {
+      if (!ok) return null;
+      return needsHost ? ensureHost().then(function (trusted) { return trusted ? work() : null; }) : work();
+    });
+  }
+  function check() {
+    state("wiz-check-state", "");
+    return withLogin(true, function () {
+      return UI.post(url("/test")).then(function (answer) {
+        if (!answer.ok) {
+          if (answer.error === "host_key_changed") { hostOk = false; device.host_fp = ""; }
+          fail(answer.error);
+          return false;
+        }
+        state("wiz-check-state", t("connected").replace("{name}", answer.name || ""));
+        return true;
+      });
+    });
+  }
+  $("wiz-check").addEventListener("click", function () {
+    var button = this;
+    button.disabled = true;
+    check().then(function () { button.disabled = false; });
+  });
+
   // Way 1: the password is sealed for the broker in this browser, used once there and never stored.
   $("wiz-setup-key").addEventListener("click", function () {
     var button = this, field = $("wiz-setup-pass");
     if (!field.value) return;
     button.disabled = true;
-    fail("");
-    AgentHub.seal("/devices/sealkey", field.value).then(function (sealed) {
-      field.value = "";
-      if (!sealed.ok) return { ok: false, error: sealed.error === "secret" ? "secret" : "failed" };
-      var body = new FormData();
-      body.append("wrapped", JSON.stringify(sealed.wrapped));
-      return UI.post(url("/setup-key"), body);
-    }).then(function (answer) {
-      button.disabled = false;
-      if (!answer.ok) { fail(answer.error || "failed"); return; }
-      loadDevice().then(function () { return loadGuide($("wiz-family").value); }).then(keyState);
-    });
+    withLogin(true, function () {
+      return AgentHub.seal("/devices/sealkey", field.value).then(function (sealed) {
+        field.value = "";
+        if (!sealed.ok) return { ok: false, error: sealed.error === "secret" ? "secret" : "failed" };
+        var body = new FormData();
+        body.append("wrapped", JSON.stringify(sealed.wrapped));
+        return UI.post(url("/setup-key"), body);
+      }).then(function (answer) {
+        if (!answer.ok) { fail(answer.error || "failed"); return null; }
+        return loadDevice().then(function () { return loadGuide($("wiz-family").value); }).then(function () { keyState(); return check(); });
+      });
+    }).then(function () { button.disabled = false; });
   });
 
   $("wiz-keygen").addEventListener("click", function () {
     var button = this;
     button.disabled = true;
-    UI.post(url("/keygen")).then(function (answer) {
-      button.disabled = false;
-      if (!answer.ok) { fail(answer.error); return; }
-      loadDevice().then(function () { return loadGuide($("wiz-family").value); }).then(keyState);
+    withLogin(false, function () {
+      return UI.post(url("/keygen")).then(function (answer) {
+        if (!answer.ok) { fail(answer.error); return; }
+        return loadDevice().then(function () { return loadGuide($("wiz-family").value); }).then(keyState);
+      });
+    }).then(function () { button.disabled = false; });
+  });
+  $("wiz-key-save").addEventListener("click", function () {
+    var field = $("wiz-key");
+    if (!field.value) return;
+    withLogin(false, function () {
+      return UI.sealSecret(device.id, "key", field.value).then(function (answer) {
+        if (!answer.ok) { fail(answer.error === "bad" ? "secret" : answer.error); return; }
+        field.value = "";
+        return loadDevice().then(keyState);
+      });
     });
   });
-  function saveSecret(kind, value, field) {
-    if (!value) return;
-    UI.sealSecret(device.id, kind, value).then(function (answer) {
-      if (!answer.ok) { fail(answer.error === "bad" ? "secret" : answer.error); return; }
-      field.value = "";
-      loadDevice().then(keyState);
-    });
-  }
-  $("wiz-pass-save").addEventListener("click", function () { saveSecret("password", $("wiz-pass").value, $("wiz-pass")); });
-  $("wiz-key-save").addEventListener("click", function () { saveSecret("key", $("wiz-key").value, $("wiz-key")); });
 
-  // --- host key and test
-  $("wiz-hostkey").addEventListener("click", function () {
-    var button = this;
-    button.disabled = true;
-    fail("");
-    UI.post(url("/hostkey")).then(function (answer) {
-      button.disabled = false;
-      if (!answer.ok) { fail(answer.error); return; }
-      pendingFp = answer.fingerprint;
-      $("wiz-fp").hidden = false;
-      $("wiz-fp").textContent = answer.fingerprint + "  ·  " + answer.address;
-      if (answer.same) { state("wiz-host-state", t("hostSame")); $("wiz-trust").hidden = true; return; }
-      state("wiz-host-state", answer.known ? t("hostChanged") : t("hostNew"));
-      $("wiz-trust").hidden = false;
-    });
-  });
-  $("wiz-trust").addEventListener("click", function () {
-    var body = new FormData();
-    body.append("fingerprint", pendingFp);
-    UI.post(url("/trust"), body).then(function (answer) {
-      if (!answer.ok) { fail(answer.error); return; }
-      $("wiz-trust").hidden = true;
-      state("wiz-host-state", t("hostTrusted"));
-      show(index + 1);
-    });
-  });
+  // --- the test of what the device can do
   $("wiz-test").addEventListener("click", function () {
     var button = this;
     button.disabled = true;

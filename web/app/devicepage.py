@@ -62,82 +62,87 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
 
 <dialog class="dialog device-wizard" id="device-wizard" aria-labelledby="wiz-title" %ERRS%
     data-step="%t.dev_wiz_step%" data-next="%t.dev_wiz_next%" data-finish="%t.dev_wiz_finish%"
-    data-key-stored="%t.devices_key_stored%" data-pass-stored="%t.dev_pass_stored%" data-host-new="%t.dev_host_new%"
-    data-host-same="%t.dev_host_same%" data-host-changed="%t.dev_host_changed%" data-host-trusted="%t.dev_host_trusted%"
-    data-sudo-ok="%t.dev_sudo_ok%" data-sudo-no="%t.dev_sudo_no%">
+    data-key-stored="%t.devices_key_stored%" data-connected="%t.dev_wiz_connected%" data-use-new="%t.dev_wiz_use_new%"
+    data-host-auto="%t.dev_wiz_host_auto%" data-host-new="%t.dev_wiz_host_new%" data-host-changed="%t.dev_wiz_host_changed%"
+    data-sudo-ok="%t.dev_sudo_ok%" data-sudo-no="%t.dev_sudo_no%"
+    data-web-note="%t.dev_web_note%" data-shell-closed="%t.dev_shell_closed%" data-pass-title="%t.dev_pass_title%"
+    data-pass-text="%t.dev_wiz_shell_pass%" data-xterm="%XTERM%" data-xterm-fit="%XTERM_FIT%" data-xterm-css="%XTERM_CSS%">
   <header class="wiz-head">
     <h2 id="wiz-title" tabindex="-1">%t.dev_setup%</h2>
     <button class="icon-button card-btn" type="button" data-close aria-label="%t.close%" data-tip="%t.close%">%CROSS%</button>
   </header>
   <div class="wiz-progress" aria-hidden="true"><ol class="wiz-dots" id="wiz-dots"></ol><span class="wiz-count" id="wiz-count"></span></div>
-  <section class="wiz-step" data-step="system">
-    <h3>%t.dev_wiz_system%</h3>
-    <p class="wiz-text">%t.dev_wiz_system_text%</p>
-    <label class="setting has-select">
-      <span class="setting-label">%t.dev_system%</span>
-      <select id="wiz-family">%FAMILIES%</select>
-      %CHEVRON%
-    </label>
-    <div class="dev-pair dev-pair-small">
-      <label>%t.dev_user%<input id="wiz-user" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="agenthub"></label>
-      <label>%t.dev_port%<input id="wiz-port" inputmode="numeric" maxlength="5" autocomplete="off" value="22"></label>
+  <div class="wiz-body">
+    <div class="wiz-main">
+      <section class="wiz-step" data-step="system">
+        <h3>%t.dev_wiz_system%</h3>
+        <p class="wiz-text">%t.dev_wiz_system_text%</p>
+        <label class="setting has-select">
+          <span class="setting-label">%t.dev_system%</span>
+          <select id="wiz-family">%FAMILIES%</select>
+          %CHEVRON%
+        </label>
+      </section>
+      <section class="wiz-step" data-step="guide" data-guide="ssh_on"></section>
+      <section class="wiz-step" data-step="access">
+        <h3>%t.dev_wiz_key_title%</h3>
+        <p class="wiz-text">%t.dev_wiz_access_text%</p>
+        <div class="dev-pair dev-pair-small">
+          <label>%t.dev_user%<input id="wiz-user" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="pi"></label>
+          <label>%t.dev_port%<input id="wiz-port" inputmode="numeric" maxlength="5" autocomplete="off" value="22"></label>
+        </div>
+        <div class="wiz-host" id="wiz-host" hidden>
+          <p class="wiz-text" id="wiz-host-text"></p>
+          <code class="wiz-fp" id="wiz-fp"></code>
+          <div id="wiz-fp-cmd"></div>
+          <div class="wiz-actions"><button type="button" class="primary" id="wiz-trust">%t.dev_trust%</button></div>
+        </div>
+        <div class="file-tabs wiz-ways" role="tablist"><span class="file-thumb" aria-hidden="true"></span>
+          <button class="file-tab" type="button" role="tab" data-way="password" aria-selected="true"><span class="file-tab-label">%t.dev_way_password%</span></button>
+          <button class="file-tab" type="button" role="tab" data-way="make" aria-selected="false"><span class="file-tab-label">%t.dev_way_make%</span></button>
+          <button class="file-tab" type="button" role="tab" data-way="own" aria-selected="false"><span class="file-tab-label">%t.dev_way_own%</span></button>
+        </div>
+        <div class="wiz-way" data-way="password">
+          <p class="wiz-text">%t.dev_way_password_text%</p>
+          <div class="wiz-inline"><input type="password" id="wiz-setup-pass" maxlength="256" autocomplete="off" aria-label="%t.dev_way_password_label%" placeholder="%t.dev_wiz_pass_placeholder%">
+            <button type="button" class="primary" id="wiz-setup-key">%t.dev_way_password_go%</button></div>
+        </div>
+        <div class="wiz-way" data-way="make" hidden>
+          <p class="wiz-text">%t.dev_way_make_text%</p>
+          <div class="wiz-actions"><button type="button" class="primary" id="wiz-keygen">%t.dev_keygen%</button></div>
+          <div id="wiz-key-cmd"></div>
+        </div>
+        <div class="wiz-way" data-way="own" hidden>
+          <p class="wiz-text">%t.dev_way_own_text%</p>
+          <textarea class="device-key" id="wiz-key" maxlength="%MAX_KEY%" autocomplete="off" autocapitalize="off" spellcheck="false" rows="4" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
+          <div class="wiz-inline"><button type="button" class="primary" id="wiz-key-save">%t.save%</button></div>
+        </div>
+        <p class="wiz-state" id="wiz-key-state" role="status"></p>
+        <div class="wiz-actions"><button type="button" id="wiz-check">%t.dev_check%</button></div>
+        <p class="wiz-state" id="wiz-check-state" role="status"></p>
+      </section>
+      <section class="wiz-step" data-step="guide" data-guide="user" data-shell></section>
+      <section class="wiz-step" data-step="guide" data-guide="sudoers" data-shell></section>
+      <section class="wiz-step" data-step="guide" data-guide="modules" data-shell></section>
+      <section class="wiz-step" data-step="test">
+        <h3>%t.setup_title_test%</h3>
+        <p class="wiz-text">%t.dev_wiz_test_text%</p>
+        <div class="wiz-actions"><button type="button" class="primary" id="wiz-test">%t.dev_test%</button></div>
+        <p class="wiz-state" id="wiz-test-state" role="status"></p>
+      </section>
+      <p class="error" role="alert" id="wiz-error" hidden></p>
+      <div class="actions wiz-nav">
+        <button type="button" id="wiz-back">%t.dev_wiz_back%</button>
+        <button type="button" id="wiz-next">%t.dev_wiz_next%</button>
+      </div>
     </div>
-  </section>
-  <section class="wiz-step" data-step="guide" data-guide="ssh_on"></section>
-  <section class="wiz-step" data-step="guide" data-guide="user"></section>
-  <section class="wiz-step" data-step="hostkey">
-    <h3>%t.dev_wiz_hostkey%</h3>
-    <p class="wiz-text">%t.dev_connection_info%</p>
-    <div class="wiz-actions"><button type="button" class="primary" id="wiz-hostkey">%t.dev_hostkey%</button></div>
-    <p class="wiz-state" id="wiz-host-state" role="status"></p>
-    <code class="wiz-fp" id="wiz-fp" hidden></code>
-    <div class="wiz-actions"><button type="button" class="primary" id="wiz-trust" hidden>%t.dev_trust%</button></div>
-  </section>
-  <section class="wiz-step" data-step="access">
-    <h3>%t.dev_wiz_key_title%</h3>
-    <p class="wiz-text">%t.dev_wiz_access_text%</p>
-    <div class="file-tabs wiz-ways" role="tablist"><span class="file-thumb" aria-hidden="true"></span>
-      <button class="file-tab" type="button" role="tab" data-way="password" aria-selected="true"><span class="file-tab-label">%t.dev_way_password%</span></button>
-      <button class="file-tab" type="button" role="tab" data-way="make" aria-selected="false"><span class="file-tab-label">%t.dev_way_make%</span></button>
-      <button class="file-tab" type="button" role="tab" data-way="own" aria-selected="false"><span class="file-tab-label">%t.dev_way_own%</span></button>
-    </div>
-    <div class="wiz-way" data-way="password">
-      <p class="wiz-text">%t.dev_way_password_text%</p>
-      <div class="wiz-inline"><input type="password" id="wiz-setup-pass" maxlength="256" autocomplete="off" aria-label="%t.dev_way_password_label%" placeholder="%t.dev_wiz_pass_placeholder%">
-        <button type="button" class="primary" id="wiz-setup-key">%t.dev_way_password_go%</button></div>
-    </div>
-    <div class="wiz-way" data-way="make" hidden>
-      <p class="wiz-text">%t.dev_way_make_text%</p>
-      <div class="wiz-actions"><button type="button" class="primary" id="wiz-keygen">%t.dev_keygen%</button></div>
-      <div id="wiz-key-cmd"></div>
-    </div>
-    <div class="wiz-way" data-way="own" hidden>
-      <p class="wiz-text">%t.dev_way_own_text%</p>
-      <textarea class="device-key" id="wiz-key" maxlength="%MAX_KEY%" autocomplete="off" autocapitalize="off" spellcheck="false" rows="4" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
-      <div class="wiz-inline"><button type="button" class="primary" id="wiz-key-save">%t.save%</button></div>
-    </div>
-    <p class="wiz-state" id="wiz-key-state" role="status"></p>
-  </section>
-  <section class="wiz-step" data-step="password">
-    <h3>%t.dev_wiz_pass_title%</h3>
-    <p class="wiz-text">%t.dev_wiz_password_text%</p>
-    <div class="wiz-inline"><input type="password" id="wiz-pass" maxlength="256" autocomplete="new-password" aria-label="%t.dev_auth_password%" placeholder="%t.dev_wiz_pass_placeholder%">
-      <button type="button" id="wiz-pass-save">%t.save%</button></div>
-    <p class="wiz-state" id="wiz-pass-state" role="status"></p>
-  </section>
-  <section class="wiz-step" data-step="guide" data-guide="sudoers"></section>
-  <section class="wiz-step" data-step="guide" data-guide="modules"></section>
-  <section class="wiz-step" data-step="test">
-    <h3>%t.setup_title_test%</h3>
-    <p class="wiz-text">%t.dev_wiz_test_text%</p>
-    <div class="wiz-actions"><button type="button" class="primary" id="wiz-test">%t.dev_test%</button></div>
-    <p class="wiz-state" id="wiz-test-state" role="status"></p>
-  </section>
-  <p class="error" role="alert" id="wiz-error" hidden></p>
-  <div class="actions wiz-nav">
-    <button type="button" id="wiz-back">%t.dev_wiz_back%</button>
-    <button type="button" id="wiz-next">%t.dev_wiz_next%</button>
+    <aside class="wiz-side" id="wiz-side" hidden aria-label="%t.dev_wiz_shell%">
+      <h3>%t.dev_wiz_shell%</h3>
+      <div class="dw-term" id="wiz-term"></div>
+      <div class="wiz-actions"><button type="button" id="wiz-shell-connect" hidden>%t.dev_connect%</button></div>
+    </aside>
   </div>
+  <template id="wiz-adopt-tpl">%ADOPT_BUTTON%</template>
 </dialog>
 
 <dialog class="dialog device-window" id="device-window" aria-labelledby="dw-name" %ERRS%
@@ -334,7 +339,7 @@ def dialogs(lang: str) -> str:
                  f'<span>{esc(i18n.t(lang, "dev_action_" + a))}</span></label>' for a in devicestore.AI_CHOICES)
     return fill(
         DIALOGS, lang, FIELDS_NEW=_fields(lang), ERRS=_errs(lang), NAMES=_names(lang), AI_CHOICES=ai,
-        CHEVRON=icon("chevron_down"), CROSS=icon("cross"), COPY_BUTTON=ui.copy_button(lang), PENCIL=icon("pencil"),
+        CHEVRON=icon("chevron_down"), CROSS=icon("cross"), COPY_BUTTON=ui.copy_button(lang), ADOPT_BUTTON=ui.adopt_button(lang), PENCIL=icon("pencil"),
         TERMINAL=icon("terminal"), FOLDER=icon("folder"), LIST=icon("list"), NOTE=icon("note"), PLUS=icon("plus"),
         ARROW_LEFT=icon("arrow_left"), REFRESH=icon("refresh"), POWER=icon("power"), UPDATE=icon("update"),
         FOLDER_E=esc(icon("folder")), FILE_E=esc(icon("file")), PENCIL_E=esc(icon("pencil")), TRASH_E=esc(icon("trash")),
