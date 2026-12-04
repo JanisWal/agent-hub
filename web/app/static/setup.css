@@ -26,7 +26,6 @@
 .setup-value, .setup-name, .setup-dots { -webkit-user-select: none; user-select: none; }
 @media (max-width: 520px) { .glass.setup { padding: calc(var(--space) * 3); } }
 /* `hidden` must win over the display of .actions and friends (the second row of buttons appears only after saving). */
-.setup [hidden] { display: none !important; }
 .setup-back { display: block; margin: -8px 0 12px auto; width: max-content; }
 .setup-way-title, .setup-way-text, .setup-badge, .setup-pem-name { -webkit-user-select: none; user-select: none; }
 

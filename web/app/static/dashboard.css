@@ -94,7 +94,6 @@ a.pager-arrow:hover { color: var(--text); }
 
 /* ===== Pages of tiles and dragging between pages ===== */
 /* ===== Pages of tiles and dragging between pages ===== */
-.grid[hidden], .pager[hidden] { display: none; }
 .grid { min-height: calc(190px * 2 + var(--space) * 3); } /* an empty new page still catches the drop */
 .dragging-tile .tile.plus, .dragging-tile .tile.ghost { opacity: 0; }
 .edge {

@@ -27,7 +27,7 @@ DASHBOARD = """<div class="dash">
     <div class="actions">
       <button type="button" data-close>%t.cancel%</button>
       <button class="primary" type="submit">%t.create%</button>
-      <button class="icon-box" type="button" id="import-open" data-tip="%t.project_import%" aria-label="%t.project_import%">%ICON_UPLOAD%</button>
+      <button class="icon-box same" type="button" id="import-open" data-tip="%t.project_import%" aria-label="%t.project_import%">%ICON_UPLOAD%</button>
     </div>
   </form>
   <div class="import-box">
