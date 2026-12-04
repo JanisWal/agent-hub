@@ -41,7 +41,7 @@ import asyncssh
 import pyrage
 
 from . import device_profiles as profiles
-from . import tailnet_api
+from . import sealbox, tailnet_api
 
 PORT = int(os.environ.get("HUB_BROKER_PORT", "7000"))
 MAX_LINE = 256 * 1024                # one JSON line (a file chunk is 128 KB before base64)
@@ -406,37 +406,24 @@ async def op_logs(device: dict, args: dict) -> dict:
     return {"text": out[-MAX_LOG:]}
 
 
-# --- end to end from the browser (17.11.2026): a pasted key or password is encrypted in the browser with WebCrypto
-# (AES-256-GCM, its key wrapped with RSA-OAEP SHA-256 to this broker's public key) and only opened here, then sealed
-# with age at once. Cloudflare and the web service see ciphertext only. The RSA key pair lives in memory, made at
-# start: after a restart the page simply fetches the new public key.
-_BROWSER = {}
+# --- end to end from the browser: a pasted key or password is encrypted in the browser with WebCrypto and only opened
+# here (sealbox.py, shared with the runner), then sealed with age at once. Cloudflare and the web service see ciphertext
+# only. The RSA key pair lives in memory, made at start: after a restart the page simply fetches the new public key.
+_BOX = sealbox.Box()
 
 
 def _browser_key():
-    if "private" not in _BROWSER:
-        from cryptography.hazmat.primitives.asymmetric import rsa
-        _BROWSER["private"] = rsa.generate_private_key(public_exponent=65537, key_size=3072)
-    return _BROWSER["private"]
+    return _BOX._key()
 
 
 async def op_browser_key(device: dict, args: dict) -> dict:
-    from cryptography.hazmat.primitives import serialization
-    spki = _browser_key().public_key().public_bytes(serialization.Encoding.DER,
-                                                    serialization.PublicFormat.SubjectPublicKeyInfo)
-    return {"spki": base64.b64encode(spki).decode("ascii")}
+    return {"spki": _BOX.public_spki()}
 
 
 def open_from_browser(wrapped: dict) -> str:
-    from cryptography.hazmat.primitives import hashes
-    from cryptography.hazmat.primitives.asymmetric import padding
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     try:
-        aes = _browser_key().decrypt(base64.b64decode(wrapped["k"]), padding.OAEP(
-            mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
-        clear = AESGCM(aes).decrypt(base64.b64decode(wrapped["iv"]), base64.b64decode(wrapped["c"]), None)
-        return clear.decode("utf-8")
-    except Exception:
+        return _BOX.open(wrapped)
+    except sealbox.SealError:
         raise BrokerError("secret") from None
 
 

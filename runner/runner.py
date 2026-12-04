@@ -35,7 +35,7 @@ from pathlib import Path
 import threading
 from contextlib import contextmanager
 
-from . import adapters, apikeys, codex, custom, jobnet, launcher, login, mistral, models, tokens, view, workspace
+from . import adapters, apikeys, codex, custom, jobnet, launcher, login, mistral, models, sealbox, tokens, view, workspace
 
 LOGIN_TIMEOUT_AFTER_CODE = 90   # seconds Claude Code gets to accept the code
 LINK_TIMEOUT = 30               # seconds until the sign-in prints its link
@@ -245,6 +245,8 @@ class Runner:
                  clock=time.time, run_chat=None, run_power=None, keys=None, verifiers=None, work=None,
                  run_agent=None, background: bool = True, views=None, docker=None, ooms=None, networks=None):
         self.api = api
+        self.box = sealbox.Box()     # AI keys sealed in the browser are opened with this (sealbox.py)
+        self._shared = None          # when the public key was last told to the hub
         # Every container of a job runs on a network of its own (jobnet.py); main() passes the real one. Without it a
         # command keeps the placeholder network, which does not exist, so no container could start on a shared one.
         self.networks = networks or jobnet.Unchanged()
@@ -410,9 +412,33 @@ class Runner:
         return subprocess.CompletedProcess(command, proc.returncode, "".join(lines), "")
 
     # --- API keys (web/app/ai_link.py): check a pasted key with the provider, keep it encrypted, delete old ones
+    SHARE_KEY_EVERY = 300   # seconds between two times the runner tells the hub its public key (the hub keeps it)
+
+    def share_key(self) -> None:
+        """Tell the hub the public key the browser seals AI keys with (sealbox.py); it is kept there, so a restart of the
+        hub does not lose it. A failure is tried again at the next step."""
+        now = time.monotonic()
+        if self._shared is not None and now - self._shared < self.SHARE_KEY_EVERY:
+            return
+        try:
+            self.api.call("POST", "/runner/sealkey", spki=self.box.public_spki())
+            self._shared = now
+        except Exception as error:   # the hub is away or does not know the route yet
+            print(f"runner: could not share the sealing key: {type(error).__name__}", file=sys.stderr, flush=True)
+
+    def _key_of(self, item: dict) -> str:
+        """The key of a claimed item: sealed in the browser (opened here) or, from a page without WebCrypto, as typed."""
+        wrapped = item.get("wrapped")
+        if isinstance(wrapped, dict):
+            try:
+                return self.box.open(wrapped).strip()
+            except sealbox.SealError:
+                return ""
+        return str(item.get("key") or "")
+
     def handle_keys(self) -> None:
         for item in self.api.call("POST", "/runner/keys/claim").get("keys", []):
-            user_id, provider, api_key = int(item["user_id"]), item["provider"], item["key"]
+            user_id, provider, api_key = int(item["user_id"]), item["provider"], self._key_of(item)
             adapter = self.verifiers.get(provider)
             success = False
             if adapter is not None and tokens.KEY_PATTERNS.get(provider) and tokens.KEY_PATTERNS[provider].fullmatch(api_key):
@@ -1025,6 +1051,7 @@ class Runner:
             print("runner: waking timed out", file=sys.stderr, flush=True)
 
     def step(self) -> None:
+        self.share_key()
         self.handle_hello()
         self.handle_host()
         self.handle_wake()

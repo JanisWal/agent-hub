@@ -17,6 +17,7 @@ API in the OpenAI chat format and the model name there. They are no secret and s
 where the owner listed them (netaddresses.py; `route_in`: lan); the gateway and the runner check the address again
 (runner/egress.py, runner/custom.py).
 """
+import json
 import re
 import sqlite3
 import time
@@ -43,6 +44,8 @@ KEYS = {"mistral": KEY, **{slot: re.compile(r"[!-~]{1,400}") for slot in SLOTS},
 NO_KEY = "-"                                        # the own AI needs no key (runner/tokens.NO_KEY)
 ENDPOINT = re.compile(r"https?://[A-Za-z0-9.-]{1,253}(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~/-]{0,200})?")   # = tokens.ENDPOINT
 REMOTE_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}")                                   # = launcher._REMOTE_MODEL
+
+SEALED = "sealed:"   # a key sealed in the browser for the runner (sealbox.py): the hub only carries the box
 
 # (user, provider) -> (key, forget at, endpoint, model, name); memory of this process only
 _keys: dict[tuple[int, str], tuple[str, int, str, str, str]] = {}
@@ -130,14 +133,48 @@ def _save(conn: sqlite3.Connection, user_id: int, provider: str, new_status: str
     )
 
 
+def set_sealkey(spki: str) -> bool:
+    """Runner: the public key the browser seals AI keys with. It is no secret, kept in the database so a restart of
+    the hub does not lose it. False for something that is not a key."""
+    if not re.fullmatch(r"[A-Za-z0-9+/=]{300,1000}", spki or ""):
+        return False
+    with db.connect() as conn:
+        conn.execute("INSERT INTO server_settings (key, value) VALUES ('runner.sealkey', ?)"
+                     " ON CONFLICT(key) DO UPDATE SET value = excluded.value", (spki,))
+    return True
+
+
+def sealkey() -> str:
+    """The public key for sealing in the browser; empty until the runner has told it."""
+    with db.connect() as conn:
+        row = conn.execute("SELECT value FROM server_settings WHERE key = 'runner.sealkey'").fetchone()
+    return row["value"] if row else ""
+
+
+def sealed_box(text: str) -> str:
+    """A box sealed in the browser ({"k", "iv", "c"} as JSON), checked for its shape only (the runner opens it and checks
+    the key itself); "" if it is not one."""
+    try:
+        box = json.loads(text)
+    except ValueError:
+        return ""
+    if not isinstance(box, dict) or set(box) != {"k", "iv", "c"} or not all(
+            isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9+/=]{1,2000}", v) for v in box.values()):
+        return ""
+    return json.dumps(box, separators=(",", ":"), sort_keys=True)
+
+
 def submit_key(user_id: int, provider: str, key: str, now: int | None = None, endpoint: str = "",
-               model: str = "", label: str = "") -> bool:
+               model: str = "", label: str = "", wrapped: str = "") -> bool:
     """The user pasted a key (connect, or a new key after "expired"). ValueError("key") for something that is not a
     key; False while a check of an earlier key is still running. A key that works replaces the old one.
     The own AI also needs `endpoint` and `model`: ValueError("endpoint") or ("model") for bad ones, ("network") for an
     address in the server's network or plain http that the owner did not list (netaddresses.py); its key may be empty."""
     _check_provider(provider)
-    key = key.strip()
+    sealed = sealed_box(wrapped) if wrapped else ""
+    if wrapped and not sealed:
+        raise ValueError("key")
+    key = SEALED + sealed if sealed else key.strip()
     endpoint, model = endpoint.strip().rstrip("/"), model.strip()
     label = " ".join(label.split())[:40]
     if is_custom(provider):
@@ -146,7 +183,7 @@ def submit_key(user_id: int, provider: str, key: str, now: int | None = None, en
             raise ValueError("model")
         if not ENDPOINT.fullmatch(endpoint):
             raise ValueError("endpoint")
-    if not KEYS[provider].fullmatch(key):
+    if not sealed and not KEYS[provider].fullmatch(key):
         raise ValueError("key")
     now = int(now if now is not None else time.time())
     with db.connect() as conn:
@@ -210,7 +247,11 @@ def take_keys(now: int | None = None) -> list[dict]:
     taken = []
     for (user_id, provider), (key, until, endpoint, _model, label) in list(_keys.items()):
         if until >= now and status(user_id, provider, now) == "connecting":
-            item = {"user_id": user_id, "provider": provider, "key": key}
+            item = {"user_id": user_id, "provider": provider}
+            if key.startswith(SEALED):   # the runner opens it and checks the key itself
+                item["wrapped"] = json.loads(key[len(SEALED):])
+            else:
+                item["key"] = key
             if is_custom(provider):   # the key stays until `complete`: endpoint and model are taken over with it
                 with db.connect() as conn:
                     item.update(endpoint=endpoint, lan=netaddresses.allows(conn, user_id, endpoint))
@@ -220,7 +261,7 @@ def take_keys(now: int | None = None) -> list[dict]:
             taken.append(item)
         else:
             del _keys[(user_id, provider)]
-    return [t for t in taken if t["key"]]
+    return [t for t in taken if t.get("key") or t.get("wrapped")]
 
 
 def complete(user_id: int, provider: str, ok: bool, now: int | None = None) -> bool:
