@@ -196,13 +196,13 @@ TITLE_MENU = """<div class="title-wrap">
     <label>%t.project_name%<input name="name" required maxlength="%MAX_NAME%" autocomplete="off" value="%NAME%"></label>
     <label>%t.project_description%<textarea name="description" maxlength="%MAX_DESCRIPTION%" rows="4"
       placeholder="%t.project_description_placeholder%">%DESCRIPTION%</textarea></label>
-    <p class="title-extra"><button class="link" type="button" data-export-project>%t.project_export%</button></p>
-    <p class="muted" role="status" data-export-project-note hidden data-wait="%t.project_export_wait%"
-       data-nocode="%t.project_export_nocode%"></p>
     <div class="actions">
       <button type="button" data-close>%t.cancel%</button>
       <button class="primary" type="submit">%t.save%</button>
+      <button class="icon-box" type="button" data-export-project data-tip="%t.project_export%" aria-label="%t.project_export%">%ICON_DOWNLOAD%</button>
     </div>
+    <p class="muted" role="status" data-export-project-note hidden data-wait="%t.project_export_wait%"
+       data-nocode="%t.project_export_nocode%"></p>
   </form>
 </div>"""
 
@@ -218,6 +218,7 @@ def title_html(project: Project, lang: str = "de") -> str:
         DESCRIPTION=esc(project.description),
         MAX_NAME=str(MAX_NAME),
         MAX_DESCRIPTION=str(MAX_DESCRIPTION),
+        ICON_DOWNLOAD=icon("download"),
     )
 
 

@@ -29,10 +29,12 @@ code of a repository somebody gave him.
 import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import stat
 import time
+import unicodedata
 import zipfile
 from collections.abc import Iterator
 from pathlib import Path
@@ -109,6 +111,30 @@ def _snapshot(user_id: int, project_id: int) -> dict | None:
                      for r in conn.execute("SELECT * FROM chat_archive WHERE project_id = ? AND user_id = ? ORDER BY id",
                                            (project_id, user_id))],
         }
+
+
+# The file a person downloads: `<brand>-<project name>.hubproject`. A ZIP inside, but not called .zip: Safari on a Mac
+# opens a .zip by itself and leaves a folder; the import takes either. Letters of other languages are written in plain
+# ASCII (ä as ae, é as e) so no program, upload form or file system has a problem with the name.
+FILE_PREFIX = "Hub"
+FILE_EXTENSION = ".hubproject"
+_SPELLED = {"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "æ": "ae", "Æ": "Ae", "œ": "oe",
+            "Œ": "Oe", "ø": "o", "Ø": "O", "đ": "d", "Đ": "D", "ð": "d", "Ð": "D", "þ": "th", "Þ": "Th", "ł": "l", "Ł": "L",
+            "ı": "i", "ħ": "h"}
+
+
+def file_slug(text: str, limit: int = 40, fallback: str = "Projekt") -> str:
+    """A name made of letters and digits only, words joined by hyphens: "Küche & Bäder" gives "Kueche-Baeder"."""
+    spelled = unicodedata.normalize("NFKD", "".join(_SPELLED.get(ch, ch) for ch in text))
+    plain = "".join(ch for ch in spelled if not unicodedata.combining(ch))
+    return re.sub(r"[^A-Za-z0-9]+", "-", plain).strip("-")[:limit].strip("-") or fallback
+
+
+def download_name(user_id: int, project_id: int) -> str | None:
+    """The file name of the project's export, None if the project is not the user's."""
+    with db.connect() as conn:
+        row = conn.execute("SELECT name FROM projects WHERE id = ? AND user_id = ?", (project_id, user_id)).fetchone()
+    return None if row is None else f"{FILE_PREFIX}-{file_slug(row['name'])}{FILE_EXTENSION}"
 
 
 def export_stream(user_id: int, project_id: int, code_zip: Path | None = None) -> Iterator[bytes] | None:

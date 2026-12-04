@@ -153,9 +153,10 @@ html.splitting, html.splitting * { cursor: row-resize !important; -webkit-user-s
 /* The drop-down at the pencil next to the title (name and description of the project). */
 .title-menu { position: absolute; top: calc(100% + 10px); left: 50%; translate: -50% 0; z-index: 25; width: min(520px, calc(100vw - 32px)); max-width: none; padding: 20px 22px 18px; border-radius: calc(28px * var(--round)); }
 .title-menu label { margin-bottom: calc(var(--space) * 1.5); }
-.title-menu .actions { margin-top: var(--space); }
-.title-menu .title-extra { margin: 0 0 var(--space); }
-.title-menu [data-export-project-note] { margin: 0 0 var(--space); font-size: 0.88rem; }
+.title-menu .actions { margin-top: var(--space); align-items: center; }
+.title-menu .actions > button:not(.icon-box) { flex: 0 1 108px; min-height: 40px; }   /* narrower than a dialog's buttons: the export sign has room beside them */
+.title-menu .actions > .icon-box { margin-left: auto; }
+.title-menu [data-export-project-note] { margin: var(--space) 0 0; font-size: 0.88rem; }
 textarea {
   display: block; width: 100%; min-height: 110px; margin-top: var(--space); padding: 12px calc(var(--space) * 2);
   font: inherit; font-size: 1rem; line-height: 1.45; color: var(--text); caret-color: var(--accent); resize: vertical;

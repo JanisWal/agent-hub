@@ -27,18 +27,17 @@ DASHBOARD = """<div class="dash">
     <div class="actions">
       <button type="button" data-close>%t.cancel%</button>
       <button class="primary" type="submit">%t.create%</button>
+      <button class="icon-box" type="button" id="import-open" data-tip="%t.project_import%" aria-label="%t.project_import%">%ICON_UPLOAD%</button>
     </div>
   </form>
   <div class="import-box">
-    <button class="link" type="button" id="import-open">%t.project_import%</button>
-    <input type="file" id="import-file" accept=".zip,application/zip" hidden>
+    <input type="file" id="import-file" accept=".hubproject,.zip,application/zip,application/octet-stream" hidden>
     <p class="muted" id="import-note" role="status" hidden data-uploading="%t.import_uploading%"
        data-building="%t.import_building%" data-code="%t.import_code%" data-failed="%t.import_failed%"
        data-failed-bad_zip="%t.import_failed_bad_zip%" data-failed-bad_format="%t.import_failed_bad_format%"
        data-failed-newer="%t.import_failed_newer%" data-failed-unsafe="%t.import_failed_unsafe%"
        data-failed-too_big="%t.import_failed_too_big%" data-failed-disk="%t.import_failed_disk%"
        data-failed-busy="%t.import_failed_busy%" data-failed-code="%t.import_failed_code%"></p>
-    <p class="muted import-hint">%t.project_import_note%</p>
   </div>
 </dialog>
 <dialog class="dialog danger" id="delete-dialog">
@@ -165,4 +164,5 @@ def render(user: User, layout: list[list[Project]], page: int, first_project: bo
         PAGER=_pager(lang, page, len(pages)),
         EDGE_LEFT=icon("triangle_left"),
         EDGE_RIGHT=icon("triangle_right"),
+        ICON_UPLOAD=icon("upload"),
     )
