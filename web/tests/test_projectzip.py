@@ -81,6 +81,11 @@ class RoundTripTest(Base):
             conn.execute("UPDATE board_items SET status = 'trash' WHERE id = ?", (trash.id,))
             conn.execute("INSERT INTO chat_archive (user_id, project_id, prompt, answer, status, model, effort, created_at,"
                          " answered_at) VALUES (?, ?, 'Frage?', 'Antwort.', 'done', 'sonnet', 'high', 5, 6)", (self.a.id, source.id))
+            conn.execute("INSERT INTO chat_messages (user_id, project_id, prompt, answer, status, model, effort, created_at)"
+                         " VALUES (?, ?, 'Und jetzt?', 'Jetzt das Relais.', 'done', 'sonnet', 'high', 9)", (self.a.id, source.id))
+            conn.execute("INSERT INTO chat_messages (user_id, project_id, prompt, answer, status, model, created_at)"
+                         " VALUES (?, ?, 'Noch offen', '', 'running', 'sonnet', 10)", (self.a.id, source.id))      # not taken along
+            conn.execute("UPDATE board_items SET status = 'proposed', source = 'manager' WHERE title = 'Pumpe lärmt'")
         todos.create(self.a.id, source.id, "Sicherung prüfen")
         data = b"".join(projectzip.export_stream(self.a.id, source.id))
 
@@ -96,8 +101,9 @@ class RoundTripTest(Base):
         self.assertEqual(files.path_of(state["project"], jpg.id).read_bytes(), b"\xff\xd8\xff\xe0ab")
         self.assertNotEqual(jpg.parent_id, None)                                        # still in its folder
         items = {i.title: (i.kind, i.status) for i in board.list_items(self.b.id, state["project"])}
-        self.assertEqual(items, {"Relais tauschen": ("minor", "proposed"), "Pumpe lärmt": ("bug", "proposed"),
-                                 "Alt": ("minor", "archived")})                          # open ones wait for his yes; no trash
+        self.assertEqual(items, {"Relais tauschen": ("minor", "open"), "Pumpe lärmt": ("bug", "proposed"),
+                                 "Alt": ("minor", "archived")})                          # as it was; no trash
+        self.assertEqual({i.title: i.source for i in board.list_items(self.b.id, state["project"])}["Pumpe lärmt"], "manager")
         self.assertEqual([i.details for i in board.list_items(self.b.id, state["project"]) if i.title == "Relais tauschen"],
                          ["Kontext zu Relais tauschen"])
         with db.connect() as conn:
@@ -105,6 +111,8 @@ class RoundTripTest(Base):
                              ("Relais und Pumpe", "Sicherheit"))
             self.assertEqual(conn.execute("SELECT user_id, prompt, answer FROM chat_archive WHERE project_id = ?",
                                           (state["project"],)).fetchall()[0][:], (self.b.id, "Frage?", "Antwort."))
+            self.assertEqual([tuple(r) for r in conn.execute("SELECT prompt, answer, status FROM chat_messages WHERE project_id = ?",
+                                                             (state["project"],))], [("Und jetzt?", "Jetzt das Relais.", "done")])
         self.assertEqual([t.text for t in todos.list_todos(self.b.id, state["project"])], ["Sicherung prüfen"])
         self.assertEqual(files.list_files(self.a.id, source.id).__len__(), 4)            # the original is untouched
 
@@ -211,7 +219,7 @@ class HostileTest(Base):
         self.assertLessEqual(len(stored.name), files.MAX_NAME)
         self.assertEqual(stored.category, "documents")                                   # an unknown label: by its ending
         [item] = board.list_items(self.b.id, state["project"])
-        self.assertEqual((item.kind, item.status, len(item.title), len(item.details)), ("bug", "proposed", 200, 4000))
+        self.assertEqual((item.kind, item.status, len(item.title), len(item.details)), ("bug", "open", 200, 4000))
         self.assertEqual(sorted(len(x.text) for x in todos.list_todos(self.b.id, state["project"])), [2, todos.MAX_TEXT])   # cut, not kept as is
         with db.connect() as conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM checks WHERE project_id = ?", (state["project"],)).fetchone()[0], 1)
