@@ -56,28 +56,37 @@
       return el.matches("input") && el.value !== el.defaultValue;
     });
   }
-  function pathOf(el, root) {
+  // A field is found again by its id, else by its name (the n-th field of that name), else by its place in the part.
+  function keyOf(el, root) {
+    if (el.id) return { id: el.id };
+    if (el.name) return { tag: el.nodeName, name: el.name, n: Array.prototype.indexOf.call(named(root, el.nodeName, el.name), el) };
     var path = [];
     for (; el !== root; el = el.parentNode) path.unshift(Array.prototype.indexOf.call(el.parentNode.childNodes, el));
-    return path;
+    return { path: path };
   }
-  function at(root, path) {
-    return path.reduce(function (node, i) { return node && node.childNodes[i]; }, root) || null;
+  function named(root, tag, name) {
+    return Array.prototype.filter.call(root.getElementsByTagName(tag), function (el) { return el.name === name; });
+  }
+  function find(root, key) {
+    if (key.id) return Array.prototype.filter.call(root.querySelectorAll("[id]"), function (el) { return el.id === key.id; })[0] || null;
+    if (key.name) return named(root, key.tag, key.name)[key.n] || null;
+    return key.path.reduce(function (node, i) { return node && node.childNodes[i]; }, root) || null;
   }
   function sameField(old, fresh) {
     return !!fresh && fresh.nodeName === old.nodeName && fresh.type === old.type && fresh.name === old.name;
   }
   function replaceKeeping(now, next) {
-    var kept = typedIn(now).map(function (el) { return { node: el, path: pathOf(el, now) }; });
+    var kept = typedIn(now).map(function (el) { return { node: el, key: keyOf(el, now) }; });
     if (!kept.length) { now.innerHTML = next.innerHTML; return true; }
-    if (!kept.every(function (k) { return sameField(k.node, at(next, k.path)); })) return false;
+    if (!kept.every(function (k) { return sameField(k.node, find(next, k.key)); })) return false;
     var focused = document.activeElement, caret = null;
-    if (kept.some(function (k) { return k.node === focused; })) {
-      try { caret = [focused.selectionStart, focused.selectionEnd, focused.selectionDirection]; } catch (e) {}
-    }
+    var focus = kept.some(function (k) { return k.node === focused; });
+    if (focus) { try { caret = [focused.selectionStart, focused.selectionEnd, focused.selectionDirection]; } catch (e) {} }
+    var places = kept.map(function (k) { return find(next, k.key); });          // where each field sits in the new content
+    var marks = places.map(function (el) { return keyOf(el, next); });
     now.innerHTML = next.innerHTML;
-    kept.forEach(function (k) { at(now, k.path).replaceWith(k.node); });
-    if (caret !== null || kept.some(function (k) { return k.node === focused; })) {
+    kept.forEach(function (k, i) { var fresh = find(now, marks[i]); if (fresh) fresh.replaceWith(k.node); });
+    if (focus) {
       focused.focus({ preventScroll: true });
       if (caret && caret[0] !== null) { try { focused.setSelectionRange(caret[0], caret[1], caret[2]); } catch (e) {} }
     }
