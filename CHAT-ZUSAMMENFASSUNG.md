@@ -35,6 +35,13 @@ Stand: 04.12.2026 spätabends (Geräte-Einrichtung umgebaut, siehe den ersten Ab
 
 **Janis' Testliste: `TESTLISTE-JANIS.md`** (Installation, Projekt-Rundlauf, Geräte, VPN, Ticket für die KI-Shell). Janis hat am 01.12. erlaubt, alles Wartende auszurollen (Zweig `all-in-one` = `next` + `broker-limits` + `session-lifetime`); Sitzungen: ein Tag ohne Nutzung, höchstens eine Woche. Die Kurzadresse für die Installation bleibt die GitHub-Adresse (keine Domain).
 
+## 05.12.2026: Sitzung bleibt, Tipps-Ansicht (live, `main` f51b18c) und was noch aussteht
+
+- **Gebaut:** Die Konsole läuft in tmux, ein Befehl läuft nach dem Schließen des Browsers weiter und die Ausgabe ist beim Wiederöffnen da (auf einem echten Debian-Server nachgewiesen, `exit` beendet die Sitzung). Ein dezenter Tastatur-Knopf öffnet eine ganze Ansicht mit Tipps (Tasten und Befehle, sinnvoll sortiert). Strg+C kopiert einen markierten Text.
+- **Erinnern (Janis hat es aufgeschoben):** für „HTTPS überall“ braucht der Hub von Janis einen Cloudflare-API-Token (nur „Zone, DNS, bearbeiten“ für die Domain) und einen Namen für das Heimnetz (zum Beispiel `lan.janis-home.de`). Bei Gelegenheit daran erinnern.
+- **Noch offen:** Ticket für die KI-Konsole (ohne Root), Headscale, Tailscale per Skript, Prüfdurchlauf, Komfort für Mac und Windows (Testgerät nötig), HTTPS überall.
+- **Hinweis zur Arbeitsweise:** der Arbeitsordner (Scratchpad) kann alte Dateien verlieren. Vor jedem Commit nur geänderte Dateien hinzufügen und auf Löschungen prüfen.
+
 ## 04.12.2026, spätabends: Die Konsole (zuerst lesen, schon live, `main` 3b6487b)
 
 **Janis' Vorgaben und was daraus wurde:**
