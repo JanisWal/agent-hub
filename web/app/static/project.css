@@ -154,7 +154,7 @@ html.splitting, html.splitting * { cursor: row-resize !important; -webkit-user-s
 .title-menu .actions { margin-top: var(--space); align-items: center; }
 .title-menu .actions > button { min-height: 40px; }   /* narrower and lower than a dialog's buttons */
 .title-menu .actions > button:not(.icon-btn) { flex: 0 1 108px; }
-.title-menu .actions > .icon-btn { flex: 0 0 48px; }
+.title-menu .actions > .icon-btn { flex: 0 0 48px; margin-left: auto; }   /* the export sign sits at the right edge, apart from cancel and save */
 .title-menu [data-export-project-note] { margin: var(--space) 0 0; font-size: 0.88rem; }
 textarea {
   display: block; width: 100%; min-height: 110px; margin-top: var(--space); padding: 12px calc(var(--space) * 2);
