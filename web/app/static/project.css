@@ -795,7 +795,7 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .tips-body { overflow: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px 32px; margin-top: 4px; padding-right: 4px; }
 .tips-section h3 { margin: 0 0 6px; font-size: 1rem; }
 .tips-section dl { margin: 0; }
-.tips-row { display: grid; grid-template-columns: minmax(120px, 230px) minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 7px 0; border-top: var(--bw) solid var(--glass-border); }
+.tips-row { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 7px 0; border-top: var(--bw) solid var(--glass-border); }
 .tips-row dt { font-weight: 600; }
 .tips-row .chord { display: inline-block; white-space: nowrap; }
 .tips-row dd { margin: 0; color: var(--muted); line-height: 1.4; }
