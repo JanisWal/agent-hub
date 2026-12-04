@@ -66,7 +66,7 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
     data-host-auto="%t.dev_wiz_host_auto%" data-host-new="%t.dev_wiz_host_new%" data-host-changed="%t.dev_wiz_host_changed%"
     data-sudo-ok="%t.dev_sudo_ok%" data-sudo-no="%t.dev_sudo_no%"
     data-web-note="%t.dev_web_note%" data-shell-closed="%t.dev_shell_closed%" data-pass-title="%t.dev_pass_title%"
-    data-pass-text="%t.dev_wiz_shell_pass%" data-xterm="%XTERM%" data-xterm-fit="%XTERM_FIT%" data-xterm-css="%XTERM_CSS%">
+    data-pass-text="%t.dev_wiz_shell_pass%" data-xterm="%XTERM%" data-xterm-fit="%XTERM_FIT%" data-xterm-unicode="%XTERM_UNICODE%" data-xterm-css="%XTERM_CSS%">
   <header class="wiz-head">
     <h2 id="wiz-title" tabindex="-1">%t.dev_setup%</h2>
     <button class="icon-button card-btn" type="button" data-close aria-label="%t.close%" data-tip="%t.close%">%CROSS%</button>
@@ -156,7 +156,7 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
     data-files-drop="%t.dev_files_drop%" data-files-up="%t.dev_files_uploading%" data-files-done="%t.dev_files_uploaded%"
     data-history-empty="%t.dev_history_empty%" data-origin-ai="%t.dev_origin_ai%" data-picture-saved="%t.dev_picture_saved%"
     data-power-on="%t.dev_btn_wake%" data-power-off="%t.dev_btn_power%"
-    data-xterm="%XTERM%" data-xterm-fit="%XTERM_FIT%" data-xterm-css="%XTERM_CSS%" %NAMES%>
+    data-xterm="%XTERM%" data-xterm-fit="%XTERM_FIT%" data-xterm-unicode="%XTERM_UNICODE%" data-xterm-css="%XTERM_CSS%" %NAMES%>
   <div class="dw-sheet">
     <header class="dw-head">
       <span class="file-tile device-tile dw-pic" id="dw-icon" aria-hidden="true"></span>
@@ -346,7 +346,7 @@ def dialogs(lang: str) -> str:
         MAX_KEY=str(devicestore.MAX_KEY),
         FAMILIES="".join(f'<option value="{f}">{esc(device_profiles.PROFILES[f]["name"])}</option>'
                          for f in device_profiles.FAMILIES),
-        XTERM=static_url("xterm.js"), XTERM_FIT=static_url("xterm-fit.js"), XTERM_CSS=static_url("xterm.css"),
+        XTERM=static_url("xterm.js"), XTERM_FIT=static_url("xterm-fit.js"), XTERM_UNICODE=static_url("xterm-unicode11.js"), XTERM_CSS=static_url("xterm.css"),
         ACCESS_INFO=ui.info_dot(i18n.t(lang, "dev_access"), i18n.t(lang, "dev_login_info")),
         TS_INFO=ui.info_dot(i18n.t(lang, "dev_ts_title"), i18n.t(lang, "dev_ts_info")),
         TS_ERRS=" ".join(f'data-e-{c.replace("_", "-")}="{esc(i18n.t(lang, "dev_ts_e_" + c))}"' for c in TAILNET_ERRORS),

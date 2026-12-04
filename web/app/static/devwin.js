@@ -327,8 +327,9 @@
   // --- shell ------------------------------------------------------------------------------------------------------------
   var shell = DeviceShell.create({
     box: $("dw-term"),
-    urls: { xterm: win.dataset.xterm, fit: win.dataset.xtermFit, css: win.dataset.xtermCss },
-    note: t("webNote"), closedNote: t("shellClosed"),
+    urls: { xterm: win.dataset.xterm, fit: win.dataset.xtermFit, unicode: win.dataset.xtermUnicode, css: win.dataset.xtermCss },
+    family: function () { return DeviceShell.family(current && current.os_family, current && current.kind); },
+    notice: t("webNote"), closedNote: t("shellClosed"),
     visible: function () { return win.open && panel === "shell"; },
     denied: function () { granted = false; select(panel); },
     failed: function (code) { status(err(code), true); }
