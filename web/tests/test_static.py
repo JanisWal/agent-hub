@@ -56,5 +56,17 @@ class HubAnswersTest(unittest.TestCase):
         self.assertEqual(readers, ["core.js", "upload.js"])
 
 
+
+
+class TypingTest(unittest.TestCase):
+    def test_typing_is_never_paused_for_and_swap_keeps_typed_fields(self):
+        """Typing is the browser's business (CLAUDE.md): a part follows the server while someone types in it, because
+        `swap` carries over every field the user is in or has changed. One block does it; no look is paused for typing."""
+        core = (Path(__file__).resolve().parent.parent / "app" / "static" / "core.js").read_text()
+        self.assertNotIn("lastTyped", core)
+        self.assertNotIn("TYPING_PAUSE", core)
+        self.assertEqual(core.count("replaceKeeping("), 2)        # its definition and the one place that swaps a part
+
+
 if __name__ == "__main__":
     unittest.main()

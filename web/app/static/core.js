@@ -30,7 +30,7 @@
   //   before the server answers, the rows below move up; then `parts` are swapped. If the server refuses, the parts
   //   are swapped anyway, so the row comes back as it is. While an action is on its way no live look runs.
   // - live({parts | run, every, when}): one timer for all parts of a page that follow the server by themselves. It
-  //   waits while the page is hidden, a dialog is open, something is dragged, the user types in a field, or a reload
+  //   waits while the page is hidden, a dialog is open, something is dragged, or a reload
   //   is held. `parts` and `every` may be functions (asked each time); `run` is for a part with its own request.
   var sent = {};                 // id -> the content the server sent last for it
   var batch = null;              // the swap being collected in this moment
@@ -41,6 +41,56 @@
     }
     ids.forEach(function (id) { batch.ids[id] = true; });
     return new Promise(function (resolve, reject) { batch.waiting.push({ ids: ids, resolve: resolve, reject: reject }); });
+  }
+  // What the user typed stays typed: a field they are in or have changed is moved into the new content as the same
+  // element (text, caret, selection and focus survive), so a part follows the server while someone types in it. Written
+  // once here; no field needs its own rule. Without a counterpart for such a field the part is left as it is.
+  var FIELD = "input, textarea, select, [contenteditable]";
+  function typedIn(root) {
+    return Array.prototype.filter.call(root.querySelectorAll(FIELD), function (el) {
+      if (el === document.activeElement) return true;
+      if (el.matches("textarea")) return el.value !== el.defaultValue;
+      if (el.matches("select")) return Array.prototype.some.call(el.options, function (o) { return o.selected !== o.defaultSelected; });
+      if (el.matches("input[type=checkbox], input[type=radio]")) return el.checked !== el.defaultChecked;
+      if (el.matches("input[type=hidden], input[type=file]")) return false;
+      return el.matches("input") && el.value !== el.defaultValue;
+    });
+  }
+  // A field is found again by its id, else by its name (the n-th field of that name), else by its place in the part.
+  function keyOf(el, root) {
+    if (el.id) return { id: el.id };
+    if (el.name) return { tag: el.nodeName, name: el.name, n: Array.prototype.indexOf.call(named(root, el.nodeName, el.name), el) };
+    var path = [];
+    for (; el !== root; el = el.parentNode) path.unshift(Array.prototype.indexOf.call(el.parentNode.childNodes, el));
+    return { path: path };
+  }
+  function named(root, tag, name) {
+    return Array.prototype.filter.call(root.getElementsByTagName(tag), function (el) { return el.name === name; });
+  }
+  function find(root, key) {
+    if (key.id) return Array.prototype.filter.call(root.querySelectorAll("[id]"), function (el) { return el.id === key.id; })[0] || null;
+    if (key.name) return named(root, key.tag, key.name)[key.n] || null;
+    return key.path.reduce(function (node, i) { return node && node.childNodes[i]; }, root) || null;
+  }
+  function sameField(old, fresh) {
+    return !!fresh && fresh.nodeName === old.nodeName && fresh.type === old.type && fresh.name === old.name;
+  }
+  function replaceKeeping(now, next) {
+    var kept = typedIn(now).map(function (el) { return { node: el, key: keyOf(el, now) }; });
+    if (!kept.length) { now.innerHTML = next.innerHTML; return true; }
+    if (!kept.every(function (k) { return sameField(k.node, find(next, k.key)); })) return false;
+    var focused = document.activeElement, caret = null;
+    var focus = kept.some(function (k) { return k.node === focused; });
+    if (focus) { try { caret = [focused.selectionStart, focused.selectionEnd, focused.selectionDirection]; } catch (e) {} }
+    var places = kept.map(function (k) { return find(next, k.key); });          // where each field sits in the new content
+    var marks = places.map(function (el) { return keyOf(el, next); });
+    now.innerHTML = next.innerHTML;
+    kept.forEach(function (k, i) { var fresh = find(now, marks[i]); if (fresh) fresh.replaceWith(k.node); });
+    if (focus) {
+      focused.focus({ preventScroll: true });
+      if (caret && caret[0] !== null) { try { focused.setSelectionRange(caret[0], caret[1], caret[2]); } catch (e) {} }
+    }
+    return true;
   }
   function flush() {
     var mine = batch;
@@ -55,8 +105,10 @@
         var now = document.getElementById(id), next = fresh.getElementById(id);
         if (!now || !next) return;
         var before = id in sent ? sent[id] : now.innerHTML;
+        if (next.innerHTML === before) { sent[id] = next.innerHTML; return; }
+        if (!replaceKeeping(now, next)) return;   // a typed field that could not be carried over: look again next time
         sent[id] = next.innerHTML;
-        if (next.innerHTML !== before) { now.innerHTML = next.innerHTML; fresh.changed.push(id); }
+        fresh.changed.push(id);
       });
       mine.waiting.forEach(function (w) {
         var missing = w.ids.some(function (id) { return !document.getElementById(id) || !fresh.getElementById(id); });
@@ -189,16 +241,11 @@
   }
 
   var watchers = [];
-  // Typing anywhere (also in a field outside the live parts, like the project's name and description in the top bar)
-  // pauses every live look for a few seconds: a look fetches and parses the whole page, which stops a slow machine
-  // between two keystrokes. Written once here, so no field needs its own rule.
-  var lastTyped = 0, TYPING_PAUSE = 4000;
+  // A look never runs while the page is hidden, a dialog is open, something is dragged or an action is on its way.
+  // Typing does not stop it: `swap` keeps every field the user is in or has changed (replaceKeeping).
   function quiet() {
-    if (Date.now() - lastTyped < TYPING_PAUSE) return false;
     if (document.hidden || holds || acting || batch) return false;
-    if (document.querySelector("dialog[open]") || root.classList.contains("dragging-active")) return false;
-    var typing = document.activeElement;
-    return !(typing && typing.matches && typing.matches("input, textarea, select, [contenteditable]") && typing.closest("[data-live-part], .role-view, #board, .dash"));
+    return !(document.querySelector("dialog[open]") || root.classList.contains("dragging-active"));
   }
   function value(x) { return typeof x === "function" ? x() : x; }
   function live(options) {
@@ -352,7 +399,6 @@
   });
 
   document.addEventListener("input", function (event) {
-    lastTyped = Date.now();
     if (event.target.matches("label.has-error input")) show(event.target, "");
   });
 
