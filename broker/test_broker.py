@@ -299,6 +299,66 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer["error"], "key_rejected")
         self.assertEqual(open(os.path.join(self.tmp.name, ".ssh", "authorized_keys")).read(), "")   # the device is as it was
 
+    async def shell_session(self):
+        """A session key as the browser makes it (sealed for the broker) and helpers for the frames both ways."""
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        key = AESGCM.generate_key(bit_length=256)
+        aes = AESGCM(key)
+        wrapped = await self.wrapped(base64.b64encode(key).decode())
+
+        def frame(n, data, direction=1):
+            iv = direction.to_bytes(4, "big") + n.to_bytes(8, "big")
+            return {"e": base64.b64encode(iv + aes.encrypt(iv, data, B.SHELL_AAD)).decode()}
+
+        def output(lines):
+            """What the device said: the frames opened in order (each must be the next counter, from the broker)."""
+            plain, n = b"", 0
+            for m in lines[1:]:
+                self.assertNotIn("out", m)                               # nothing in the clear
+                if "e" in m:
+                    raw = base64.b64decode(m["e"])
+                    iv = (2).to_bytes(4, "big") + n.to_bytes(8, "big")
+                    self.assertEqual(raw[:12], iv)
+                    plain += aes.decrypt(iv, raw[12:], B.SHELL_AAD)
+                    n += 1
+            return plain
+        return wrapped, frame, output
+
+    async def test_the_end_to_end_shell_carries_only_frames(self):
+        wrapped, frame, output = await self.shell_session()
+        send = lambda text: json.dumps({"in": text}).encode()
+        lines = await self.ask("shell", self.device(), size=[80, 24], wrapped=wrapped, follow=(
+            frame(0, json.dumps({"size": [100, 30]}).encode()), frame(1, send("hello\r"))))
+        self.assertTrue(lines[0]["ok"])
+        self.assertIn(b"got:hello", output(lines))
+        self.assertNotIn(b"got:hello", json.dumps(lines).encode())      # on the wire it is ciphertext
+
+    async def test_the_end_to_end_shell_ends_on_a_replayed_forged_or_plain_frame(self):
+        wrapped, frame, output = await self.shell_session()
+        said = lambda text: json.dumps({"in": text}).encode()
+        replay = await self.ask("shell", self.device(), size=[80, 24], wrapped=wrapped,
+                                follow=(frame(0, said("x")), frame(0, said("hello\r"))))      # the counter 0 twice
+        self.assertNotIn(b"got:hello", output(replay))
+        plain = await self.ask("shell", self.device(), size=[80, 24], wrapped=wrapped,
+                               follow=({"in": base64.b64encode(b"hello\r").decode()},))      # the web service types
+        self.assertNotIn(b"got:hello", output(plain))
+        forged = frame(0, said("hello\r"))
+        raw = bytearray(base64.b64decode(forged["e"]))
+        raw[-1] ^= 1
+        tampered = await self.ask("shell", self.device(), size=[80, 24], wrapped=wrapped,
+                                  follow=({"e": base64.b64encode(bytes(raw)).decode()},))
+        self.assertNotIn(b"got:hello", output(tampered))
+        wrong_direction = await self.ask("shell", self.device(), size=[80, 24], wrapped=wrapped,
+                                         follow=(frame(0, said("hello\r"), direction=2),))      # a frame of the other way
+        self.assertNotIn(b"got:hello", output(wrong_direction))
+
+    async def test_a_session_key_that_does_not_open_or_has_the_wrong_size_is_refused(self):
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        short = await self.wrapped(base64.b64encode(b"x" * 16).decode())
+        self.assertEqual((await self.ask("shell", self.device(), size=[80, 24], wrapped=short))[0]["error"], "secret")
+        self.assertEqual((await self.ask("shell", self.device(), size=[80, 24], wrapped={"k": "x", "iv": "y", "c": "z"}))[0]["error"], "secret")
+        self.assertEqual((await self.ask("shell", self.device(), size=[80, 24], wrapped="text"))[0]["error"], "bad")
+
     async def test_keygen_seals_the_private_part(self):
         answer = (await self.ask("keygen"))[0]
         self.assertTrue(answer["public"].startswith("ssh-ed25519 "))

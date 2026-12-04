@@ -40,14 +40,73 @@ var DeviceShell = (function () {
     return t;
   }
 
+  // The shell end to end (04.12.2026): the page makes a session key, seals it for the broker (AgentHub.seal, the same
+  // block as for secrets) and from then on every frame is AES-GCM with a counter: the web service and Cloudflare carry
+  // only ciphertext and can neither read the terminal nor type into it. Frame = iv (4 bytes direction, 8 bytes counter)
+  // + data, base64 in the JSON {"e": frame} going out; coming in the same bytes as a binary frame. A page without
+  // WebCrypto (plain http) falls back to the old plain way, and the terminal says so (transitional until the hub
+  // answers on HTTPS only).
+  var AAD = new TextEncoder().encode("hub-shell-v1"), TO_BROKER = 1, FROM_BROKER = 2;
+  function ivFor(direction, counter) {
+    var iv = new Uint8Array(12), view = new DataView(iv.buffer);
+    view.setUint32(0, direction);
+    view.setUint32(8, counter);
+    return iv;
+  }
+  function b64(bytes) { var s = ""; bytes.forEach(function (x) { s += String.fromCharCode(x); }); return btoa(s); }
+  // The frames of one session: counters and the key. `seal(object)` -> Promise of the base64 frame, `open(buffer)` ->
+  // Promise of the bytes (rejects on a wrong counter or a frame that does not authenticate).
+  function frames(key) {
+    var out = 0, inn = 0;
+    return {
+      seal: function (data) {
+        var iv = ivFor(TO_BROKER, out++);
+        return crypto.subtle.encrypt({ name: "AES-GCM", iv: iv, additionalData: AAD }, key, data).then(function (c) {
+          var frame = new Uint8Array(12 + c.byteLength);
+          frame.set(iv); frame.set(new Uint8Array(c), 12);
+          return b64(frame);
+        });
+      },
+      open: function (buffer) {
+        var frame = new Uint8Array(buffer), iv = ivFor(FROM_BROKER, inn++);
+        for (var i = 0; i < 12; i++) if (frame[i] !== iv[i]) return Promise.reject(new Error("counter"));
+        return crypto.subtle.decrypt({ name: "AES-GCM", iv: iv, additionalData: AAD }, key, frame.slice(12)).then(function (p) { return new Uint8Array(p); });
+      }
+    };
+  }
+  // A fresh session key sealed for the broker: Promise of {key, wrapped}, or {plain: true} without WebCrypto.
+  function session() {
+    if (!(window.crypto && window.crypto.subtle)) return Promise.resolve({ plain: true });
+    return crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt", "decrypt"]).then(function (key) {
+      return crypto.subtle.exportKey("raw", key).then(function (raw) {
+        return AgentHub.seal("/devices/sealkey", b64(new Uint8Array(raw))).then(function (sealed) {
+          if (!sealed.ok) return { error: sealed.error };
+          return { key: key, wrapped: sealed.wrapped };
+        });
+      });
+    });
+  }
+
   // options: box (the element for the terminal), urls {xterm, fit, unicode, css}, family() ("windows", "macos", "linux"),
-  // notice (a line written once, at the first connection of this terminal) and closedNote (texts), visible() (is the
-  // terminal on screen, for resizing), denied() (the server wants the password again), failed(code) (an error to show).
+  // notices {secure, plain} (one line, written once at the first connection of this terminal) and closedNote (texts),
+  // visible() (is the terminal on screen, for resizing), denied() (the server wants the password again), failed(code)
+  // (an error to show).
   function create(options) {
-    var term = null, fit = null, socket = null, noticed = false, pending = 0;
+    var term = null, fit = null, socket = null, noticed = false, pending = 0, channel = null, order = Promise.resolve();
     function open() { return !!socket && socket.readyState === 1; }
     function close() {
       if (socket) { try { socket.close(); } catch (e) {} socket = null; }
+    }
+    // What the page sends: an object {in: text} or {size: [cols, rows]}. Encrypted frames go out in the order of their
+    // counters, whatever the browser's crypto takes for each.
+    function send(object) {
+      if (!open()) return false;
+      var mine = socket;
+      if (!channel) { mine.send(JSON.stringify(object)); return true; }
+      var sealed = channel.seal(new TextEncoder().encode(JSON.stringify(object)));
+      order = order.then(function () { return sealed; }).then(function (frame) { if (socket === mine) mine.send(JSON.stringify({ e: frame })); },
+                                                              function () { close(); });
+      return true;
     }
     // The terminal follows its box (window, font, side by side or not): one place that fits it and tells the device its
     // new size, so long lines wrap where the shell on the device thinks they do.
@@ -57,7 +116,9 @@ var DeviceShell = (function () {
       pending = requestAnimationFrame(function () { try { fit.fit(); } catch (e) {} });
     }
     function connect(shellUrl) {
-      return load(options.urls).then(function () {
+      return Promise.all([load(options.urls), session()]).then(function (parts) {
+        var made = parts[1];
+        if (made.error) { if (options.failed) options.failed(made.error); return; }
         var kind = options.family ? options.family() : "linux";
         options.box.dataset.term = kind;
         if (!term) {
@@ -72,8 +133,8 @@ var DeviceShell = (function () {
             term.unicode.activeVersion = "11";
           }
           term.open(options.box);
-          term.onData(function (text) { if (open()) socket.send(JSON.stringify({ in: text })); });
-          term.onResize(function (size) { if (open()) socket.send(JSON.stringify({ size: [size.cols, size.rows] })); });
+          term.onData(function (text) { send({ in: text }); });
+          term.onResize(function (size) { send({ size: [size.cols, size.rows] }); });
           if (window.ResizeObserver) new ResizeObserver(refit).observe(options.box);
           else window.addEventListener("resize", refit);
           if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit);
@@ -81,11 +142,15 @@ var DeviceShell = (function () {
           term.options.theme = theme(kind);
         }
         fit.fit();
-        if (!noticed && options.notice) { term.writeln("\x1b[2m" + options.notice + "\x1b[0m"); noticed = true; }
+        if (!noticed && options.notices) { term.writeln("\x1b[2m" + (made.plain ? options.notices.plain : options.notices.secure) + "\x1b[0m"); noticed = true; }
+        channel = made.plain ? null : frames(made.key);
+        order = Promise.resolve();
         var proto = location.protocol === "https:" ? "wss://" : "ws://";
         var mine = new WebSocket(proto + location.host + shellUrl + "?cols=" + term.cols + "&rows=" + term.rows);
         socket = mine;
+        var mineChannel = channel, reading = Promise.resolve();
         mine.binaryType = "arraybuffer";
+        mine.onopen = function () { mine.send(JSON.stringify(made.plain ? { plain: true } : { seal: made.wrapped })); };
         mine.onmessage = function (event) {
           if (typeof event.data === "string") {
             var m = {};
@@ -93,7 +158,10 @@ var DeviceShell = (function () {
             if (m.error && options.failed) options.failed(m.error);
             return;
           }
-          term.write(new Uint8Array(event.data));
+          if (!mineChannel) { term.write(new Uint8Array(event.data)); return; }
+          var opened = mineChannel.open(event.data);   // counters are taken in arrival order, the writes follow in it too
+          reading = reading.then(function () { return opened; }).then(function (bytes) { term.write(bytes); },
+                                                                      function () { if (socket === mine) close(); });
         };
         mine.onclose = function (event) {
           if (socket === mine) socket = null;
@@ -109,12 +177,11 @@ var DeviceShell = (function () {
       focus: function () { if (term) term.focus(); },
       // Text into the shell without Enter: the user decides when it runs.
       type: function (text) {
-        if (!open()) return false;
-        socket.send(JSON.stringify({ in: text }));
+        if (!send({ in: text })) return false;
         if (term) term.focus();
         return true;
       }
     };
   }
-  return { create: create, family: family };
+  return { create: create, family: family, frames: frames };
 })();

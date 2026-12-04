@@ -632,11 +632,55 @@ async def op_files(op: str, device: dict, args: dict, reader, writer) -> dict | 
     raise BrokerError("bad")
 
 
+# The shell, end to end (04.12.2026): the browser seals a session key for the broker and from then on every frame between
+# the browser and this process is AES-GCM with a counter, so the web service and everything in between carry only
+# ciphertext and can neither read the terminal nor type into it. Frame = iv (4 bytes direction, 8 bytes counter) + data.
+SHELL_AAD = b"hub-shell-v1"
+TO_BROKER, FROM_BROKER = 1, 2
+
+
+def _shell_iv(direction: int, counter: int) -> bytes:
+    return direction.to_bytes(4, "big") + counter.to_bytes(8, "big")
+
+
+def _shell_frame(aes, direction: int, counter: int, data: bytes) -> bytes:
+    iv = _shell_iv(direction, counter)
+    return iv + aes.encrypt(iv, data, SHELL_AAD)
+
+
+def _shell_open(aes, direction: int, counter: int, frame: bytes) -> bytes:
+    """The data of a frame, or an exception: wrong direction, a counter that is not the next one (a replay or a gap) or a
+    frame that does not authenticate."""
+    iv = _shell_iv(direction, counter)
+    if frame[:12] != iv:
+        raise ValueError("counter")
+    return aes.decrypt(iv, frame[12:], SHELL_AAD)
+
+
+def _shell_key(wrapped):
+    """The session key of an end-to-end shell (None for the plain one a page without WebCrypto starts)."""
+    if wrapped is None:
+        return None
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    if not isinstance(wrapped, dict):
+        raise BrokerError("bad")
+    try:
+        key = base64.b64decode(open_from_browser(wrapped), validate=True)
+    except ValueError:
+        raise BrokerError("secret") from None
+    if len(key) != 32:
+        raise BrokerError("secret")
+    return AESGCM(key)
+
+
 async def op_shell(device: dict, args: dict, reader, writer) -> None:
-    """A terminal on the device for the human: the PTY runs there, here only the bytes pass. Lines from the web:
-    {"in": base64} and {"size": [cols, rows]}; to the web: {"out": base64} and at the end {"exit": code}."""
+    """A terminal on the device for the human: the PTY runs there, here only the bytes pass. With a `wrapped` session key
+    the lines are {"e": base64 frame} both ways (see _shell_frame); without one (a page without WebCrypto, until the hub
+    answers on HTTPS only) {"in": base64} and {"size": [cols, rows]} from the web and {"out": base64} to it. At the end
+    {"exit": code}."""
     if _shells["open"] >= MAX_SHELLS:
         raise BrokerError("busy")
+    aes = _shell_key(args.get("wrapped"))
     cols, rows = (int(x) for x in (args.get("size") or [80, 24])[:2])
     conn, _ = await connect(device)
     _shells["open"] += 1
@@ -647,13 +691,20 @@ async def op_shell(device: dict, args: dict, reader, writer) -> None:
             await _send(writer, {"ok": True})
 
             async def device_to_web():
+                sent = 0
                 while True:
                     data = await process.stdout.read(8192)
                     if not data:
                         break
-                    await _send(writer, {"out": base64.b64encode(data).decode("ascii")})
+                    if aes is None:
+                        await _send(writer, {"out": base64.b64encode(data).decode("ascii")})
+                    else:
+                        frame = _shell_frame(aes, FROM_BROKER, sent, data)
+                        sent += 1
+                        await _send(writer, {"e": base64.b64encode(frame).decode("ascii")})
 
             async def web_to_device():
+                received = 0
                 while True:
                     try:
                         message = await asyncio.wait_for(_read(reader), SHELL_IDLE)
@@ -661,7 +712,19 @@ async def op_shell(device: dict, args: dict, reader, writer) -> None:
                         break
                     if message is None:
                         break
-                    if "in" in message:
+                    if aes is not None:
+                        # only frames that authenticate count: the web service can not type into an end-to-end shell
+                        try:
+                            message = json.loads(_shell_open(aes, TO_BROKER, received, base64.b64decode(message["e"], validate=True)))
+                            received += 1
+                            if not isinstance(message, dict):
+                                raise ValueError("shape")
+                        except Exception:
+                            break                                   # a bad, replayed or missing frame ends the session
+                        if isinstance(message.get("in"), str):
+                            process.stdin.write(message["in"].encode("utf-8")[:65536])
+                            continue
+                    if aes is None and "in" in message:
                         process.stdin.write(base64.b64decode(message["in"]))
                     elif "size" in message:
                         c, r = (int(x) for x in message["size"][:2])

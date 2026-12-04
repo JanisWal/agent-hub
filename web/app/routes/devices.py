@@ -567,12 +567,22 @@ async def device_shell(websocket: WebSocket, device_id: int):
     await websocket.accept()
     started = time.time()
     try:
+        # The first frame says how the page talks: {"seal": box} with the session key it sealed for the broker (end to end:
+        # from then on this service only passes opaque frames on) or {"plain": true} from a page without WebCrypto
+        # (transitional, 2026-12-04, until the hub answers on HTTPS only).
+        first = json.loads(await asyncio.wait_for(websocket.receive_text(), 10))
+        box = _box(json.dumps(first.get("seal"))) if isinstance(first, dict) and "seal" in first else None
+        if not isinstance(first, dict) or ("seal" in first and box is None) or ("seal" not in first and first.get("plain") is not True):
+            raise ValueError("first")
         cols = int(websocket.query_params.get("cols", "80"))
         rows = int(websocket.query_params.get("rows", "24"))
-        reader, writer = await broker.open_shell(payload, cols, rows)
-    except (broker.BrokerError, ValueError) as exc:
-        await websocket.send_text(json.dumps({"error": getattr(exc, "code", "bad")}))
-        await websocket.close()
+        reader, writer = await broker.open_shell(payload, cols, rows, box)
+    except (broker.BrokerError, ValueError, asyncio.TimeoutError, WebSocketDisconnect) as exc:
+        try:
+            await websocket.send_text(json.dumps({"error": getattr(exc, "code", "bad")}))
+            await websocket.close()
+        except RuntimeError:
+            pass
         return
     devices.log(device_id, user.id, "shell", "open")
 
@@ -584,6 +594,8 @@ async def device_shell(websocket: WebSocket, device_id: int):
             message = json.loads(line)
             if "out" in message:
                 await websocket.send_bytes(base64.b64decode(message["out"]))
+            elif "e" in message:                       # end to end: a frame only the browser can open
+                await websocket.send_bytes(base64.b64decode(message["e"]))
             elif "exit" in message or message.get("ok") is False:
                 await websocket.send_text(json.dumps({"exit": message.get("exit", 1), "error": message.get("error", "")}))
                 break
@@ -593,7 +605,11 @@ async def device_shell(websocket: WebSocket, device_id: int):
             text = await websocket.receive_text()
             message = json.loads(text)
             _grants[grant_key] = time.time() + GRANT_SECONDS   # typing keeps the session's grant alive
-            if "in" in message and isinstance(message["in"], str):
+            if box is not None:                        # end to end: pass the frame on as it is, never look inside
+                frame = message.get("e") if isinstance(message, dict) else None
+                if isinstance(frame, str) and len(frame) < 100000:
+                    writer.write(json.dumps({"e": frame}).encode() + b"\n")
+            elif "in" in message and isinstance(message["in"], str):
                 data = message["in"].encode("utf-8")[:65536]
                 writer.write(json.dumps({"in": base64.b64encode(data).decode("ascii")}).encode() + b"\n")
             elif "size" in message:
