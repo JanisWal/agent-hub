@@ -330,6 +330,7 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         lines = await self.ask("shell", self.device(), size=[80, 24], wrapped=wrapped, follow=(
             frame(0, json.dumps({"size": [100, 30]}).encode()), frame(1, send("hello\r"))))
         self.assertTrue(lines[0]["ok"])
+        print("DEBUG", [(list(m)[0], len(str(m))) for m in lines], lines[-1])
         self.assertIn(b"got:hello", output(lines))
         self.assertNotIn(b"got:hello", json.dumps(lines).encode())      # on the wire it is ciphertext
 
