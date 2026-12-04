@@ -13,7 +13,7 @@ Der Hub erzeugt das Stylesheet **selbst** aus den geprüften Werten; kein Text d
 - Nur Namen aus der Liste unten; ein unbekannter Name lehnt die ganze Datei ab (mit dem Namen in der Meldung).
 - Jeder Wert hat einen Typ und einen Wertebereich (Abschnitt 4). Zeichen außerhalb von `A–Z a–z 0–9 # % . , ( ) / -` und Leerzeichen lehnen den Wert ab; `url`, `var`, `calc`, `expression`, `import`, `@`, `;`, `{`, `}`, `<`, `>`, `\` sind verboten.
 - Formen sind **Wörter aus einer festen Liste** (`round`, `soft`, `square`, `cut`, `slant-left`, `slant-right`, `pill`); der Hub setzt dafür die Rundung oder die Schräge selbst. Schrift ist ein Wort (`system`, `rounded`, `serif`, `mono`).
-- Bilder: nur PNG, JPEG, WebP; Dateikopf wird geprüft, höchstens 3000 × 3000 Punkte und 2 MB je Bild, höchstens 8 Bilder; der Hub liefert sie unter eigener Adresse mit festem Typ und `nosniff`. Kein SVG.
+- Schriftdateien: nur `woff2`, höchstens 300 KB je Datei und 4 Dateien, Dateikopf wird geprüft, ausgeliefert unter eigener Adresse (`font-src 'self'`). Bilder: nur PNG, JPEG, WebP; Dateikopf wird geprüft, höchstens 3000 × 3000 Punkte und 2 MB je Bild, höchstens 8 Bilder; der Hub liefert sie unter eigener Adresse mit festem Typ und `nosniff`. Kein SVG.
 - Grenzen: Datei höchstens 64 KB (ohne Bilder), Skin-Name 1–40 Zeichen, höchstens 20 Skins je Hub.
 - Kontrast: der Hub warnt, wenn Text auf Fläche unter 3:1 liegt; ein Owner kann trotzdem hochladen, ein Skin lässt sich aber vorher nur für sich selbst ausprobieren („Probe“, danach freigeben). Ein Notweg stellt das Standardaussehen her (`?skin=standard`).
 
@@ -95,6 +95,8 @@ Typen: **Farbe** = `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb(r,g,b)`, `rgba(r,g,b,a)`
 | `--shape-button`, `--shape-card`, `--shape-field`, `--shape-pill` | Wort | `round soft square cut slant-left slant-right pill` | Grundform je Art von Element (der Hub setzt Rundung oder Schräge) | **neu** |
 | `--glow` | Zahl | 0–2 | Stärke des Leuchtens von Hauptknopf und „Annehmen“ | **neu** |
 | `--font` | Wort | `system rounded serif mono` | Schriftart der Oberfläche | **neu** |
+| `--term-windows-bg`, `-fg`, `-cursor`, `-select` und `--term-windows-0` bis `-15` (ebenso `--term-macos-…`, `--term-linux-…`) | Farbe | – | Farben der Konsole eines Geräts nach dessen System: Hintergrund, Text, Cursor, Auswahl und die 16 ANSI-Farben in der üblichen Reihenfolge | vorhanden |
+| `--font-term` | Schriftliste | Familienname aus `fonts` des Skins, danach Systemschriften | Schrift der Konsole (mitgeliefert: JetBrains Mono) | vorhanden, eigene Schriftdateien neu |
 | `images.background` | Bild | siehe Filter | Hintergrundbild über den Farbscheiben (`opacity` 0–1, `fit` `cover` oder `tile`, `blend` `normal multiply screen overlay`) | **neu** |
 | `images.logo` | Bild | PNG/WebP, höchstens 512 × 512 | eigenes Logo statt des mitgelieferten | **neu** |
 
