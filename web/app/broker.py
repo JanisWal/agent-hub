@@ -109,14 +109,15 @@ def upload(device: dict, path: str, size: int, chunks) -> dict:
         raise BrokerError("off") from None
 
 
-async def open_shell(device: dict, cols: int, rows: int):
-    """The shell: (reader, writer) of an asyncio connection after the broker said ok."""
+async def open_shell(device: dict, cols: int, rows: int, wrapped: dict | None = None):
+    """The shell: (reader, writer) of an asyncio connection after the broker said ok. `wrapped` is the session key the
+    browser sealed for the broker: then every line after this one is an opaque frame the web service only passes on."""
     host, port = _address()
     try:
         reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port, limit=MAX_LINE + 1024), 10)
     except (OSError, asyncio.TimeoutError):
         raise BrokerError("off") from None
-    writer.write(_request("shell", device, "human", {"size": [cols, rows]}))
+    writer.write(_request("shell", device, "human", {"size": [cols, rows], **({"wrapped": wrapped} if wrapped else {})}))
     await writer.drain()
     _answer(await asyncio.wait_for(reader.readline(), 30))
     return reader, writer

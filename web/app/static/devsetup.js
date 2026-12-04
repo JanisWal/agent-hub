@@ -23,7 +23,7 @@
     box: $("wiz-term"),
     urls: { xterm: wiz.dataset.xterm, fit: wiz.dataset.xtermFit, unicode: wiz.dataset.xtermUnicode, css: wiz.dataset.xtermCss },
     family: function () { return DeviceShell.family($("wiz-family").value === "windows" ? "windows" : $("wiz-family").value === "macos" ? "macos" : "", device && device.kind); },
-    notice: t("webNote"), closedNote: t("shellClosed"),
+    notices: { secure: t("secureNote"), plain: t("plainNote") }, closedNote: t("shellClosed"),
     visible: function () { return wiz.open && !$("wiz-side").hidden; },
     failed: function (code) { fail(code); }
   });

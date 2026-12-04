@@ -65,7 +65,7 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
     data-key-stored="%t.devices_key_stored%" data-connected="%t.dev_wiz_connected%" data-use-new="%t.dev_wiz_use_new%"
     data-host-auto="%t.dev_wiz_host_auto%" data-host-new="%t.dev_wiz_host_new%" data-host-changed="%t.dev_wiz_host_changed%"
     data-sudo-ok="%t.dev_sudo_ok%" data-sudo-no="%t.dev_sudo_no%"
-    data-web-note="%t.dev_web_note%" data-shell-closed="%t.dev_shell_closed%" data-pass-title="%t.dev_pass_title%"
+    data-secure-note="%t.dev_secure_note%" data-plain-note="%t.dev_plain_note%" data-shell-closed="%t.dev_shell_closed%" data-pass-title="%t.dev_pass_title%"
     data-pass-text="%t.dev_wiz_shell_pass%" data-xterm="%XTERM%" data-xterm-fit="%XTERM_FIT%" data-xterm-unicode="%XTERM_UNICODE%" data-xterm-css="%XTERM_CSS%">
   <header class="wiz-head">
     <h2 id="wiz-title" tabindex="-1">%t.dev_setup%</h2>
@@ -151,7 +151,7 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
     data-sudo-ok="%t.dev_sudo_ok_short%" data-sudo-no="%t.dev_sudo_no_short%" data-os-none="%t.dev_os_none_short%"
     data-led-on="%t.dev_led_on%" data-led-off="%t.dev_led_off%" data-led-busy="%t.dev_led_busy%" data-led-unknown="%t.dev_led_unknown%"
     data-updates="%t.dev_updates_waiting%" data-reboot-needed="%t.dev_reboot_needed%" data-found="%t.dev_updates_found%" data-none="%t.dev_updates_none%"
-    data-web-note="%t.dev_web_note%" data-shell-closed="%t.dev_shell_closed%"
+    data-secure-note="%t.dev_secure_note%" data-plain-note="%t.dev_plain_note%" data-shell-closed="%t.dev_shell_closed%"
     data-files-empty="%t.dev_files_empty%" data-files-folder="%t.dev_files_folder%" data-files-rename="%t.dev_files_rename%"
     data-files-drop="%t.dev_files_drop%" data-files-up="%t.dev_files_uploading%" data-files-done="%t.dev_files_uploaded%"
     data-history-empty="%t.dev_history_empty%" data-origin-ai="%t.dev_origin_ai%" data-picture-saved="%t.dev_picture_saved%"
