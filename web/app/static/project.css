@@ -785,6 +785,23 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .wiz-side h3 { margin: 0; font-size: 1.1rem; }
 .wiz-side .dw-term { flex: 1; min-height: 340px; }
 .wiz-use-new { margin-top: 12px; }
+.wiz-side-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dw-panel-shell { position: relative; }
+.dw-panel-shell .tips-btn { position: absolute; top: 10px; right: 14px; z-index: 2; opacity: 0.75; }
+.dw-panel-shell .tips-btn:hover { opacity: 1; }
+/* The tips of the console: a whole view like the assistant, head fixed, only the sections scroll. */
+.dialog.device-tips { max-width: 980px; max-height: calc(100dvh - 32px); }
+.dialog.device-tips[open] { display: flex; flex-direction: column; }
+.tips-body { overflow: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px 32px; margin-top: 4px; padding-right: 4px; }
+.tips-section h3 { margin: 0 0 6px; font-size: 1rem; }
+.tips-section dl { margin: 0; }
+.tips-row { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 7px 0; border-top: var(--bw) solid var(--glass-border); }
+.tips-row dt { font-weight: 600; }
+.tips-row .chord { display: inline-block; white-space: nowrap; }
+.tips-row dd { margin: 0; color: var(--muted); line-height: 1.4; }
+.tips-row kbd { display: inline-block; min-width: 24px; padding: 1px 7px; margin-right: 2px; text-align: center; font-family: var(--font-mono); font-size: 0.8rem; border-radius: calc(6px * var(--round)); border: var(--bw) solid var(--glass-border); background: var(--field); box-shadow: var(--inset); }
+.tips-row code { font-family: var(--font-mono); font-size: 0.84rem; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .tips-row { grid-template-columns: 1fr; gap: 2px; } }
 .setup-cmd.has-adopt { padding-right: 82px; }
 .setup-cmd .adopt-btn { position: absolute; top: 5px; right: 41px; }
 @media (max-width: 860px) { .dialog.device-wizard.wiz-split { max-width: 640px; } .wiz-split .wiz-body { grid-template-columns: 1fr; } .wiz-split .wiz-main { min-height: 0; } }   /* visible: the hidden list of the select would make it scroll */
