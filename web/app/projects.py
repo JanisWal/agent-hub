@@ -91,18 +91,20 @@ def display_page(user_id: int, project_id: int) -> int | None:
     return None
 
 
-def create_project(user_id: int, name: str) -> Project:
+def create_project(user_id: int, name: str, description: str = "") -> Project:
     """Add a project on the first page with a free slot, else on a new last page.
 
-    Raises ValueError for an empty or too long name. Also marks the user as having
+    Raises ValueError for an empty or too long name or a too long description. Also marks the user as having
     used the first tile (users.had_project), which is never reset, so the start hint
     does not come back after deleting.
     """
-    name = name.strip()
+    name, description = name.strip(), description.strip()
     if not name:
         raise ValueError("Projektname fehlt")
     if len(name) > MAX_NAME:
         raise ValueError("Projektname zu lang")
+    if len(description) > MAX_DESCRIPTION:
+        raise ValueError("Beschreibung zu lang")
     with db.connect() as conn:
         pages = _pages(_ordered(conn, user_id))
         free = next((p for p in pages if len(p) < PAGE_SIZE), None)
@@ -113,12 +115,12 @@ def create_project(user_id: int, name: str) -> Project:
         # never the number of a deleted project whose code the runner has not deleted yet
         new_id = db.fresh_id(conn, "projects", "SELECT MAX(ref) FROM work_wipes WHERE kind = 'project'")
         cur = conn.execute(
-            "INSERT INTO projects (id, user_id, name, position, page, created_at)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            (new_id, user_id, name, position, page, int(time.time())),
+            "INSERT INTO projects (id, user_id, name, description, position, page, created_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (new_id, user_id, name, description, position, page, int(time.time())),
         )
         conn.execute("UPDATE users SET had_project = 1 WHERE id = ?", (user_id,))
-    return Project(cur.lastrowid, name, position, page)
+    return Project(cur.lastrowid, name, position, page, description)
 
 
 def delete_project(user_id: int, project_id: int) -> bool:

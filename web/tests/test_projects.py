@@ -50,6 +50,30 @@ class ProjectsTest(unittest.TestCase):
         self.assertEqual(projects.get_project(self.me.id, project.id).name, "Mine")
         self.assertEqual(projects.get_project(self.me.id, project.id).description, "")
 
+    def test_a_project_can_start_with_a_description(self):
+        project = projects.create_project(self.me.id, "Mit Text", "  Worum es geht.  ")
+        self.assertEqual(project.description, "Worum es geht.")
+        self.assertEqual(projects.get_project(self.me.id, project.id).description, "Worum es geht.")
+        self.assertEqual(projects.create_project(self.me.id, "Ohne").description, "")
+        with self.assertRaises(ValueError):
+            projects.create_project(self.me.id, "Zu lang", "x" * (projects.MAX_DESCRIPTION + 1))
+        self.assertEqual(self.names(self.me), ["Mit Text", "Ohne"])               # the refused one was not made
+
+    def test_both_project_windows_use_the_one_form_block(self):
+        from app import dashboard, projectform, projectpage
+        fields = projectform.fields("de", "A & B", "Text <b>")
+        self.assertIn('value="A &amp; B"', fields)
+        self.assertIn("Text &lt;b&gt;", fields)
+        project = projects.create_project(self.me.id, "Roadster", "Beschreibung")
+        title = projectpage.title_html(project, "de")
+        page = dashboard.render(self.me, projects.layout(self.me.id), 1, False)
+        for html, sign in ((title, "data-export-project"), (page, 'id="import-open"')):
+            self.assertIn('name="description"', html)
+            self.assertIn('class="icon-btn"', html)                                # the sign is a normal button, not a box of its own
+            self.assertIn(sign, html)
+            self.assertNotIn("icon-box", html)
+        self.assertEqual(i18n.t("de", "project_import"), "Projekt importieren")
+
     def test_name_is_trimmed_and_validated(self):
         self.assertEqual(projects.create_project(self.me.id, "  X  ").name, "X")
         with self.assertRaises(ValueError):

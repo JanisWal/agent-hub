@@ -1,9 +1,9 @@
 """HTML of the project page: stations on the left, kanban board and trash on the right."""
-from . import agents, aichoice, devices, i18n, managerpage, memory, questions, rolepage, status, statusnote, todos
+from . import agents, aichoice, devices, i18n, managerpage, memory, projectform, questions, rolepage, status, statusnote, todos
 from .board import KINDS, Item
 from .icons import icon
 from .layout import esc, fill
-from .projects import MAX_DESCRIPTION, MAX_NAME, Project
+from .projects import Project
 from .users import User
 
 SCRIPTS = ("motion.js", "segment.js", "sortable.js", "board.js", "stations.js", "titlemenu.js", "chat.js", "picker.js", "manager.js", "splitter.js", "checks.js", "status.js", "devices.js", "devwin.js", "devsetup.js", "upload.js", "tiffthumb.js", "files.js", "filetidy.js", "mvault.js", "roles.js", "todos.js", "waiting.js", "export.js", "projectexport.js", "hscroll.js")
@@ -193,14 +193,8 @@ TITLE_MENU = """<div class="title-wrap">
           aria-expanded="false" aria-controls="title-menu" data-tip="%t.edit_project%">%NAME%</button></h1>
   <form class="title-menu glass" id="title-menu" method="post" action="/projects/%PID%/settings" novalidate hidden
         data-msg-required="%t.msg_required%" data-msg-email="%t.msg_email%">
-    <label>%t.project_name%<input name="name" required maxlength="%MAX_NAME%" autocomplete="off" value="%NAME%"></label>
-    <label>%t.project_description%<textarea name="description" maxlength="%MAX_DESCRIPTION%" rows="4"
-      placeholder="%t.project_description_placeholder%">%DESCRIPTION%</textarea></label>
-    <div class="actions">
-      <button type="button" data-close>%t.cancel%</button>
-      <button class="primary" type="submit">%t.save%</button>
-      <button class="icon-box" type="button" data-export-project data-tip="%t.project_export%" aria-label="%t.project_export%">%ICON_DOWNLOAD%</button>
-    </div>
+    %FIELDS%
+    %ACTIONS%
     <p class="muted" role="status" data-export-project-note hidden data-wait="%t.project_export_wait%"
        data-nocode="%t.project_export_nocode%"></p>
   </form>
@@ -215,10 +209,8 @@ def title_html(project: Project, lang: str = "de") -> str:
         lang,
         PID=str(project.id),
         NAME=esc(project.name),
-        DESCRIPTION=esc(project.description),
-        MAX_NAME=str(MAX_NAME),
-        MAX_DESCRIPTION=str(MAX_DESCRIPTION),
-        ICON_DOWNLOAD=icon("download"),
+        FIELDS=projectform.fields(lang, project.name, project.description),
+        ACTIONS=projectform.actions(lang, "save", "project_export", "download", "data-export-project"),
     )
 
 

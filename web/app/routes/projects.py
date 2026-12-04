@@ -23,9 +23,9 @@ def index(page: str = "1", user: users.User = Depends(page_user)):
 
 
 @router.post("/projects")
-def create_project(name: str = Form(""), user: users.User = Depends(page_user)):
+def create_project(name: str = Form(""), description: str = Form(""), user: users.User = Depends(page_user)):
     try:
-        project = projects.create_project(user.id, name)
+        project = projects.create_project(user.id, name, description)
     except ValueError:
         return redirect("/")
     return redirect(f"/?page={projects.display_page(user.id, project.id) or 1}")
