@@ -52,3 +52,9 @@ Stand 01.12.2026. Häkchen setzen, Fundstellen ans Ende schreiben. Dinge, die nu
 - [ ] „Mit dem neuen Benutzer verbinden“ führt zurück in den Zugang
 - [ ] Texte des Assistenten lesen (Deutsch und Englisch): verständlich, kurz, ohne Semikolons
 
+## Konsole (neu, 04.12.2026)
+- [ ] Konsole eines Raspberry Pi öffnen: dunkles Fenster, Hinweiszeile „Die Verbindung ist verschlüsselt …“ einmal oben
+- [ ] Tab zeigt ein Menü, graue Vorschläge aus dem Verlauf (Pfeil rechts nimmt sie), Befehle werden beim Tippen eingefärbt, Strg+R sucht den Verlauf
+- [ ] Ein sehr langer Befehl bricht dort um, wo die Shell es erwartet (Fenster größer und kleiner ziehen)
+- [ ] Die Konsole eines Windows- und eines Mac-Geräts: Farben stimmen (Komfort für diese Systeme ist noch nicht gebaut)
+
