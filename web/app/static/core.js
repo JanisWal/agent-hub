@@ -689,6 +689,10 @@
     if (tip.parentNode !== home) home.appendChild(tip);
     tip.textContent = el.dataset.tip;
     tip.classList.toggle("wide", el.classList.contains("info-dot"));   // an explanation, not a label
+    // The label stays inside what shows it: the window, or the dialog it lives in (a dialog cuts off whatever sticks out).
+    var area = home === document.body ? { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight } : home.getBoundingClientRect();
+    tip.style.maxWidth = "";
+    tip.style.maxWidth = Math.min(parseFloat(getComputedStyle(tip).maxWidth) || 340, area.right - area.left - 16) + "px";
     tip.style.left = "0px";
     tip.style.top = "0px";
     var origin = tip.getBoundingClientRect();   // a dialog with a transform moves the origin of position: fixed
@@ -696,8 +700,8 @@
     var r = el.getBoundingClientRect();
     var w = tip.offsetWidth;
     var h = tip.offsetHeight;
-    var x = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
-    var below = r.bottom + 10 + h <= window.innerHeight - 8;
+    var x = Math.min(Math.max(area.left + 8, r.left + r.width / 2 - w / 2), area.right - w - 8);
+    var below = r.bottom + 10 + h <= area.bottom - 8;
     tip.style.setProperty("--tip-from", below ? "4px" : "-4px");
     tip.style.left = Math.round(x - ox) + "px";
     tip.style.top = Math.round((below ? r.bottom + 10 : r.top - h - 10) - oy) + "px";

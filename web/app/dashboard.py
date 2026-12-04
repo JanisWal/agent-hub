@@ -1,5 +1,5 @@
 """HTML of the dashboard: project tiles on pages, page dots and the project dialogs."""
-from . import i18n
+from . import i18n, projectform
 from .icons import icon
 from .layout import esc, fill
 from .projects import PAGE_SIZE, Project  # 6 per page: 2 rows x 3 columns
@@ -23,12 +23,8 @@ DASHBOARD = """<div class="dash">
 <dialog class="dialog" id="create-dialog">
   <form method="post" action="/projects" novalidate data-msg-required="%t.msg_required%" data-msg-email="%t.msg_email%">
     <h2>%t.new_project%</h2>
-    <label>%t.project_name%<input name="name" required maxlength="60" autocomplete="off"></label>
-    <div class="actions">
-      <button type="button" data-close>%t.cancel%</button>
-      <button class="primary" type="submit">%t.create%</button>
-      <button class="icon-box same" type="button" id="import-open" data-tip="%t.project_import%" aria-label="%t.project_import%">%ICON_UPLOAD%</button>
-    </div>
+    %CREATE_FIELDS%
+    %CREATE_ACTIONS%
   </form>
   <div class="import-box">
     <input type="file" id="import-file" accept=".hubproject,.zip,application/zip,application/octet-stream" hidden>
@@ -164,5 +160,6 @@ def render(user: User, layout: list[list[Project]], page: int, first_project: bo
         PAGER=_pager(lang, page, len(pages)),
         EDGE_LEFT=icon("triangle_left"),
         EDGE_RIGHT=icon("triangle_right"),
-        ICON_UPLOAD=icon("upload"),
+        CREATE_FIELDS=projectform.fields(lang),
+        CREATE_ACTIONS=projectform.actions(lang, "create", "project_import", "upload", 'id="import-open"'),
     )
