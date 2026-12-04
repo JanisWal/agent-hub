@@ -27,7 +27,6 @@
 .bk-control { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space); min-width: 0; }
 .bk-now { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space); }
 .bk-note { margin: 0; padding: 0 0 calc(var(--space) * 1.5); font-size: 0.88rem; color: var(--muted); }
-.bk-note[hidden] { display: none; }
 @media (max-width: 560px) {
   .bk-dialog.dialog { padding: calc(var(--space) * 2.5); }
   .bk-body { max-height: calc(100dvh - 170px); }
@@ -99,5 +98,4 @@
 .rs-facts dt { color: var(--muted); }
 .rs-facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .rs-warn { font-size: 0.88rem; }
-.restore [hidden], .bk-key [hidden], #backup-dialog [hidden] { display: none !important; }
 .bk-label, .bk-when, .bk-meta, .bk-head h3, .rs-facts dt, .bk-back { -webkit-user-select: none; user-select: none; }

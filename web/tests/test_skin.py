@@ -44,3 +44,17 @@ class SkinTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HiddenTest(unittest.TestCase):
+    def test_the_hidden_attribute_has_one_rule_for_all_pages(self):
+        """app.css (on every page) hides what has `hidden`, whatever display a rule gives it; no stylesheet repeats that."""
+        repeats = []
+        for path in sorted(glob.glob(os.path.join(STATIC, "*.css"))):
+            for number, line in enumerate(open(path, encoding="utf-8"), 1):
+                head = line.split("{")[0]
+                if "[hidden]" in head and ":not([hidden])" not in head and re.search(r"\{\s*display:\s*none", line) \
+                        and not line.startswith("[hidden] {"):
+                    repeats.append(f"{os.path.basename(path)}:{number}")
+        self.assertEqual(repeats, [])
+        self.assertIn("[hidden] { display: none !important; }", open(os.path.join(STATIC, "app.css"), encoding="utf-8").read())
