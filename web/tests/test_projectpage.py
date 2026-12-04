@@ -265,7 +265,7 @@ class ProjectPageTest(unittest.TestCase):
         for needle in ("location.hash", "replaceState", "data-station", "drawer-extra", "data-view-panel", "manager-open"):
             self.assertIn(needle, script)
         self.assertIn(".manager {", css_of("project.css"))
-        self.assertIn("[hidden] { display: none !important; }", css_of("project.css"))
+        self.assertIn("[hidden] { display: none !important; }", css_of("app.css"))   # one rule on every page (test_skin)
 
     def test_each_view_has_its_own_pair_of_round_buttons(self):
         """each area keeps its own controls. Since 14.11.2026 the Manager view has the same two
