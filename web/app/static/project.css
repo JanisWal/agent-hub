@@ -772,7 +772,6 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .wiz-split .wiz-main { min-height: 440px; display: flex; flex-direction: column; }
 .wiz-split .wiz-nav { margin-top: auto; }
 .wiz-side { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-.wiz-side[hidden] { display: none; }
 .wiz-side h3 { margin: 0; font-size: 1.1rem; }
 .wiz-side .dw-term { flex: 1; min-height: 340px; }
 .wiz-use-new { margin-top: 12px; }
