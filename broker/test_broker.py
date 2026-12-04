@@ -27,6 +27,25 @@ class FakeServer(asyncssh.SSHServer):
         return username == "pi" and password == "pw"
 
 
+class FileKeyServer(FakeServer):
+    """Like a real sshd: a key logs in when its line is in <root>/.ssh/authorized_keys (what setup_key writes)."""
+    root = ""
+    reject_keys = False
+
+    def public_key_auth_supported(self):
+        return True
+
+    def validate_public_key(self, username, key):
+        if self.reject_keys:
+            return False
+        try:
+            lines = open(os.path.join(self.root, ".ssh", "authorized_keys"), "rb").read().splitlines()
+        except FileNotFoundError:
+            return False
+        mine = key.export_public_key("openssh").decode().strip().encode()
+        return any(line.split(b" ")[:2] == mine.split(b" ")[:2] for line in lines)
+
+
 async def handle(process: asyncssh.SSHServerProcess):
     command = process.command or ""
     COMMANDS.append(command)
@@ -211,6 +230,73 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         broken = wrap("x"); broken["c"] = base64.b64encode(b"tampered").decode()
         self.assertEqual((await self.ask("reseal", wrapped=broken, kind="password"))[0]["error"], "secret")
         self.assertEqual((await self.ask("reseal", origin="ai", wrapped=wrap("x"), kind="password"))[0]["error"], "not_allowed")
+
+    async def setup_server(self, reject=False):
+        """A server with the password of the test device and keys from authorized_keys; closed in tearDown."""
+        class Server(FileKeyServer):
+            root = self.tmp.name
+            reject_keys = reject
+        self.setup_srv = await asyncssh.create_server(
+            Server, "127.0.0.1", 0, server_host_keys=[self.host_key], process_factory=handle,
+            sftp_factory=lambda chan: asyncssh.SFTPServer(chan, chroot=self.tmp.name))
+        self.addAsyncCleanup(self._close_setup)
+        return self.setup_srv.sockets[0].getsockname()[1]
+
+    async def _close_setup(self):
+        self.setup_srv.close()
+
+    async def wrapped(self, text):
+        from cryptography.hazmat.primitives import hashes, serialization
+        from cryptography.hazmat.primitives.asymmetric import padding
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        spki = (await self.ask("browser_key"))[0]["spki"]
+        public = serialization.load_der_public_key(base64.b64decode(spki))
+        aes, iv = AESGCM.generate_key(bit_length=256), os.urandom(12)
+        k = public.encrypt(aes, padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()), algorithm=hashes.SHA256(), label=None))
+        c = AESGCM(aes).encrypt(iv, text.encode(), None)
+        return {"k": base64.b64encode(k).decode(), "iv": base64.b64encode(iv).decode(), "c": base64.b64encode(c).decode()}
+
+    async def test_setup_key_puts_a_new_key_on_the_device_and_keeps_no_password(self):
+        port = await self.setup_server()
+        device = self.device(port=port, secret="", password="")
+        answer = (await self.ask("setup_key", device, wrapped=await self.wrapped("pw")))[0]
+        self.assertTrue(answer["ok"], answer)
+        self.assertTrue(answer["public"].startswith("ssh-ed25519 "))
+        self.assertIn("PRIVATE KEY", B.unseal(answer["sealed"]))
+        listed = open(os.path.join(self.tmp.name, ".ssh", "authorized_keys")).read()
+        self.assertEqual(listed, answer["public"] + "\n")                          # the line, nothing else
+        self.assertNotIn("pw", json.dumps(answer).replace(answer["sealed"], ""))   # the password is nowhere in the answer
+        again = (await self.ask("test", self.device(port=port, secret=answer["sealed"], password="")))[0]
+        self.assertTrue(again["ok"], again)                                         # the new key logs in alone
+        self.assertEqual(oct(os.stat(os.path.join(self.tmp.name, ".ssh", "authorized_keys")).st_mode & 0o777), "0o600")
+        self.assertEqual(oct(os.stat(os.path.join(self.tmp.name, ".ssh")).st_mode & 0o777), "0o700")
+
+    async def test_setup_key_keeps_the_lines_that_are_already_there(self):
+        port = await self.setup_server()
+        os.makedirs(os.path.join(self.tmp.name, ".ssh"))
+        path = os.path.join(self.tmp.name, ".ssh", "authorized_keys")
+        open(path, "w").write("ssh-ed25519 AAAAold other@pc")                       # no newline at the end
+        device = self.device(port=port, secret="", password="")
+        answer = (await self.ask("setup_key", device, wrapped=await self.wrapped("pw")))[0]
+        self.assertEqual(open(path).read(), "ssh-ed25519 AAAAold other@pc\n" + answer["public"] + "\n")
+
+    async def test_setup_key_needs_the_right_password_a_trusted_host_and_a_human(self):
+        port = await self.setup_server()
+        device = self.device(port=port, secret="", password="")
+        self.assertEqual((await self.ask("setup_key", device, wrapped=await self.wrapped("wrong")))[0]["error"], "auth")
+        self.assertEqual((await self.ask("setup_key", self.device(port=port, host_key=""), wrapped=await self.wrapped("pw")))[0]["error"],
+                         "host_key_unknown")                                        # no password to a host that was not checked
+        self.assertEqual((await self.ask("setup_key", device, origin="ai", wrapped=await self.wrapped("pw")))[0]["error"], "not_allowed")
+        self.assertEqual((await self.ask("setup_key", device, wrapped={"k": "x"}))[0]["error"], "secret")
+        self.assertEqual((await self.ask("setup_key", device))[0]["error"], "bad")
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, ".ssh")))        # nothing was written
+
+    async def test_setup_key_takes_its_line_back_when_the_key_is_not_accepted(self):
+        port = await self.setup_server(reject=True)
+        device = self.device(port=port, secret="", password="")
+        answer = (await self.ask("setup_key", device, wrapped=await self.wrapped("pw")))[0]
+        self.assertEqual(answer["error"], "key_rejected")
+        self.assertEqual(open(os.path.join(self.tmp.name, ".ssh", "authorized_keys")).read(), "")   # the device is as it was
 
     async def test_keygen_seals_the_private_part(self):
         answer = (await self.ask("keygen"))[0]
