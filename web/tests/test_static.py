@@ -68,6 +68,24 @@ class TextStyleTest(unittest.TestCase):
                 self.fail(f"i18n.py line {number} has a semicolon: {line.strip()[:80]}")
 
 
+class TerminalLookTest(unittest.TestCase):
+    def test_every_system_has_a_whole_palette_and_the_font_files_exist(self):
+        """The terminal of a device looks like the system it belongs to (devshell.js): background, text, cursor, selection
+        and the 16 ANSI colours as variables, a skin may replace them; the font is a file of ours (OFL), no outside server."""
+        import re
+        static = Path(__file__).resolve().parent.parent / "app" / "static"
+        css = (static / "project.css").read_text()
+        for family in ("windows", "macos", "linux"):
+            for name in ["bg", "fg", "cursor", "select"] + [str(i) for i in range(16)]:
+                self.assertRegex(css, rf"--term-{family}-{name}: #[0-9a-f]{{6}};", f"{family} {name}")
+        for name in ("jetbrains-mono-400.woff2", "jetbrains-mono-700.woff2", "jetbrains-mono-OFL.txt", "xterm-unicode11.js"):
+            self.assertTrue((static / name).is_file(), name)
+        self.assertEqual(len(re.findall(r"url\(\"/static/jetbrains-mono-", css)), 2)
+        script = (static / "devshell.js").read_text()
+        self.assertIn('"--term-" + kind + "-" + name', script)       # one place reads the palettes
+        self.assertIn("ResizeObserver", script)                       # the terminal follows its box and tells the device
+
+
 class TypingTest(unittest.TestCase):
     def test_typing_is_never_paused_for_and_swap_keeps_typed_fields(self):
         """Typing is the browser's business (CLAUDE.md): a part follows the server while someone types in it, because

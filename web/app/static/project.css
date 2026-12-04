@@ -713,7 +713,17 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .dw-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 /* The terminal: --term-bg and --term-fg are design variables (a later skin may change them). */
 :root { --term-bg: #1b1410; --term-fg: #f6e6d8; --led-white: #fff8f0; }
-.dw-term { flex: 1; min-height: 260px; padding: 10px; border-radius: calc(14px * var(--round)); background: var(--term-bg); overflow: hidden; box-shadow: inset 0 1px 3px color-mix(in srgb, var(--shade-deep) 30%, transparent); }
+/* The terminal of a device: one palette per kind of system, chosen by the device's system (devshell.js). bg, fg, cursor and
+   selection, then the 16 ANSI colours in their usual order. A skin may replace any of them (NORMEN.md N-16). */
+:root { --font-term: "Hub Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --term-windows-bg: #0c0c0c; --term-windows-fg: #cccccc; --term-windows-cursor: #ffffff; --term-windows-select: #264f78; --term-windows-0: #0c0c0c; --term-windows-1: #c50f1f; --term-windows-2: #13a10e; --term-windows-3: #c19c00; --term-windows-4: #0037da; --term-windows-5: #881798; --term-windows-6: #3a96dd; --term-windows-7: #cccccc; --term-windows-8: #767676; --term-windows-9: #e74856; --term-windows-10: #16c60c; --term-windows-11: #f9f1a5; --term-windows-12: #3b78ff; --term-windows-13: #b4009e; --term-windows-14: #61d6d6; --term-windows-15: #f2f2f2;
+  --term-macos-bg: #000000; --term-macos-fg: #f2f2f2; --term-macos-cursor: #c7c7c7; --term-macos-select: #3b4a6b; --term-macos-0: #000000; --term-macos-1: #990000; --term-macos-2: #00a600; --term-macos-3: #999900; --term-macos-4: #0000b2; --term-macos-5: #b200b2; --term-macos-6: #00a6b2; --term-macos-7: #bfbfbf; --term-macos-8: #666666; --term-macos-9: #e50000; --term-macos-10: #00d900; --term-macos-11: #e5e500; --term-macos-12: #0000ff; --term-macos-13: #e500e5; --term-macos-14: #00e5e5; --term-macos-15: #e5e5e5;
+  --term-linux-bg: #151515; --term-linux-fg: #d3d7cf; --term-linux-cursor: #d3d7cf; --term-linux-select: #34475f; --term-linux-0: #2e3436; --term-linux-1: #cc0000; --term-linux-2: #4e9a06; --term-linux-3: #c4a000; --term-linux-4: #3465a4; --term-linux-5: #75507b; --term-linux-6: #06989a; --term-linux-7: #d3d7cf; --term-linux-8: #555753; --term-linux-9: #ef2929; --term-linux-10: #8ae234; --term-linux-11: #fce94f; --term-linux-12: #729fcf; --term-linux-13: #ad7fa8; --term-linux-14: #34e2e2; --term-linux-15: #eeeeec; }
+@font-face { font-family: "Hub Mono"; src: url("/static/jetbrains-mono-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Hub Mono"; src: url("/static/jetbrains-mono-700.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
+.dw-term { flex: 1; min-height: 360px; padding: 10px; border-radius: calc(14px * var(--round)); background: var(--term-linux-bg); overflow: hidden; box-shadow: inset 0 1px 3px color-mix(in srgb, var(--shade-deep) 30%, transparent); }
+.dw-term[data-term="windows"] { background: var(--term-windows-bg); }
+.dw-term[data-term="macos"] { background: var(--term-macos-bg); }
 .dw-term .xterm { height: 100%; }
 /* Files: an explorer. Path of folders to click, columns, rows as quiet lines; drop zone glows like the file tile. */
 .dw-files-head { display: flex; align-items: center; gap: 8px; }
