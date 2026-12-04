@@ -30,7 +30,7 @@ class OwnAiTest(unittest.TestCase):
     def connect(self, user, endpoint="https://api.example.com/v1", model="llama-3.1-70b", key="", label="", slot=None):
         """Connect one more AI the way the dialog does (route "custom" takes the next free place); its place."""
         if slot is None:
-            answer = ai_routes.connect("custom", key, endpoint, model, label, user=user)
+            answer = ai_routes.connect("custom", key, endpoint, model, label, wrapped="", user=user)
             self.assertTrue(answer["ok"], answer)
             slot = answer["provider"]
         else:
@@ -74,10 +74,10 @@ class OwnAiTest(unittest.TestCase):
     def test_all_places_taken(self):
         for n in range(1, 9):
             self.connect(self.a, slot=f"custom-{n}")
-        answer = ai_routes.connect("custom", "", "https://x.example/v1", "m", "", user=self.a)
+        answer = ai_routes.connect("custom", "", "https://x.example/v1", "m", "", wrapped="", user=self.a)
         self.assertEqual((answer.status_code, answer.body), (400, b'{"ok":false,"field":"full"}'))
         self.assertNotIn('data-key-open="custom"', ui.settings_bar(self.a))           # no open tile any more
-        self.assertEqual(ai_routes.connect("custom-9", "", "https://x.example/v1", "m", "", user=self.a).status_code, 404)
+        self.assertEqual(ai_routes.connect("custom-9", "", "https://x.example/v1", "m", "", wrapped="", user=self.a).status_code, 404)
 
     def test_bad_values_are_refused_and_the_servers_network_only_where_listed(self):
         for endpoint, model, field in (("ftp://x/v1", "m", "endpoint"), ("https://a b/v1", "m", "endpoint"),
@@ -92,9 +92,9 @@ class OwnAiTest(unittest.TestCase):
             ai_link.submit_key(self.a.id, "custom-1", "with space", endpoint="https://x.example/v1", model="m")
         with self.assertRaisesRegex(ValueError, "network"):                           # the owner too, while not listed
             ai_link.submit_key(self.owner.id, "custom-1", "", endpoint="http://192.168.1.5:11434/v1", model="llama3")
-        answer = ai_routes.connect("custom", "", "http://192.168.1.5:11434/v1", "m", "", user=self.a)
+        answer = ai_routes.connect("custom", "", "http://192.168.1.5:11434/v1", "m", "", wrapped="", user=self.a)
         self.assertEqual((answer.status_code, answer.body), (400, b'{"ok":false,"field":"network"}'))
-        answer = ai_routes.connect("custom", "", "ftp://x", "m", "", user=self.a)
+        answer = ai_routes.connect("custom", "", "ftp://x", "m", "", wrapped="", user=self.a)
         self.assertEqual((answer.status_code, answer.body), (400, b'{"ok":false,"field":"endpoint"}'))
         self.connect(self.a, "https://colleague.example.net/v1", "llama3")              # public: nothing to list
         self.assertFalse(self.claimed[0]["lan"])

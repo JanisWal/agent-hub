@@ -14,7 +14,12 @@
       event.preventDefault();
       var body = new FormData(form);
       form.querySelector("[name=key]").value = "";   // the key does not stay in the page
-      AgentHub.send("/ai/" + provider + "/api", body)
+      var typed = body.get("key");   // sealed for the runner (AgentHub.seal); without WebCrypto it goes as typed
+      (typed ? AgentHub.seal("/ai/sealkey", typed) : Promise.resolve({ ok: false }))
+        .then(function (sealed) {
+          if (sealed.ok) { body.delete("key"); body.append("wrapped", JSON.stringify(sealed.wrapped)); }
+          return AgentHub.send("/ai/" + provider + "/api", body);
+        })
         .then(function (data) {
           if (!data.ok) { say(form.dataset.failed); return; }
           say(form.dataset.saved);

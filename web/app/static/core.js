@@ -104,6 +104,29 @@
   function ask(url, body) {
     return send(url, body === undefined ? null : body).catch(function (problem) { return { ok: false, http: problem.http }; });
   }
+  // A secret sealed in the browser, for one process only (WebCrypto: AES-256-GCM, its key wrapped with RSA-OAEP SHA-256 to
+  // the public key at `url`: the broker's for the secrets of devices, the runner's for AI keys). Cloudflare and the web
+  // service see ciphertext. Resolves {ok: true, wrapped: {k, iv, c}} or {ok: false, error}: "secret" when this page has
+  // no WebCrypto (plain http), "off" when there is no public key yet. Written once; every secret goes through here.
+  function b64(buffer) { return btoa(String.fromCharCode.apply(null, new Uint8Array(buffer))); }
+  function seal(url, text) {
+    var subtle = window.crypto && window.crypto.subtle;
+    if (!subtle) return Promise.resolve({ ok: false, error: "secret" });
+    return send(url).then(function (d) {
+      if (!d.ok || !d.spki) return { ok: false, error: d.error || "off" };
+      var der = Uint8Array.from(atob(d.spki), function (c) { return c.charCodeAt(0); });
+      var iv = crypto.getRandomValues(new Uint8Array(12));
+      return Promise.all([
+        subtle.importKey("spki", der, { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]),
+        subtle.generateKey({ name: "AES-GCM", length: 256 }, true, ["encrypt"])
+      ]).then(function (keys) {
+        return Promise.all([
+          subtle.exportKey("raw", keys[1]).then(function (raw) { return subtle.encrypt({ name: "RSA-OAEP" }, keys[0], raw); }),
+          subtle.encrypt({ name: "AES-GCM", iv: iv }, keys[1], new TextEncoder().encode(text))
+        ]);
+      }).then(function (parts) { return { ok: true, wrapped: { k: b64(parts[0]), iv: b64(iv), c: b64(parts[1]) } }; });
+    }, function () { return { ok: false, error: "off" }; });
+  }
   // For a chain that goes on only when it worked: else it rejects with an Error whose message is the hub's, or
   // `otherwise` (the page's own words), with `http` as above.
   function must(url, body, otherwise) {
@@ -320,7 +343,7 @@
     }
   });
 
-  window.AgentHub = Object.assign(window.AgentHub || {}, { validate: validate, clear: clear, reload: reload, swap: swap, act: act, live: live, hold: hold, copyButton: copyButton, send: send, ask: ask, must: must, fields: fields, say: say });
+  window.AgentHub = Object.assign(window.AgentHub || {}, { validate: validate, clear: clear, reload: reload, swap: swap, act: act, live: live, hold: hold, copyButton: copyButton, send: send, ask: ask, seal: seal, must: must, fields: fields, say: say });
 
   document.addEventListener("submit", function (event) {
     var form = event.target;

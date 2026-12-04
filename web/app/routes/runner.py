@@ -239,6 +239,12 @@ def _key_provider(provider: str) -> None:
         raise HTTPException(status_code=404)
 
 
+@router.post("/sealkey")
+def sealkey_set(spki: str = Form("")):
+    """The runner's public key for AI keys sealed in the browser (kept; see ai_link.set_sealkey)."""
+    return ok() if ai_link.set_sealkey(spki) else fail(400)
+
+
 @router.post("/keys/claim")
 def keys_claim():
     """The keys users pasted, each handed over once (never stored by the hub)."""

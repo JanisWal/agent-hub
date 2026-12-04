@@ -617,7 +617,7 @@ class IsolationTest(unittest.TestCase):
         from app.routes import ai as ai_routes
         key = "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6"
         ai_link._keys.clear()
-        ai_routes.connect("mistral", key, endpoint="", model="", label="", user=self.a)
+        ai_routes.connect("mistral", key, endpoint="", model="", label="", wrapped="", user=self.a)
         self.assertEqual(ai_routes.status("mistral", user=self.b)["status"], "none")
         ai_routes.disconnect("mistral", user=self.b)                                  # B can not cancel A's check
         self.assertEqual(ai_link.take_keys(), [{"user_id": self.a.id, "provider": "mistral", "key": key}])         # the user comes from the hub
@@ -630,11 +630,22 @@ class IsolationTest(unittest.TestCase):
         self.assertEqual(aichoice.connected(self.b.id), [])
         self.assertEqual(ai_link.status(self.a.id, "mistral"), "connected")
 
+    def test_a_key_sealed_by_a_is_handed_over_for_a_only(self):
+        import json
+        from app import ai_link
+        from app.routes import ai as ai_routes
+        box = {"k": "a2V5" * 40, "iv": "aXZpdml2aXZpdg==", "c": "Y2lwaGVy" * 6}
+        ai_link._keys.clear()
+        ai_routes.connect("mistral", "", wrapped=json.dumps(box), endpoint="", model="", label="", user=self.a)
+        self.assertEqual(ai_routes.status("mistral", user=self.b)["status"], "none")
+        self.assertEqual(ai_link.take_keys(), [{"user_id": self.a.id, "provider": "mistral", "wrapped": box}])   # the user comes from the hub
+        self.assertEqual(ai_link.status(self.b.id, "mistral"), "none")
+
     def test_further_ais_and_api_keys_of_a_are_only_his(self):
         from app import ai_link, aichoice, credentials, models
         from app.routes import ai as ai_routes
         ai_link._keys.clear()
-        answer = ai_routes.connect("custom", "sk-a", "https://a.example/v1", "llama", "Werkstatt-KI", user=self.a)
+        answer = ai_routes.connect("custom", "sk-a", "https://a.example/v1", "llama", "Werkstatt-KI", wrapped="", user=self.a)
         self.assertEqual(answer["provider"], "custom-1")
         self.assertEqual(ai_routes.status("custom-1", user=self.b)["status"], "none")
         ai_routes.disconnect("custom-1", user=self.b)                                 # B can not cancel A's check

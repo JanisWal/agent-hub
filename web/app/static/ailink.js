@@ -173,7 +173,12 @@
       var key = form.querySelector('input[name="key"]');
       if (key) key.value = "";   // the key does not stay in the page
       show("check");
-      AgentHub.ask("/ai/" + provider + "/connect", body).then(function (data) {
+      // The key leaves the page sealed for the runner (AgentHub.seal); a page without WebCrypto sends it as typed.
+      var typed = body.get("key");
+      (typed ? AgentHub.seal("/ai/sealkey", typed) : Promise.resolve({ ok: false })).then(function (sealed) {
+        if (sealed.ok) { body.delete("key"); body.append("wrapped", JSON.stringify(sealed.wrapped)); }
+        return AgentHub.ask("/ai/" + provider + "/connect", body);
+      }).then(function (data) {
         // a further AI: the server says which field does not fit; the other fields stay for a correction
         if (fieldError && data.field && fieldError.dataset[data.field]) {
           fieldError.textContent = fieldError.dataset[data.field];

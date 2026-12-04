@@ -27,9 +27,16 @@ def api_settings(provider: str, user: users.User = Depends(api_user)):
         return ok(**credentials.settings_in(conn, user.id, provider))
 
 
+@router.get("/sealkey")
+def sealkey(user: users.User = Depends(api_user)):
+    """The public key to seal an AI key with in the browser (sealbox.py); 503 until the runner has told it."""
+    spki = ai_link.sealkey()
+    return ok(spki=spki) if spki else fail(503)
+
+
 @router.post("/{provider}/api")
 def api_save(provider: str, key: str = Form(""), mode: str = Form("fallback"), scope: str = Form("all"),
-             daily: str = Form("0"), user: users.User = Depends(api_user)):
+             daily: str = Form("0"), wrapped: str = Form(""), user: users.User = Depends(api_user)):
     """Save the settings and, if one is given, a new key (the runner checks it). 400 with the field that does not fit."""
     if provider not in credentials.API_FOR:
         return fail(404)
@@ -39,9 +46,9 @@ def api_save(provider: str, key: str = Form(""), mode: str = Form("fallback"), s
             credentials.configure_in(conn, user.id, provider, mode, scope, limit)
     except ValueError:
         return JSONResponse({"ok": False, "field": "settings"}, status_code=400)
-    if key.strip():
+    if key.strip() or wrapped:
         try:
-            if not ai_link.submit_key(user.id, credentials.API_FOR[provider], key):
+            if not ai_link.submit_key(user.id, credentials.API_FOR[provider], key, wrapped=wrapped):
                 return fail(409)
         except ValueError:
             return JSONResponse({"ok": False, "field": "key"}, status_code=400)
@@ -85,7 +92,7 @@ def status(provider: str, user: users.User = Depends(api_user)):
 
 @router.post("/{provider}/connect")
 def connect(provider: str, key: str = Form(""), endpoint: str = Form(""), model: str = Form(""),
-            label: str = Form(""), user: users.User = Depends(api_user)):
+            label: str = Form(""), wrapped: str = Form(""), user: users.User = Depends(api_user)):
     """The key the user pasted (for a further AI also its address, model and name): 400 with the field that does not
     fit (`field`), 409 while an earlier one is being checked. "custom" takes the next free place and names it in the
     answer (`provider`), so the page asks that one how the check went."""
@@ -99,7 +106,7 @@ def connect(provider: str, key: str = Form(""), endpoint: str = Form(""), model:
     if provider in ai_link.DEVICE_LOGIN:   # no key: the runner starts the sign-in at OpenAI
         return ok(status="connecting") if ai_link.begin_login(user.id, provider) else fail(409)
     try:
-        accepted = ai_link.submit_key(user.id, provider, key, endpoint=endpoint, model=model, label=label)
+        accepted = ai_link.submit_key(user.id, provider, key, endpoint=endpoint, model=model, label=label, wrapped=wrapped)
     except ValueError as problem:
         return JSONResponse({"ok": False, "field": str(problem)}, status_code=400)
     return ok(status=ai_link.status(user.id, provider), provider=provider) if accepted else fail(409)
