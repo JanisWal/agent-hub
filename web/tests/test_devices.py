@@ -336,7 +336,7 @@ class DevicesTest(unittest.TestCase):
         self.assertNotIn('192.168.1.5', html)                                   # no IP in the row
         plain = self.make("Plain", "plain.local")
         self.assertIn("disabled", devicepage.row("de", devices.get(self.user.id, plain.id)))   # nothing before setup
-        self.assertIn("Diesen Namen", devicepage.dialogs("de"))
+        self.assertIn("Dieser Name ist schon vergeben, auch in anderer Schreibweise.", devicepage.dialogs("de"))
         self.assertIn('id="device-wizard"', devicepage.dialogs("en"))
 
     def test_login_secret_and_mac_on_their_own(self):
