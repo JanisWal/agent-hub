@@ -163,6 +163,29 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(keys.saved, {(5, "mistral"): KEY})
         self.assertEqual(hub.posted("/runner/keys/5/mistral/done"), [{"success": "1"}])
 
+    def test_a_key_sealed_in_the_browser_is_opened_checked_and_saved(self):
+        from runner.test_sealbox import seal_like_a_browser
+        hub, keys, verifier = FakeHub(keys=[]), FakeKeys(), FakeVerifier()
+        r = make(hub, keys, verifier)
+        hub.keys = [{"user_id": 5, "provider": "mistral", "wrapped": seal_like_a_browser(r.box.public_spki(), KEY)}]
+        r.handle_keys()
+        self.assertEqual(keys.saved, {(5, "mistral"): KEY})                      # the runner opened it
+        self.assertEqual(hub.posted("/runner/keys/5/mistral/done"), [{"success": "1"}])
+        other = make(FakeHub(keys=[]), FakeKeys())                                # a box for another runner's key
+        hub2, keys2 = FakeHub(keys=[{"user_id": 6, "provider": "mistral", "wrapped": seal_like_a_browser(other.box.public_spki(), KEY)}]), FakeKeys()
+        make(hub2, keys2).handle_keys()
+        self.assertEqual(keys2.saved, {})                                         # not opened: nothing saved
+        self.assertEqual(hub2.posted("/runner/keys/6/mistral/done"), [{"success": "0"}])
+
+    def test_the_runner_tells_the_hub_its_public_key_now_and_then(self):
+        hub = FakeHub(keys=[])
+        r = make(hub)
+        r.share_key()
+        r.share_key()                                                             # not again within the interval
+        sent = hub.posted("/runner/sealkey")
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0]["spki"], r.box.public_spki())
+
     def test_the_result_is_told_again_when_the_hub_is_just_restarting(self):
         hub, keys = FakeHub(keys=[{"user_id": 5, "provider": "mistral", "key": KEY}]), FakeKeys()
         answer, gone = hub.call, ["once"]
