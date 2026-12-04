@@ -14,6 +14,8 @@ import pyrage
 from . import broker as B
 
 OS_RELEASE = 'Linux\nPRETTY_NAME="Debian GNU/Linux 13"\nID=debian\n'
+ALPINE = 'Linux\nPRETTY_NAME="Alpine Linux"\nID=alpine\n'
+SETTINGS = {"os": OS_RELEASE, "uid": "1000", "sudo_n_refuses": False, "sudo_s_refuses": False}   # what the fake device is like, per test
 
 
 class FakeServer(asyncssh.SSHServer):
@@ -49,14 +51,20 @@ class FileKeyServer(FakeServer):
 async def handle(process: asyncssh.SSHServerProcess):
     command = process.command or ""
     COMMANDS.append(command)
-    if command is None or command == "":
+    if command is None or command == "" or command.startswith("sh -c 'if command -v zsh"):   # the console: the hub's own command is a shell too
         process.stdout.write("$ ")
         data = (await process.stdin.readline()).strip()   # the server's line editor gives whole lines
         process.stdout.write(f"got:{data}")
         process.exit(0)
         return
     if command.startswith("uname"):
-        process.stdout.write(OS_RELEASE)
+        process.stdout.write(SETTINGS["os"])
+    elif command == "id -u":
+        process.stdout.write(SETTINGS["uid"] + "\n")
+    elif command.startswith("sudo -n") and SETTINGS["sudo_n_refuses"]:
+        process.stderr.write("sudo: a password is required\n")
+        process.exit(1)
+        return
     elif "updates" in command or "upgradable" in command:
         process.stdout.write("AGENTHUB_UPDATES=3\n")
     elif "/sys/class/net" in command:
@@ -65,7 +73,7 @@ async def handle(process: asyncssh.SSHServerProcess):
         process.stdout.write("boot ok\n")
     elif command.startswith("sudo -S"):
         password = (await process.stdin.readline()).strip()
-        if password != "pw":
+        if password != "pw" or SETTINGS["sudo_s_refuses"]:
             process.stderr.write("sudo: a password is required\n")
             process.exit(1)
             return
@@ -93,6 +101,7 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         B.allowed = lambda address, lan_ok, networks=None, ts_ip="": True    # the test server is on loopback
         COMMANDS.clear()
         B.JOBS.clear()
+        SETTINGS.update(os=OS_RELEASE, uid="1000", sudo_n_refuses=False, sudo_s_refuses=False)
 
     async def asyncTearDown(self):
         B.allowed = self.saved_allowed
@@ -363,6 +372,59 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.ask("shell", self.device(), size=[80, 24], wrapped=short))[0]["error"], "secret")
         self.assertEqual((await self.ask("shell", self.device(), size=[80, 24], wrapped={"k": "x", "iv": "y", "c": "z"}))[0]["error"], "secret")
         self.assertEqual((await self.ask("shell", self.device(), size=[80, 24], wrapped="text"))[0]["error"], "bad")
+
+    def zshrc(self):
+        return open(os.path.join(self.tmp.name, ".config", "hub-console", ".zshrc")).read()
+
+    async def test_comfort_installs_the_helpers_and_writes_the_hub_s_own_zsh_folder(self):
+        answer = (await self.ask("comfort", self.device(), wrapped=await self.wrapped("pw")))[0]
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual(answer["packages"], ["zsh", "zsh-autosuggestions", "zsh-syntax-highlighting", "fzf", "bash-completion"])
+        installs = [c for c in COMMANDS if "apt-get install" in c]
+        self.assertEqual(len(installs), 5)                                           # each package on its own
+        self.assertTrue(all(c.startswith("sudo -S -p ''") for c in installs))         # the password goes on stdin, never on the line
+        self.assertFalse(any("pw" in c.split("apt-get")[0] for c in COMMANDS))
+        for name in (".zshenv", ".zprofile", ".zshrc"):
+            self.assertTrue(os.path.exists(os.path.join(self.tmp.name, ".config", "hub-console", name)), name)
+        self.assertIn("zsh-syntax-highlighting", self.zshrc())
+        self.assertEqual(oct(os.stat(os.path.join(self.tmp.name, ".config", "hub-console")).st_mode & 0o777), "0o700")
+
+    async def test_comfort_needs_the_right_rights_and_a_debian_family_device(self):
+        SETTINGS["sudo_n_refuses"] = True                                             # no password, and sudo wants one
+        self.assertEqual((await self.ask("comfort", self.device()))[0]["error"], "sudo")
+        SETTINGS["sudo_s_refuses"] = True                                             # a password sudo does not accept
+        self.assertEqual((await self.ask("comfort", self.device(), wrapped=await self.wrapped("pw")))[0]["error"], "sudo")
+        SETTINGS["sudo_s_refuses"] = False
+        SETTINGS["os"] = ALPINE
+        self.assertEqual((await self.ask("comfort", self.device(), wrapped=await self.wrapped("pw")))[0]["error"], "unsupported")
+        self.assertEqual((await self.ask("comfort", self.device(), origin="ai"))[0]["error"], "not_allowed")
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, ".config")))      # nothing written without rights
+
+    async def test_comfort_as_root_uses_no_sudo(self):
+        SETTINGS["uid"] = "0"
+        answer = (await self.ask("comfort", self.device()))[0]
+        self.assertTrue(answer["ok"], answer)
+        self.assertFalse(any(c.startswith("sudo") for c in COMMANDS))
+
+    async def test_setup_key_makes_the_console_comfortable_in_the_same_go_with_the_password(self):
+        port = await self.setup_server()
+        device = self.device(port=port, secret="", password="")
+        answer = (await self.ask("setup_key", device, wrapped=await self.wrapped("pw"), comfort=True))[0]
+        self.assertTrue(answer["ok"], answer)
+        self.assertTrue(answer["comfort"]["ok"], answer["comfort"])
+        self.assertEqual(len(answer["comfort"]["packages"]), 5)
+        SETTINGS["sudo_s_refuses"] = True                                             # a user that may not use sudo: the key is set up anyway
+        again = (await self.ask("setup_key", device, wrapped=await self.wrapped("pw"), comfort=True))[0]
+        self.assertTrue(again["ok"], again)
+        self.assertEqual(again["comfort"], {"ok": False, "error": "sudo"})
+        self.assertNotIn("comfort", (await self.ask("setup_key", device, wrapped=await self.wrapped("pw")))[0])   # not asked for: not done
+
+    async def test_the_console_of_a_debian_device_starts_the_hub_s_zsh_and_others_their_own_shell(self):
+        await self.ask("shell", self.device(), size=[80, 24], follow=({"in": base64.b64encode(b"x\r").decode()},))
+        self.assertTrue(any(c.startswith("sh -c 'if command -v zsh") and "ZDOTDIR=\"$HOME/.config/hub-console\"" in c for c in COMMANDS))
+        COMMANDS.clear()
+        await self.ask("shell", self.device(family="windows"), size=[80, 24], follow=({"in": base64.b64encode(b"x\r").decode()},))
+        self.assertFalse(any("zsh" in c for c in COMMANDS))                           # a device that is not Debian-like: the shell as it is
 
     async def test_keygen_seals_the_private_part(self):
         answer = (await self.ask("keygen"))[0]

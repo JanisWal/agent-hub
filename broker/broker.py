@@ -62,7 +62,7 @@ PROBES = (30, 3600)         # new addresses a user may read a host key from in a
 _TRIES: dict[str, list[float]] = {}
 CGNAT = ipaddress.ip_network("100.64.0.0/10")   # Tailscale's addresses: closed like the home network
 HUMAN_ONLY = ("shell", "ls", "get", "put", "rename", "delete", "mkdir", "read", "write", "logs", "keygen", "test",
-              "browser_key", "reseal", "setup_key", "ts_check", "ts_key", "ts_find", "ts_remove")
+              "browser_key", "reseal", "setup_key", "comfort", "ts_check", "ts_key", "ts_find", "ts_remove")
 
 JOBS: dict[str, dict] = {}
 _shells = {"open": 0}
@@ -465,6 +465,60 @@ async def op_keygen(device: dict, args: dict) -> dict:
     return {"sealed": seal(private), "public": public}
 
 
+COMFORT_TIMEOUT = 300       # a package install on a small device takes a while
+
+
+async def _comfort(conn, secret: str) -> dict:
+    """Make the console of a Debian-family device comfortable (device_profiles.COMFORT_*): packages with root (the user is
+    root, sudo needs no password, or `secret` is the user's password, which is only used here), then the hub's own
+    configuration folder over SFTP. A missing helper is skipped, a missing zsh or missing rights ends it."""
+    code, out = await run(conn, profiles.DETECT, "", 20)
+    family, _ = profiles.detect(out)
+    if family not in profiles.COMFORT_FAMILIES:
+        raise BrokerError("unsupported")
+    _, who = await run(conn, "id -u", "", 20)
+    root = who.strip() == "0"
+    prefix = lambda command: command.replace("{sudo}", "") if root else command
+    code, out = await run(conn, prefix(profiles.COMFORT_UPDATE), secret, COMFORT_TIMEOUT)
+    if _sudo_refused(out):
+        raise BrokerError("sudo")
+    installed = []
+    for package, required in [(p, True) for p in profiles.COMFORT_REQUIRED] + [(p, False) for p in profiles.COMFORT_OPTIONAL]:
+        code, out = await run(conn, prefix(profiles.COMFORT_APT) + package, secret, COMFORT_TIMEOUT)
+        if _sudo_refused(out):
+            raise BrokerError("sudo")
+        if code == 0:
+            installed.append(package)
+        elif required:
+            raise BrokerError("failed")
+    try:
+        sftp = await conn.start_sftp_client()
+    except asyncssh.Error:
+        raise BrokerError("unsupported") from None
+    async with sftp:
+        await sftp.makedirs(profiles.COMFORT_DIR, attrs=asyncssh.SFTPAttrs(permissions=0o700), exist_ok=True)
+        for name, text in profiles.COMFORT_FILES.items():
+            async with sftp.open(f"{profiles.COMFORT_DIR}/{name}", "wb") as handle:
+                await handle.write(text.encode("utf-8"))
+    return {"packages": installed}
+
+
+async def op_comfort(device: dict, args: dict) -> dict:
+    """The comfortable console on its own (the wizard runs it after a connection that had no password to spare): with the
+    password of the user (sealed in the browser, for this call only) if sudo needs one."""
+    secret = ""
+    if args.get("wrapped") is not None:
+        wrapped = args["wrapped"]
+        if not isinstance(wrapped, dict):
+            raise BrokerError("bad")
+        secret = open_from_browser(wrapped)
+        if not secret or len(secret) > 256 or any(c in secret for c in "\x00\r\n"):
+            raise BrokerError("bad")
+    conn, _ = await connect(dict(device, password=""))
+    async with conn:
+        return await _comfort(conn, secret)
+
+
 AUTHORIZED_KEYS = ".ssh/authorized_keys"      # relative to the home directory the SFTP session starts in
 MAX_AUTHORIZED = 256 * 1024
 
@@ -517,6 +571,7 @@ async def op_setup_key(device: dict, args: dict) -> dict:
     private = key.export_private_key("openssh").decode()
     public = key.export_public_key("openssh").decode().strip()
     conn, _ = await connect(dict(device, secret="", password=seal(password)))
+    spare = password if args.get("comfort") is True else ""      # only kept for the comfort run below, in this call
     password = ""
     async with conn:
         try:
@@ -533,7 +588,14 @@ async def op_setup_key(device: dict, args: dict) -> dict:
                 await _remove_key(sftp, public)       # leave the device as it was
                 raise BrokerError("key_rejected") from None
             check.close()
-    return {"sealed": seal(private), "public": public}
+            comfort = None
+            if args.get("comfort") is True:      # the password is still here: the console is made comfortable in the same go
+                try:
+                    comfort = {"ok": True, **await _comfort(conn, spare)}
+                except BrokerError as exc:
+                    comfort = {"ok": False, "error": exc.code}
+    spare = ""
+    return {"sealed": seal(private), "public": public, **({"comfort": comfort} if comfort is not None else {})}
 
 
 def _clean_path(path) -> str:
@@ -686,7 +748,8 @@ async def op_shell(device: dict, args: dict, reader, writer) -> None:
     _shells["open"] += 1
     try:
         async with conn:
-            process = await conn.create_process(term_type="xterm-256color", term_size=(max(10, min(cols, 500)),
+            process = await conn.create_process(profiles.console_command(device.get("family", "")) or None,
+                                                term_type="xterm-256color", term_size=(max(10, min(cols, 500)),
                                                 max(4, min(rows, 200))), encoding=None)
             await _send(writer, {"ok": True})
 
@@ -769,7 +832,7 @@ async def op_ts_remove(device: dict, args: dict) -> dict:
 
 
 SIMPLE = {"ts_check": op_ts_check, "ts_key": op_ts_key, "ts_find": op_ts_find, "ts_remove": op_ts_remove,
-          "browser_key": op_browser_key, "reseal": op_reseal, "setup_key": op_setup_key, "hostkey": op_hostkey, "resolve": op_resolve, "online": op_online, "test": op_test, "start": op_start, "job": op_job,
+          "browser_key": op_browser_key, "reseal": op_reseal, "setup_key": op_setup_key, "comfort": op_comfort, "hostkey": op_hostkey, "resolve": op_resolve, "online": op_online, "test": op_test, "start": op_start, "job": op_job,
           "logs": op_logs, "keygen": op_keygen}
 FILES = ("ls", "get", "put", "rename", "delete", "mkdir", "read", "write")
 

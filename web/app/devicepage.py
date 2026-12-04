@@ -63,6 +63,7 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
 <dialog class="dialog device-wizard" id="device-wizard" aria-labelledby="wiz-title" %ERRS%
     data-step="%t.dev_wiz_step%" data-next="%t.dev_wiz_next%" data-finish="%t.dev_wiz_finish%"
     data-key-stored="%t.devices_key_stored%" data-connected="%t.dev_wiz_connected%" data-use-new="%t.dev_wiz_use_new%"
+    data-comfort-running="%t.dev_comfort_running%" data-comfort-done="%t.dev_comfort_done%" data-comfort-failed="%t.dev_comfort_failed%" data-comfort-nosudo="%t.dev_comfort_nosudo%"
     data-host-auto="%t.dev_wiz_host_auto%" data-host-new="%t.dev_wiz_host_new%" data-host-changed="%t.dev_wiz_host_changed%"
     data-sudo-ok="%t.dev_sudo_ok%" data-sudo-no="%t.dev_sudo_no%"
     data-secure-note="%t.dev_secure_note%" data-plain-note="%t.dev_plain_note%" data-shell-closed="%t.dev_shell_closed%" data-pass-title="%t.dev_pass_title%"
@@ -120,6 +121,12 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
         <p class="wiz-state" id="wiz-key-state" role="status"></p>
         <div class="wiz-actions"><button type="button" id="wiz-check">%t.dev_check%</button></div>
         <p class="wiz-state" id="wiz-check-state" role="status"></p>
+        <p class="wiz-state" id="wiz-comfort-state" role="status"></p>
+        <div class="wiz-comfort-ask" id="wiz-comfort-ask" hidden>
+          <p class="wiz-text">%t.dev_comfort_pass_text%</p>
+          <div class="wiz-inline"><input type="password" id="wiz-comfort-pass" maxlength="256" autocomplete="off" aria-label="%t.dev_way_password_label%" placeholder="%t.dev_wiz_pass_placeholder%">
+            <button type="button" id="wiz-comfort-go">%t.dev_comfort_go%</button></div>
+        </div>
       </section>
       <section class="wiz-step" data-step="guide" data-guide="user" data-shell></section>
       <section class="wiz-step" data-step="guide" data-guide="sudoers" data-shell></section>
@@ -300,7 +307,7 @@ ERROR_CODES = ("off", "target", "address_changed", "unreachable", "refused", "ti
 TAILNET_ERRORS = ("off", "limit", "wait", "missing", "exists", "tailnet_auth", "failed")
 FIELD_ERRORS = ("name", "kind", "ip", "hostname", "description", "key", "duplicate", "limit", "vault", "user", "port",
                 "mac", "auth", "other")
-HISTORY = ("trust", "forget_host", "test", "keygen", "setup_key", "secret", "shell", "file_get", "file_put", "file_rename",
+HISTORY = ("trust", "forget_host", "test", "keygen", "setup_key", "comfort", "secret", "shell", "file_get", "file_put", "file_rename",
            "file_delete", "file_mkdir", "file_write", "wake")
 FACTS = ("kind", "hostname", "ip", "system", "user", "mac", "description", "login", "password", "hostkey", "rights")
 
