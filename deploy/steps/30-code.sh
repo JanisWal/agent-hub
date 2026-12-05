@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # The code into <dir>/app. An update keeps .env and moves the old code to app.old (to go back: move it back and run
-# its update.sh); from Git the code is already in place. Last, the version (commit and its date, from Git) goes into
+# its update.sh); from Git the code is already in place. Last, the version (commit and its date from Git, then the number
+# from the file VERSION) goes into
 # web/app/VERSION: the web image carries it and the administration shows it (web/app/updates.py, 28.11.2026).
 set -euo pipefail
 . "$STEPS/lib.sh"
 say "Code"
 version=$(git -c safe.directory='*' -C "$SRC" log -1 --format='%H %cs' 2>/dev/null || true)
+[ -n "$version" ] && [ -s "$SRC/VERSION" ] && version="$version $(head -c 32 "$SRC/VERSION" | tr -cd '0-9.')"   # the release number behind commit and date
 if [ "$SRC" = "$APP" ]; then
   note "Code liegt schon in $APP"
 elif [ "$MODE" = install ]; then
