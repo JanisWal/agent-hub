@@ -624,7 +624,7 @@ def ai_devices(conn, user_id: int, project_id: int) -> list:
 
 def set_ai_shell(user_id: int, device_id: int, mode: int) -> str:
     """Switch the AI's work on the device (commands and files in a programmer run) off (0), on (1) or on although its user
-    has wide rights (2: Docker or an unrestricted sudo). Returns "" when done, else why not: "none" (no such device),
+    has wide rights (2: Docker or a sudo rule without a password). Returns "" when done, else why not: "none" (no such device),
     "unknown" (the test has not looked at the user yet), "root" (a root user: never), "wide" (needs mode 2), "plain" (mode
     2 only fits a wide user) or "bad". The AI never works as root."""
     if mode not in (0, 1, 2):

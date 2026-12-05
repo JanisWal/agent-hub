@@ -602,7 +602,7 @@ async def op_setup_key(device: dict, args: dict) -> dict:
 # `hub-device` (web route /gateway/device). It is the one place where text of an AI reaches a command line of the broker,
 # so an AI can work over SSH on the devices of its project. What keeps it safe: the device carries the owner's switch
 # (`ai_shell`), the connection uses the key and never a password, and the user on the device must not be root (uid 0 is
-# refused outright; a user with Docker or an unrestricted sudo only with the owner's explicit yes, `ai_shell_wide`), so
+# refused outright; a user with Docker or a sudo rule without a password only with the owner's explicit yes, `ai_shell_wide`), so
 # the AI has no more rights than that user.
 AI_EXEC_TIMEOUT = (300, 5, 900)     # default, least, most seconds of one command
 AI_OUTPUT = 20000                   # characters of a command's output that come back (its end)
@@ -621,17 +621,19 @@ def _ai_device(device: dict) -> dict:
 
 
 async def _ai_risk(conn) -> str:
-    """What the AI would get as this user: "root" (uid 0: refused), "wide" (Docker or an unrestricted sudo) or "none"."""
+    """What the AI would get as this user: "root" (uid 0: refused), "wide" (Docker, or any sudo rule without a password,
+    also the one the setup writes for the buttons: with it the AI could switch the device off or install updates) or
+    "none". `sudo -n -l` succeeds only when some rule needs no password."""
     _, uid = await run(conn, "id -u", "", 20)
     if uid.strip() == "0":
         return "root"
     _, groups = await run(conn, "id -nG", "", 20)
-    code, _ = await run(conn, "sudo -n /usr/bin/true", "", 20)
+    code, _ = await run(conn, "sudo -n -l", "", 20)
     return "wide" if "docker" in groups.split() or code == 0 else "none"
 
 
 async def _ai_guard(conn, device: dict) -> None:
-    """The AI works as the device's user and must not be root: uid 0 is refused, Docker or an unrestricted sudo only with
+    """The AI works as the device's user and must not be root: uid 0 is refused, Docker or a sudo rule without a password only with
     the owner's yes."""
     risk = await _ai_risk(conn)
     if risk == "root":
