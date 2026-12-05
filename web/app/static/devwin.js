@@ -106,7 +106,8 @@
     granted = false;
     load(id).then(function (d) {
       if (!d) return;
-      path = "";
+      path = ""; dirs = {}; opened = { "/": true };
+      editorOpen(false);
       editing(false);
       if (!win.open) win.showModal();
       $("dw-name").focus();          // never the first "i": no ring on it
@@ -366,6 +367,8 @@
   });
 
   // --- files: an explorer ---------------------------------------------------------------------------------------------
+  // The look and the building blocks of the file tile's explorer (path line, tree, columns, glass rows), on the device's
+  // own folders: no labels and no automatic sorting, the folders stay as they are on the device.
   function size(n) {
     if (n < 1024) return n + " B";
     if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
@@ -373,74 +376,151 @@
     return (n / 1073741824).toFixed(1) + " GB";
   }
   function join(dir, name) { return (dir === "/" ? "" : dir) + "/" + name; }
+  function parent(dir) { return dir.replace(/\/[^/]+\/?$/, "") || "/"; }
+  function place(cls, text, where, svg) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = cls;
+    b.dataset.path = where;
+    if (svg) b.innerHTML = svg;
+    if (text) { var label = document.createElement("span"); label.textContent = text; b.appendChild(label); }
+    return b;
+  }
   function crumbs() {
     var nav = $("dw-crumbs");
     nav.textContent = "";
     var parts = path.split("/").filter(Boolean);
-    var root = document.createElement("button");
-    root.type = "button"; root.textContent = "/"; root.dataset.path = "/";
+    if (parts.length) {                 // back to the folder above
+      var back = place("file-up-level", "", parent(path), icons.back);
+      back.setAttribute("aria-label", t("filesBack"));
+      back.dataset.tip = t("filesBack");
+      nav.appendChild(back);
+    }
+    var root = place("", "/", "/", "");
+    if (!parts.length) root.setAttribute("aria-current", "location");
     nav.appendChild(root);
     var acc = "";
     parts.forEach(function (part, i) {
       acc += "/" + part;
-      var b = document.createElement("button");
-      b.type = "button"; b.textContent = part; b.dataset.path = acc;
+      var b = place("", part, acc, "");
       if (i === parts.length - 1) b.setAttribute("aria-current", "location");
       nav.appendChild(b);
     });
     nav.scrollLeft = nav.scrollWidth;
   }
+  // The tree: folders known from the listings seen so far; a closed folder loads its folders when it is opened.
+  var dirs = {}, opened = { "/": true };
+  function remember(d) { dirs[d.path] = d.entries.filter(function (e) { return e.kind === "dir"; }).map(function (e) { return e.name; }); }
+  function tree() {
+    var box = $("dw-tree"), keep = box.scrollTop;
+    var top = document.createElement("ul");
+    (function add(where, name, depth, into) {
+      if (depth > 32) return;
+      var item = document.createElement("li");
+      var line = document.createElement("div");
+      line.className = "tree-line";
+      line.style.setProperty("--depth", depth);
+      var known = dirs[where], next = path.indexOf(join(where, "")) === 0 && path !== where
+        ? path.slice(join(where, "").length).split("/")[0] : "";
+      if (!known && next) known = [next];   // not loaded yet: at least the way to the open folder
+      var has = !dirs[where] || dirs[where].length > 0, open = has && opened[where] && known;
+      var toggle = place("tree-toggle" + (open ? " open" : ""), "", where, has ? icons.chevron : "");
+      toggle.disabled = !has;
+      toggle.setAttribute("aria-label", name);
+      toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      line.appendChild(toggle);
+      var b = place("tree-place tree-folder", name, where, icons.folder);
+      if (where === path) b.setAttribute("aria-current", "location");
+      line.appendChild(b);
+      item.appendChild(line);
+      into.appendChild(item);
+      if (open) {
+        var sub = document.createElement("ul");
+        item.appendChild(sub);
+        known.slice().sort(function (a, b) { return a.localeCompare(b); }).forEach(function (n) { add(join(where, n), n, depth + 1, sub); });
+      }
+    })("/", "/", 0, top);
+    box.textContent = "";
+    box.appendChild(top);
+    box.scrollTop = keep;
+  }
+  $("dw-tree").addEventListener("click", function (event) {
+    var toggle = event.target.closest(".tree-toggle");
+    if (toggle) {
+      var where = toggle.dataset.path;
+      if (toggle.classList.contains("open")) { delete opened[where]; tree(); return; }
+      opened[where] = true;
+      if (dirs[where]) { tree(); return; }
+      getJSON(url("/files") + "?path=" + encodeURIComponent(where)).then(function (d) {
+        if (!guarded(d)) return;
+        remember(d);
+        tree();
+      });
+      return;
+    }
+    var entry = event.target.closest(".tree-place");
+    if (entry) listFiles(entry.dataset.path);
+  });
   $("dw-crumbs").addEventListener("click", function (event) {
     var b = event.target.closest("[data-path]");
     if (b) listFiles(b.dataset.path);
   });
+  function row(e) {
+    var li = document.createElement("li");
+    li.className = "file-row" + (e.kind === "dir" ? " folder" : "");
+    li.dataset.name = e.name;
+    li.dataset.kind = e.kind;
+    li.dataset.size = e.size;
+    li.draggable = e.kind === "file";
+    var tile = document.createElement("span");
+    tile.className = "file-tile";
+    tile.innerHTML = e.kind === "dir" ? icons.folder : icons.file;
+    var text = document.createElement("a");
+    text.className = "file-text";
+    text.draggable = false;
+    text.href = e.kind === "dir" ? "#" : url("/files/get") + "?path=" + encodeURIComponent(join(path, e.name));
+    var title = document.createElement("span");
+    title.className = "check-title";
+    title.textContent = e.name;
+    var sub = document.createElement("small");
+    sub.textContent = e.kind === "dir" ? "" : size(e.size);
+    text.appendChild(title); text.appendChild(sub);
+    var sz = document.createElement("span");
+    sz.className = "file-size";
+    sz.textContent = e.kind === "dir" ? "" : size(e.size);
+    var mt = document.createElement("span");
+    mt.className = "file-time";
+    mt.textContent = e.mtime ? new Date(e.mtime * 1000).toLocaleDateString(document.documentElement.lang || "de") : "";
+    li.appendChild(tile); li.appendChild(text); li.appendChild(sz); li.appendChild(mt);
+    [["rename", icons.pencil, t("filesRename")], ["delete", icons.trash, ""]].forEach(function (spec) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "icon-button card-btn" + (spec[0] === "delete" ? " no" : "");
+      b.dataset.op = spec[0];
+      b.innerHTML = spec[1];
+      if (spec[2]) { b.setAttribute("aria-label", spec[2]); b.dataset.tip = spec[2]; }
+      li.appendChild(b);
+    });
+    return li;
+  }
   function listFiles(where) {
     getJSON(url("/files") + "?path=" + encodeURIComponent(where || ".")).then(function (d) {
       if (!guarded(d)) return;
       path = d.path;
+      remember(d);
+      var acc = "";                     // a folder opened elsewhere opens its way in the tree
+      path.split("/").filter(Boolean).forEach(function (part) { acc += "/" + part; opened[parent(acc)] = true; });
       crumbs();
+      tree();
       var list = $("dw-files");
       list.textContent = "";
       if (!d.entries.length) {
         var empty = document.createElement("li");
-        empty.className = "dw-empty muted";
+        empty.className = "folder-empty muted";
         empty.textContent = t("filesEmpty");
         list.appendChild(empty);
       }
-      d.entries.forEach(function (e) {
-        var li = document.createElement("li");
-        li.className = "dw-file " + e.kind;
-        li.dataset.name = e.name;
-        li.dataset.kind = e.kind;
-        li.dataset.size = e.size;
-        li.draggable = e.kind === "file";
-        var name = document.createElement("button");
-        name.type = "button";
-        name.className = "dw-file-name";
-        name.innerHTML = e.kind === "dir" ? icons.folder : icons.file;
-        var label = document.createElement("span");
-        label.textContent = e.name;
-        name.appendChild(label);
-        var sz = document.createElement("span");
-        sz.className = "dw-file-size";
-        sz.textContent = e.kind === "dir" ? "" : size(e.size);
-        var mt = document.createElement("span");
-        mt.className = "dw-file-time";
-        mt.textContent = e.mtime ? new Date(e.mtime * 1000).toLocaleDateString(document.documentElement.lang || "de") : "";
-        var tools = document.createElement("span");
-        tools.className = "dw-file-tools";
-        [["rename", icons.pencil, t("filesRename")], ["delete", icons.trash, ""]].forEach(function (spec) {
-          var b = document.createElement("button");
-          b.type = "button";
-          b.className = "icon-button card-btn" + (spec[0] === "delete" ? " no" : "");
-          b.dataset.op = spec[0];
-          b.innerHTML = spec[1];
-          if (spec[2]) { b.setAttribute("aria-label", spec[2]); b.dataset.tip = spec[2]; }
-          tools.appendChild(b);
-        });
-        li.appendChild(name); li.appendChild(sz); li.appendChild(mt); li.appendChild(tools);
-        list.appendChild(li);
-      });
+      d.entries.forEach(function (e) { list.appendChild(row(e)); });
     });
   }
   function fileOp(op, values) {
@@ -450,7 +530,7 @@
   }
   function inlineName(li, placeholder, done) {
     var host = li;
-    if (!host) { host = document.createElement("li"); host.className = "dw-file"; $("dw-files").insertBefore(host, $("dw-files").firstChild); }
+    if (!host) { host = document.createElement("li"); host.className = "file-row"; $("dw-files").insertBefore(host, $("dw-files").firstChild); }
     var old = host.dataset.name || "";
     host.textContent = "";
     var input = document.createElement("input");
@@ -467,8 +547,9 @@
     });
     input.addEventListener("blur", function () { if (!finished) listFiles(path); });
   }
+  // A folder opens, a small file opens in the editor, a big one downloads (the link's own address).
   $("dw-files").addEventListener("click", function (event) {
-    var li = event.target.closest(".dw-file");
+    var li = event.target.closest(".file-row");
     if (!li || !li.dataset.name) return;
     var full = join(path, li.dataset.name);
     var op = event.target.closest("[data-op]");
@@ -480,43 +561,50 @@
       confirmThen(confirmDialog.dataset.file, function () { fileOp("delete", { path: full }).then(function () { listFiles(path); }); });
       return;
     }
-    if (!event.target.closest(".dw-file-name")) return;
-    if (li.dataset.kind !== "file") { listFiles(full); return; }
-    if (Number(li.dataset.size) <= 512 * 1024) { openEditor(full); return; }
-    location.href = url("/files/get") + "?path=" + encodeURIComponent(full);
+    if (!event.target.closest(".file-text, .file-tile")) return;
+    if (li.dataset.kind !== "file") { event.preventDefault(); listFiles(full); return; }
+    if (Number(li.dataset.size) <= 512 * 1024) { event.preventDefault(); openEditor(full); return; }
+    if (!event.target.closest(".file-text")) location.href = url("/files/get") + "?path=" + encodeURIComponent(full);
   });
   // drag a file out to the desktop (Chrome and Edge understand "DownloadURL", like the file tile)
   $("dw-files").addEventListener("dragstart", function (event) {
-    var li = event.target.closest(".dw-file.file");
-    if (!li) return;
+    var li = event.target.closest(".file-row");
+    if (!li || li.dataset.kind !== "file") return;
     var full = join(path, li.dataset.name);
     event.dataTransfer.effectAllowed = "copy";
     event.dataTransfer.setData("DownloadURL", "application/octet-stream:" + li.dataset.name + ":" + location.origin +
       url("/files/get") + "?path=" + encodeURIComponent(full));
   });
-  // drag files in: onto the list = into this folder, onto a folder row = into that folder
-  var dropZone = $("dw-files");
+  // drag files in: onto the list = into this folder, onto a folder row or a folder of the tree = into that folder
+  var dropZone = $("dw-fbody");
   function dropTarget(event) {
-    var li = event.target.closest(".dw-file.dir");
-    return li ? join(path, li.dataset.name) : path;
+    var node = event.target.closest(".file-row.folder, .tree-place");
+    if (!node) return path;
+    return node.dataset.path || join(path, node.dataset.name);
   }
   dropZone.addEventListener("dragover", function (event) {
     if (!event.dataTransfer || Array.prototype.indexOf.call(event.dataTransfer.types, "Files") < 0) return;
     event.preventDefault();
     dropZone.classList.add("dropping");
     dropZone.querySelectorAll(".hot").forEach(function (x) { x.classList.remove("hot"); });
-    var li = event.target.closest(".dw-file.dir");
-    if (li) li.classList.add("hot");
+    var node = event.target.closest(".file-row.folder, .tree-place");
+    if (node) node.classList.add("hot");
     status(t("filesDrop").replace("{path}", dropTarget(event)), true);
   });
   dropZone.addEventListener("dragleave", function (event) {
-    if (event.target === dropZone) { dropZone.classList.remove("dropping"); status(""); }
+    if (!dropZone.contains(event.relatedTarget)) {
+      dropZone.classList.remove("dropping");
+      dropZone.querySelectorAll(".hot").forEach(function (x) { x.classList.remove("hot"); });
+      status("");
+    }
   });
   dropZone.addEventListener("drop", function (event) {
     if (!event.dataTransfer || !event.dataTransfer.files.length) return;
     event.preventDefault();
+    var into = dropTarget(event);
     dropZone.classList.remove("dropping");
-    upload(Array.prototype.slice.call(event.dataTransfer.files), dropTarget(event));
+    dropZone.querySelectorAll(".hot").forEach(function (x) { x.classList.remove("hot"); });
+    upload(Array.prototype.slice.call(event.dataTransfer.files), into);
   });
   $("dw-upload").addEventListener("change", function () {
     var input = this;
@@ -537,28 +625,28 @@
     }, Promise.resolve()).then(function () {
       AgentHub.hold(false);
       status(t("filesDone").replace("{n}", done));
+      delete dirs[into];
       listFiles(path);
     });
   }
-  $("dw-up").addEventListener("click", function () { listFiles(path.replace(/\/[^/]+\/?$/, "") || "/"); });
   $("dw-mkdir").addEventListener("click", function () {
     inlineName(null, t("filesFolder"), function (name) { fileOp("mkdir", { path: join(path, name) }).then(function () { listFiles(path); }); });
   });
+  function editorOpen(on) { show($("dw-editor"), on); show($("dw-fhead"), !on); show($("dw-fbody"), !on); }
   function openEditor(full) {
     fileOp("read", { path: full }).then(function (answer) {
       if (!answer) return;
       if (/\u0000/.test(answer.text)) { location.href = url("/files/get") + "?path=" + encodeURIComponent(full); return; }
       $("dw-editor-path").textContent = full;
       $("dw-editor-text").value = answer.text;
-      show($("dw-editor"), true);
-      show($("dw-files"), false);
+      editorOpen(true);
     });
   }
-  $("dw-editor-close").addEventListener("click", function () { show($("dw-editor"), false); show($("dw-files"), true); });
+  $("dw-editor-close").addEventListener("click", function () { editorOpen(false); });
   $("dw-editor-save").addEventListener("click", function () {
     fileOp("write", { path: $("dw-editor-path").textContent, text: $("dw-editor-text").value }).then(function (answer) {
       if (!answer) return;
-      show($("dw-editor"), false); show($("dw-files"), true);
+      editorOpen(false);
       status(t("saved"));
       listFiles(path);
     });

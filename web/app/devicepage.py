@@ -169,7 +169,7 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
     data-updates="%t.dev_updates_waiting%" data-reboot-needed="%t.dev_reboot_needed%" data-found="%t.dev_updates_found%" data-none="%t.dev_updates_none%"
     data-secure-note="%t.dev_secure_note%" data-plain-note="%t.dev_plain_note%" data-shell-closed="%t.dev_shell_closed%"
     data-files-empty="%t.dev_files_empty%" data-files-folder="%t.dev_files_folder%" data-files-rename="%t.dev_files_rename%"
-    data-files-drop="%t.dev_files_drop%" data-files-up="%t.dev_files_uploading%" data-files-done="%t.dev_files_uploaded%"
+    data-files-drop="%t.dev_files_drop%" data-files-back="%t.dev_files_up%" data-files-up="%t.dev_files_uploading%" data-files-done="%t.dev_files_uploaded%"
     data-ai-shell-test="%t.dev_ai_shell_test%" data-ai-shell-root="%t.dev_ai_shell_root%" data-ai-shell-wide="%t.dev_ai_shell_wide%"
     data-ai-shell-on="%t.dev_ai_shell_on%" data-ai-shell-ask="%t.dev_ai_shell_ask%" data-ai-shell-wide-ask="%t.dev_ai_shell_wide_ask%"
     data-pass-title="%t.dev_pass_title%" data-history-empty="%t.dev_history_empty%" data-origin-ai="%t.dev_origin_ai%" data-picture-saved="%t.dev_picture_saved%"
@@ -281,15 +281,19 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
           %TIPS_BUTTON%
           <div class="dw-term" id="dw-term"></div>
         </div>
-        <div class="dw-panel" data-panel="files" hidden>
-          <div class="dw-files-head">
-            <button type="button" class="icon-button card-btn" id="dw-up" aria-label="%t.dev_files_up%" data-tip="%t.dev_files_up%">%ARROW_LEFT%</button>
-            <nav class="dw-crumbs" id="dw-crumbs" aria-label="%t.dev_files_path%"></nav>
-            <button type="button" class="icon-button card-btn" id="dw-mkdir" aria-label="%t.dev_files_mkdir%" data-tip="%t.dev_files_mkdir%">%FOLDER%</button>
+        <div class="dw-panel dw-explorer" data-panel="files" hidden>
+          <div class="dw-files-head" id="dw-fhead">
+            <nav class="file-crumbs" id="dw-crumbs" aria-label="%t.dev_files_path%"></nav>
+            <button type="button" class="icon-button m-add" id="dw-mkdir" aria-label="%t.dev_files_mkdir%" data-tip="%t.dev_files_mkdir%">%FOLDER_PLUS%</button>
             <label class="icon-button m-add dw-upload" aria-label="%t.dev_files_upload%" data-tip="%t.dev_files_upload%">%PLUS%<input type="file" id="dw-upload" multiple hidden></label>
           </div>
-          <div class="dw-files-cols" aria-hidden="true"><span>%t.dev_col_name%</span><span>%t.dev_col_size%</span><span>%t.dev_col_changed%</span><span></span></div>
-          <ul class="dw-files" id="dw-files"></ul>
+          <div class="file-body" id="dw-fbody">
+            <nav class="file-tree" id="dw-tree" aria-label="%t.dev_files_path%"></nav>
+            <div class="file-main">
+              <div class="file-cols" aria-hidden="true"><span>%t.dev_col_name%</span><span class="col-place"></span><span>%t.dev_col_size%</span><span>%t.dev_col_changed%</span></div>
+              <div class="file-scroll" id="dw-scroll"><ul class="file-list" id="dw-files"></ul></div>
+            </div>
+          </div>
           <div class="dw-editor" id="dw-editor" hidden>
             <div class="dw-files-head"><code class="dw-editor-path" id="dw-editor-path"></code>
               <button type="button" id="dw-editor-close">%t.close%</button><button type="button" class="primary" id="dw-editor-save">%t.save%</button></div>
@@ -313,7 +317,7 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
       </section>
     </div>
   </div>
-  <span hidden id="dw-icons" data-folder="%FOLDER_E%" data-file="%FILE_E%" data-pencil="%PENCIL_E%" data-trash="%TRASH_E%"></span>
+  <span hidden id="dw-icons" data-folder="%FOLDER_E%" data-file="%FILE_E%" data-pencil="%PENCIL_E%" data-trash="%TRASH_E%" data-back="%BACK_E%" data-chevron="%CHEVRON_E%"></span>
 </dialog>"""
 
 ERROR_CODES = ("off", "target", "address_changed", "unreachable", "refused", "timeout", "auth", "host_key_unknown",
@@ -407,9 +411,10 @@ def dialogs(lang: str) -> str:
         DIALOGS, lang, FIELDS_NEW=_fields(lang), ERRS=_errs(lang), NAMES=_names(lang), AI_CHOICES=ai,
         CHEVRON=icon("chevron_down"), CROSS=icon("cross"), COPY_BUTTON=ui.copy_button(lang), ADOPT_BUTTON=ui.adopt_button(lang), PENCIL=icon("pencil"),
         TERMINAL=icon("terminal"), FOLDER=icon("folder"), LIST=icon("list"), NOTE=icon("note"), PLUS=icon("plus"),
-        ARROW_LEFT=icon("arrow_left"), REFRESH=icon("refresh"), POWER=icon("power"), UPDATE=icon("update"),
+        REFRESH=icon("refresh"), POWER=icon("power"), UPDATE=icon("update"),
         TIPS=tips_view(lang), TIPS_BUTTON=ui_tips_button(lang),
         FOLDER_E=esc(icon("folder")), FILE_E=esc(icon("file")), PENCIL_E=esc(icon("pencil")), TRASH_E=esc(icon("trash")),
+        BACK_E=esc(icon("arrow_left")), CHEVRON_E=esc(icon("chevron_right")), FOLDER_PLUS=icon("folder_plus"),
         MAX_KEY=str(devicestore.MAX_KEY),
         FAMILIES="".join(f'<option value="{f}">{esc(device_profiles.PROFILES[f]["name"])}</option>'
                          for f in device_profiles.FAMILIES),
