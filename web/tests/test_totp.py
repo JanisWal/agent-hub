@@ -163,6 +163,7 @@ class TotpTest(unittest.TestCase):
         start = account.totp_start(self.user)
         self.assertTrue(start["ok"])
         self.assertTrue(start["uri"].startswith("otpauth://totp/Agent-Hub%3Auser%40example.com?secret="))
+        self.assertTrue(start["qr"].startswith("data:image/svg+xml"))
         secret = start["key"].replace(" ", "")
         import time
         code = totp.code_at(secret, int(time.time() // 30))

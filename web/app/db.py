@@ -161,8 +161,8 @@ CREATE TABLE IF NOT EXISTS device_log (
     created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS device_log_by_device ON device_log (device_id, id);
--- What the manager asks to do on a device (devices.request_action): it never happens on its own,
--- it waits in "waiting for you" until the user says yes or no. Goes with the device.
+-- What the manager asks to do on a device (devices.request_action): it waits in "waiting for you" until
+-- the user says yes or no, unless the device lets the AI's requests run at once (ai_direct). Goes with the device.
 -- Questions of the manager or a role to the user (questions.py, KONZEPT-AGENTEN 9.4): answered in
 -- "waiting for you" with a button or a free text; the answer goes to the manager or into the next run of the task.
 CREATE TABLE IF NOT EXISTS questions (
@@ -484,8 +484,10 @@ NEW_COLUMNS = {
                 "os_name": "TEXT NOT NULL DEFAULT ''", "sudo_ok": "INTEGER", "lan_ok": "INTEGER NOT NULL DEFAULT 0",
                 "ai_actions": "TEXT NOT NULL DEFAULT ''", "ai_password": "INTEGER NOT NULL DEFAULT 0",
                 # the AI may work on the device (commands, files): 0 off, 1 on, 2 on although the user has wide rights (Docker,
-                # sudo); `ai_risk` what the last test found: '' unknown, none, wide or root (devices.set_ai_shell)
+                # sudo); `ai_risk` what the last test found: '' unknown, none, buttons, wide or root (devices.set_ai_shell);
+                # `ai_direct`: what the AI asks for on the device runs without the user's yes (devices.request_action)
                 "ai_shell": "INTEGER NOT NULL DEFAULT 0", "ai_risk": "TEXT NOT NULL DEFAULT ''",
+                "ai_direct": "INTEGER NOT NULL DEFAULT 0",
                 "updates_found": "INTEGER NOT NULL DEFAULT 0", "updates_at": "INTEGER",
                 "reboot_needed": "INTEGER NOT NULL DEFAULT 0", "checked_at": "INTEGER",
                 "ip_hint": "TEXT NOT NULL DEFAULT ''",    # the address the broker found for the hostname (a suggestion)

@@ -800,6 +800,42 @@ def update(paths: Paths, timeout: int = 6000) -> dict:
     raise Failed("steps")
 
 
+# --- the server joins the owner's network ----------------------------------------------------------------------------
+TAILNET_SCRIPT = Path(__file__).with_name("tailnet.sh")
+_TS_KEY = re.compile(r"[A-Za-z0-9_-]{16,200}")
+_TS_SERVER = re.compile(r"https://[A-Za-z0-9.-]+(:[0-9]{1,5})?")
+_TS_ADDRESS = re.compile(r"ADDRESS=(100\.[0-9.]{3,11})")
+TS_OTHER_SETTINGS = 3      # deploy/tailnet.sh: Tailscale runs on the server with settings of its own
+
+
+def join_tailnet(paths: Paths, key: str, server: str = "", run=subprocess.run) -> dict:
+    """Run deploy/tailnet.sh on the server itself (this container shares its process space, nsenter enters its
+    namespaces): it installs Tailscale where it is missing and joins with the short key. The key goes in a root-only
+    file under the base folder (the same path on the server) and is gone afterwards. {"address"} or Failed."""
+    if not _TS_KEY.fullmatch(key or "") or (server and not _TS_SERVER.fullmatch(server)):
+        raise Failed("tailnet_bad")
+    script = TAILNET_SCRIPT.read_text()
+    paths.jobs.mkdir(parents=True, exist_ok=True)
+    keyfile = paths.jobs / "tailnet.key"
+    with os.fdopen(os.open(keyfile, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as out:
+        out.write(key)
+    command = ["nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--", "bash", "-c", script,
+               "tailnet.sh", "--auth-key-file", str(keyfile)]
+    if server:
+        command += ["--login-server", server]
+    try:
+        done = run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        raise Failed("tailnet_timeout")
+    finally:
+        keyfile.unlink(missing_ok=True)
+    found = _TS_ADDRESS.search(done.stdout or "")
+    if done.returncode == 0 and found:
+        return {"address": found.group(1)}
+    print(f"hubctl: tailnet: {((done.stderr or '') + (done.stdout or '')).strip()[-600:]}", file=sys.stderr, flush=True)
+    raise Failed("tailnet_settings" if done.returncode == TS_OTHER_SETTINGS else "tailnet_failed")
+
+
 # --- one job -------------------------------------------------------------------------------------------------------
 def run(paths: Paths, job_id: int) -> int:
     """Do the job `<work>/.hubctl/<id>.json` (written by the runner, deleted here at once: it may hold a key) and leave
@@ -847,6 +883,8 @@ def run(paths: Paths, job_id: int) -> int:
                 write_result(paths, str(job_id), {"ok": False, "reason": str(problem),
                                                   "log": _tail(paths.results / "update.log")})
                 return 1
+        elif action == "tailnet":
+            result = join_tailnet(paths, str(data.get("key") or ""), str(data.get("server") or ""))
         elif action == "settings":
             values = data.get("values") or {}
             apply_settings(paths, values, lambda: write_result(paths, str(job_id), {"ok": True, "saved": sorted(values)}),

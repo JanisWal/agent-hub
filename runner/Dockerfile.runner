@@ -12,4 +12,6 @@ RUN pip install --no-cache-dir cryptography==50.0.2 pyrage==1.3.0
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY runner/ /app/runner/
+# The server joining the owner's network (runner/hubctl.py, action "tailnet") runs this script on the server itself.
+COPY deploy/tailnet.sh /app/runner/tailnet.sh
 CMD ["python", "-u", "-m", "runner.runner"]

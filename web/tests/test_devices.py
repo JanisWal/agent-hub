@@ -206,6 +206,16 @@ class DevicesTest(unittest.TestCase):
         self.assertTrue(rule.startswith("pi ALL=(root) NOPASSWD: /usr/bin/systemctl reboot, "))
         self.assertIn(r"Dpkg\:\:Options\:\:\=--force-confdef", rule)               # sudoers specials escaped
         self.assertEqual(device_profiles.sudoers("debian", "bad user"), "")
+        head = "Matching Defaults entries for pi on box:\n    env_reset\n\nUser pi may run the following commands on box:\n"
+        listed = lambda *lines: device_profiles.sudo_rights("debian", head + "".join(f"    {line}\n" for line in lines))
+        self.assertEqual(listed("(ALL : ALL) ALL", rule.split("ALL=", 1)[1]), "buttons")   # a password rule does not count
+        self.assertEqual(listed("(root) NOPASSWD: /usr/bin/systemctl reboot"), "buttons")
+        self.assertEqual(listed("(root) NOPASSWD: /usr/bin/systemctl reboot, /usr/bin/tee"), "wide")
+        self.assertEqual(listed("(ALL) NOPASSWD: ALL"), "wide")
+        self.assertEqual(listed("(root) NOPASSWD: /usr/bin/systemctl reboot,", "/bin/sh"), "wide")     # an unknown line
+        self.assertEqual(listed("(root) NOPASSWD: SETENV: /usr/bin/systemctl reboot"), "wide")
+        self.assertEqual(device_profiles.sudo_rights("debian", "nothing listed"), "wide")
+        self.assertEqual(device_profiles.sudo_rights("windows", head + "    (root) NOPASSWD: /usr/bin/systemctl reboot\n"), "wide")
         self.assertEqual(device_profiles.supported("windows"), device_profiles.ACTIONS)   # updates via PSWindowsUpdate
         self.assertIn("modules", dict(device_profiles.guide("windows", "admin", "", "x")))
         self.assertEqual(device_profiles.find_mac('"0A-1B-2C-3D-4E-5F","x"'), "0a:1b:2c:3d:4e:5f")
@@ -333,6 +343,20 @@ class DevicesTest(unittest.TestCase):
         devices.set_system(self.user.id, d.id, "debian", "Debian", True, ai_risk="root")
         self.assertEqual((devices.get(self.user.id, d.id).ai_shell, up(1), up(2)), (0, "root", "root"))   # never as root
         self.assertEqual((devices.set_ai_shell(self.user.id, d.id, 7), devices.set_ai_shell(self.user.id, 999, 1)), ("bad", "none"))
+
+    def test_the_buttons_rule_counts_as_wide_unless_the_ai_may_use_the_buttons_without_asking(self):
+        d = self.ready()
+        devices.set_system(self.user.id, d.id, "debian", "Debian", True, ai_risk="buttons")
+        self.assertEqual(devices.get(self.user.id, d.id).risk, "wide")
+        self.assertEqual(devices.set_ai_shell(self.user.id, d.id, 1), "wide")
+        devices.set_ai(self.user.id, d.id, ["reboot"], False, direct=True)
+        self.assertEqual(devices.get(self.user.id, d.id).risk, "none")
+        self.assertEqual(devices.set_ai_shell(self.user.id, d.id, 1), "")
+        self.assertTrue(devices.payload(self.user.id, d.id, "ai")["ai_direct"])
+        self.assertFalse(devices.payload(self.user.id, d.id, "human")["ai_direct"])
+        devices.set_ai(self.user.id, d.id, ["reboot"], False, direct=False)
+        self.assertEqual(devices.get(self.user.id, d.id).ai_shell, 0)             # without it the plain yes no longer fits
+        self.assertEqual(R._info(devices.get(self.user.id, d.id), "de")["ai_risk"], "wide")
 
     def test_the_yes_for_the_ai_holds_for_one_access_only(self):
         d = self.ready()
@@ -493,6 +517,20 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual(self.calls[-1][0], "start")
         self.assertEqual(devices.open_requests(self.user.id, self.project.id), [])
         self.assertEqual(R.device_request(asks[0].id, "yes", user=self.user).status_code, 404)   # once only
+
+    def test_without_asking_the_request_starts_at_once(self):
+        d = self.ready()
+        devices.set_ai(self.user.id, d.id, ["reboot"], False, direct=True)
+        with db.connect() as conn:
+            asked = devices.request_action(conn, self.user.id, self.project.id, "Roadster", "reboot", "Kernel update")
+        other = users.create_user("b@example.com", "Bbbb!pass12")
+        devices.run_direct(other.id, [asked])                                    # not his: nothing happens
+        self.assertEqual(self.calls, [])
+        devices.run_direct(self.user.id, [asked])
+        self.assertEqual((self.calls[-1][0], self.calls[-1][2]["action"]), ("start", "reboot"))
+        self.assertEqual(devices.open_requests(self.user.id, self.project.id), [])
+        devices.run_direct(self.user.id, [asked])                                # once only
+        self.assertEqual(len(self.calls), 1)
 
     def test_the_manager_answer_creates_the_request(self):
         d = self.ready()

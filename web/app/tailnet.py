@@ -1,13 +1,14 @@
 """Devices that are reached over the owner's network: Tailscale, or Headscale (the open control server he runs himself,
 same apps on the devices). Standard library only; the broker does the talking (broker/tailnet_api.py).
 
-Only the owner has an account there. He sets it up once: his access rules (RULES or RULES_HEADSCALE), the server in his
-network with the tag "tag:hub", and the hub's access, whose secret is sealed at once: an OAuth client of Tailscale, or
-the address of his Headscale server with an API key. A user then connects a device with
-one command that holds a key for exactly that device: no account of his own, nothing to decide. The rules let such a
-device be reached by the server on SSH and open no connection itself, so no user's device reaches another's or the
-owner's. Which user may address which device is the hub's decision: the address is found by the random name the hub
-chose, stored with the user's device and never taken from him.
+Only the owner has an account there. He gives one key once: an API access token of Tailscale, or the address of his
+Headscale server with an API key. With it the hub sets up everything else (`setup`): the access rules, its own lasting
+access (sealed at once), and the server itself joins with the tag "tag:hub" (a job on the server, hostjobs.py). A user
+then connects a device with one line that installs Tailscale where it is missing and holds a key for exactly that
+device: no account of his own, nothing to decide. The rules let such a device be reached by the server on SSH and open
+no connection itself, so no user's device reaches another's or the owner's. Which user may address which device is the
+hub's decision: the address is found by the random name the hub chose, stored with the user's device and never taken
+from him.
 
 A device that goes leaves the network too: the database queues it however it goes (db.py), `flush` takes it out.
 """
@@ -17,42 +18,15 @@ import threading
 import time
 import urllib.parse
 
-from . import broker, db, devices, vault
+from . import broker, db, devices, hostjobs, vault
 
 MAX_PER_USER = 10          # devices one account may bring in (the free plan counts them for the whole network)
 KEY_PAUSE = 30             # seconds between two keys for one device
 FLUSH_EVERY = 60
-
-# The rules the owner pastes into Tailscale's access controls. "acls": [] matters: without it a network allows all.
-RULES = """{
-  "tagOwners": {
-    "tag:hub": ["autogroup:admin"],
-    "tag:hub-device": ["autogroup:admin"]
-  },
-  "acls": [],
-  "grants": [
-    {"src": ["tag:hub"], "dst": ["tag:hub-device"], "ip": ["tcp:22"]},
-    {"src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"]},
-    {"src": ["autogroup:admin"], "dst": ["tag:hub"], "ip": ["*"]}
-  ]
-}"""
-SERVER_COMMAND = "sudo bash app/deploy/tailnet.sh"
-
-# The same rules for Headscale: a tag needs an owner there, the user "hub" (`headscale users create hub`), and its
-# own devices are the ones of its users.
-RULES_HEADSCALE = """{
-  "tagOwners": {
-    "tag:hub": ["hub@"],
-    "tag:hub-device": ["hub@"]
-  },
-  "acls": [],
-  "grants": [
-    {"src": ["tag:hub"], "dst": ["tag:hub-device"], "ip": ["tcp:22"]},
-    {"src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"]},
-    {"src": ["autogroup:member"], "dst": ["tag:hub"], "ip": ["*"]}
-  ]
-}"""
-SERVER_COMMAND_HEADSCALE = "sudo bash app/deploy/tailnet.sh --login-server https://ADDRESS --auth-key KEY"
+# Tailscale's own installer, for every system but macOS and Windows (there it is the app); a device that has Tailscale
+# already skips it.
+INSTALL = "command -v tailscale >/dev/null || curl -fsSL https://tailscale.com/install.sh | sh"
+APP_SYSTEMS = ("macos", "windows")
 
 _last_key: dict[int, float] = {}
 _flushing = threading.Lock()
@@ -60,12 +34,12 @@ _flushed = {"at": 0.0}
 
 
 class TailnetError(Exception):
-    """`code`: "off", "limit", "wait", "missing", "exists", "gone", "in_use", "tailnet_auth", "failed" or one of the
-    broker's."""
+    """`code`: "off", "limit", "wait", "missing", "exists", "gone", "in_use", "busy", "rules", "tailnet_auth", "failed"
+    or one of the broker's. With "rules", `rules` holds the lines the owner adds to his own rules first."""
 
-    def __init__(self, code: str):
+    def __init__(self, code: str, rules: str = ""):
         super().__init__(code)
-        self.code = code
+        self.code, self.rules = code, rules
 
 
 def _get(conn, key: str) -> str:
@@ -104,37 +78,53 @@ def configured() -> bool:
     return client() is not None and broker.available()
 
 
-def _ask(op: str, who: dict, **args) -> dict:
+def _ask(op: str, who: dict | None, **args) -> dict:
     try:
-        return broker.call(op, None, **who, **args)
+        return broker.call(op, None, **(who or {}), **args)
     except broker.BrokerError as problem:
         raise TailnetError(problem.code) from None
 
 
-def save(client_id: str, secret: str, server: str = "") -> int:
-    """Check the owner's access (Tailscale's client, or with `server` his Headscale) and keep it, the secret sealed.
-    Returns how many of the hub's devices are in his network. TailnetError if it does not work (nothing is saved
-    then)."""
-    client_id, secret, server = client_id.strip(), secret.strip(), server.strip().rstrip("/")
-    if server:
-        client_id = ""
-        if not server_ok(server):
-            raise TailnetError("tailnet_auth")
-    if not (client_id or server) or not secret or len(client_id) > 80 or len(secret) > 300:
+def setup(secret: str, server: str = "", user_id: int | None = None) -> None:
+    """Set the owner's network up with his one key: Tailscale's API access token, or with `server` his Headscale's API
+    key. The broker writes the rules and makes the hub's access, then the server joins (a job on the server; its state
+    is `server_state`). TailnetError if it does not work: nothing is saved then."""
+    secret, server = secret.strip(), server.strip().rstrip("/")
+    if server and not server_ok(server):
         raise TailnetError("tailnet_auth")
+    if not secret or len(secret) > 300:
+        raise TailnetError("tailnet_auth")
+    if kind() not in ("", "headscale" if server else "tailscale") and _in_use():
+        raise TailnetError("in_use")       # devices of the old network would be looked for (and removed) in the new one
+    if hostjobs.busy():
+        raise TailnetError("busy")
     try:
         sealed = vault.seal(secret)
     except vault.VaultError:
         raise TailnetError("off") from None
-    who = {"server": server, "client_secret": sealed} if server else {"client_id": client_id, "client_secret": sealed}
-    if kind() not in ("", "headscale" if server else "tailscale") and _in_use():
-        raise TailnetError("in_use")       # devices of the old network would be looked for (and removed) in the new one
-    found = _ask("ts_check", who).get("devices", 0)
+    old = client() or {}
+    made = _ask("ts_setup", None, client_secret=sealed, server=server, old_client=old.get("client_id", ""))
+    if made.get("rules"):
+        raise TailnetError("rules", str(made["rules"]))
+    if server:
+        values = {"tailnet.client": "", "tailnet.secret": sealed, "tailnet.server": server}
+    else:
+        values = {"tailnet.client": str(made.get("client_id") or ""), "tailnet.secret": str(made.get("client_secret") or ""),
+                  "tailnet.server": ""}
+    if not values["tailnet.secret"] or not (server or values["tailnet.client"]):
+        raise TailnetError("failed")
     with db.connect() as conn:
-        for key, value in (("tailnet.client", client_id), ("tailnet.secret", sealed), ("tailnet.server", server)):
+        for key, value in values.items():
             conn.execute("INSERT INTO server_settings (key, value) VALUES (?, ?)"
                          " ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
-    return found
+    hostjobs.request("tailnet", {"key": str(made.get("server_key") or ""), "server": server}, user_id=user_id)
+
+
+def server_state() -> dict:
+    """How the server's own joining went: {"state": none, waiting, running, ok, failed; "address"; "reason"}."""
+    job = hostjobs.state(action="tailnet")
+    return {"state": job["state"], "address": str(job["detail"].get("address") or ""),
+            "reason": str(job["detail"].get("reason") or "")}
 
 
 def _in_use() -> bool:
@@ -167,7 +157,8 @@ def start(user_id: int, device_id: int, now: float | None = None) -> str:
     if not devices.ts_begin(user_id, device_id, name, made["id"]):
         raise TailnetError("gone")
     server = f" --login-server={shlex.quote(who['server'])}" if "server" in who else ""
-    return f"sudo tailscale up{server} --auth-key={shlex.quote(made['key'])} --hostname={name}"
+    join = f"sudo tailscale up{server} --auth-key={shlex.quote(made['key'])} --hostname={name}"
+    return join if state["family"] in APP_SYSTEMS else f"{INSTALL}; {join}"
 
 
 def check(user_id: int, device_id: int) -> str:

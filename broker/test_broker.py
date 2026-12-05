@@ -63,11 +63,23 @@ async def handle(process: asyncssh.SSHServerProcess):
         process.stdout.write(SETTINGS["uid"] + "\n")
     elif command == "id -nG":
         process.stdout.write(SETTINGS["groups"] + "\n")
-    elif command.startswith("sudo -n -l"):
-        if not (SETTINGS["sudo_all"] or SETTINGS.get("sudo_rule")):
+    elif "sudo -n -l" in command:
+        if not (SETTINGS["sudo_all"] or SETTINGS.get("sudo_rule") or SETTINGS.get("sudo_other")):
             process.stderr.write("sudo: a password is required\n")
             process.exit(1)
             return
+        process.stdout.write("Matching Defaults entries for pi on box:\n    env_reset, secure_path=/usr/bin\n\n"
+                             "User pi may run the following commands on box:\n    (ALL : ALL) ALL\n")
+        if SETTINGS["sudo_all"]:
+            process.stdout.write("    (ALL) NOPASSWD: ALL\n")
+        if SETTINGS.get("sudo_rule"):
+            rule = B.profiles.sudoers("debian", "pi").split("ALL=", 1)[1]
+            process.stdout.write(f"    {rule}\n")
+        if SETTINGS.get("sudo_other"):
+            process.stdout.write("    (root) NOPASSWD: /usr/bin/systemctl reboot, /usr/bin/tee\n")
+    elif command == "sudo -n /usr/bin/true":
+        process.exit(0 if SETTINGS["sudo_all"] else 1)
+        return
     elif command.startswith("echo "):
         process.stdout.write(command[5:] + "\n")
     elif command.startswith("cd "):
@@ -138,7 +150,7 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         B.allowed = lambda address, lan_ok, networks=None, ts_ip="": True    # the test server is on loopback
         COMMANDS.clear()
         B.JOBS.clear()
-        SETTINGS.update(os=OS_RELEASE, uid="1000", sudo_n_refuses=False, sudo_s_refuses=False, groups="pi sudo", sudo_all=False, sudo_rule=False)
+        SETTINGS.update(os=OS_RELEASE, uid="1000", sudo_n_refuses=False, sudo_s_refuses=False, groups="pi sudo", sudo_all=False, sudo_rule=False, sudo_other=False)
         B._ai_busy.clear()
 
     async def asyncTearDown(self):
@@ -502,7 +514,10 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await risk())[0]["ai_risk"], "wide")
         SETTINGS["sudo_all"] = False
         SETTINGS["sudo_rule"] = True              # only the rule of the buttons (reboot, poweroff, updates)
+        self.assertEqual((await risk())[0]["ai_risk"], "buttons")
+        SETTINGS["sudo_other"] = True             # one more command beside it
         self.assertEqual((await risk())[0]["ai_risk"], "wide")
+        SETTINGS["sudo_rule"] = SETTINGS["sudo_other"] = False
         SETTINGS["uid"] = "0"
         self.assertEqual((await risk())[0]["ai_risk"], "root")
 
@@ -528,6 +543,12 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         SETTINGS["groups"] = "pi"
         SETTINGS["sudo_all"] = True                                                                         # sudo without a password for anything
         self.assertEqual((await ask(self.ai()))[0]["error"], "root_like")
+        self.assertEqual((await ask(self.ai(ai_direct=True)))[0]["error"], "root_like")                     # the switch is only for the buttons
+        SETTINGS["sudo_all"] = False
+        SETTINGS["sudo_rule"] = True                                                                        # the buttons' rule only
+        self.assertEqual((await ask(self.ai()))[0]["error"], "root_like")
+        self.assertTrue((await ask(self.ai(ai_direct=True)))[0]["ok"])                                      # buttons without asking: on
+        self.assertTrue((await ask(self.ai(ai_shell_wide=True)))[0]["ok"])
         self.assertTrue((await ask(self.ai(ai_shell_wide=True)))[0]["ok"])
 
     async def ai_file(self, op, **a):

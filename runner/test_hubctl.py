@@ -698,5 +698,58 @@ class TlsTest(unittest.TestCase):
             hubctl.apply_settings(self.paths, {})
 
 
+class TailnetJoinTest(unittest.TestCase):
+    """The server joins the owner's network: the fixed script in the server's namespaces, the key only in a root-only
+    file for the time of the run."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        env = {"HUB_BASE_DIR": str(base), "HUB_APP_DIR": str(base / "app"), "HUB_DATA_DIR": str(base / "data"),
+               "HUB_CLAUDE_DIR": str(base / "claude"), "HUB_WORK_DIR": str(base / "work"),
+               "HUB_BACKUP_DIR": str(base / "backups"), "HUB_NAME": "agent-hub"}
+        self.paths = hubctl.Paths(env)
+        script = base / "tailnet.sh"
+        script.write_text("echo the script")
+        patcher = mock.patch.object(hubctl, "TAILNET_SCRIPT", script)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.tmp.cleanup)
+        self.seen = {}
+
+    def fake(self, code=0, out="ADDRESS=100.101.2.3\n"):
+        def run(command, **options):
+            keyfile = Path(command[command.index("--auth-key-file") + 1])
+            self.seen.update(command=command, key=keyfile.read_text(), mode=keyfile.stat().st_mode & 0o777, **options)
+            return subprocess.CompletedProcess(command, code, out, "")
+        return run
+
+    def test_the_script_runs_on_the_server_and_the_key_is_gone(self):
+        found = hubctl.join_tailnet(self.paths, "tskey-auth-abcdef0123456789", run=self.fake())
+        self.assertEqual(found, {"address": "100.101.2.3"})
+        command = self.seen["command"]
+        self.assertEqual(command[:9], ["nsenter", "-t", "1", "-m", "-u", "-i", "-n", "-p", "--"])
+        self.assertEqual(command[9:12], ["bash", "-c", "echo the script"])
+        self.assertNotIn("tskey-auth-abcdef0123456789", " ".join(command))       # never on a command line
+        self.assertEqual((self.seen["key"], self.seen["mode"]), ("tskey-auth-abcdef0123456789", 0o600))
+        self.assertFalse((self.paths.jobs / "tailnet.key").exists())
+        hubctl.join_tailnet(self.paths, "hskey-auth-0123456789ab", "https://hs.example.org", run=self.fake())
+        self.assertEqual(self.seen["command"][-2:], ["--login-server", "https://hs.example.org"])
+
+    def test_failures_say_why_and_leave_no_key(self):
+        for code, out, reason in ((3, "", "tailnet_settings"), (1, "", "tailnet_failed"), (0, "no address", "tailnet_failed")):
+            with self.assertRaises(hubctl.Failed) as caught:
+                hubctl.join_tailnet(self.paths, "tskey-auth-abcdef0123456789", run=self.fake(code, out))
+            self.assertEqual(str(caught.exception), reason)
+            self.assertFalse((self.paths.jobs / "tailnet.key").exists())
+
+    def test_odd_input_runs_nothing(self):
+        for key, server in (("short", ""), ("tskey with space 0123456789", ""), ("tskey-auth-abcdef0123456789", "http://x"),
+                            ("tskey-auth-abcdef0123456789", "https://x/../y"), ("tskey-auth-abcdef0123456789", "https://a;b")):
+            with self.assertRaises(hubctl.Failed):
+                hubctl.join_tailnet(self.paths, key, server, run=self.fake())
+        self.assertEqual(self.seen, {})
+
+
 if __name__ == "__main__":
     unittest.main()

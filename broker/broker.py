@@ -64,7 +64,7 @@ PROBES = (30, 3600)         # new addresses a user may read a host key from in a
 _TRIES: dict[str, list[float]] = {}
 CGNAT = ipaddress.ip_network("100.64.0.0/10")   # Tailscale's addresses: closed like the home network
 HUMAN_ONLY = ("shell", "ls", "get", "put", "rename", "delete", "mkdir", "read", "write", "logs", "keygen", "test",
-              "browser_key", "reseal", "setup_key", "comfort", "ts_check", "ts_key", "ts_find", "ts_remove")
+              "browser_key", "reseal", "setup_key", "comfort", "ts_setup", "ts_key", "ts_find", "ts_remove")
 
 JOBS: dict[str, dict] = {}
 _shells = {"open": 0}
@@ -346,7 +346,7 @@ async def op_test(device: dict, args: dict) -> dict:
             else:
                 code, out = await run(conn, profiles.SUDO_TEST, "", 20)
             sudo = code == 0
-            risk = await _ai_risk(conn)
+            risk = await _ai_risk(conn, family)
     return {"family": family, "name": name, "sudo": sudo, "mac": mac, "ai_risk": risk}
 
 
@@ -620,25 +620,33 @@ def _ai_device(device: dict) -> dict:
     return dict(device, password="")                  # never the human's password
 
 
-async def _ai_risk(conn) -> str:
-    """What the AI would get as this user: "root" (uid 0: refused), "wide" (Docker, or any sudo rule without a password,
-    also the one the setup writes for the buttons: with it the AI could switch the device off or install updates) or
-    "none". `sudo -n -l` succeeds only when some rule needs no password."""
+async def _ai_risk(conn, family: str) -> str:
+    """What the AI would get as this user: "root" (uid 0: refused), "wide" (Docker, a sudo without a password for
+    everything, or any other rule without a password), "buttons" (only the rule the setup writes for the buttons: with it
+    the AI could restart or switch off the device and install updates) or "none". `sudo -n -l` succeeds only when some
+    rule needs no password."""
     _, uid = await run(conn, "id -u", "", 20)
     if uid.strip() == "0":
         return "root"
     _, groups = await run(conn, "id -nG", "", 20)
-    code, _ = await run(conn, "sudo -n -l", "", 20)
-    return "wide" if "docker" in groups.split() or code == 0 else "none"
+    if "docker" in groups.split():
+        return "wide"
+    code, listing = await run(conn, "LC_ALL=C sudo -n -l", "", 20)
+    if code != 0:
+        return "none"
+    code, _ = await run(conn, "sudo -n /usr/bin/true", "", 20)
+    return "wide" if code == 0 else profiles.sudo_rights(family, listing)
 
 
 async def _ai_guard(conn, device: dict) -> None:
-    """The AI works as the device's user and must not be root: uid 0 is refused, Docker or a sudo rule without a password only with
-    the owner's yes."""
-    risk = await _ai_risk(conn)
+    """The AI works as the device's user and must not be root: uid 0 is refused, Docker or a sudo rule without a password
+    only with the owner's yes; the buttons' rule also when the owner lets the AI use the buttons without asking."""
+    risk = await _ai_risk(conn, device.get("family", ""))
     if risk == "root":
         raise BrokerError("root_user")
     if risk == "wide" and device.get("ai_shell_wide") is not True:
+        raise BrokerError("root_like")
+    if risk == "buttons" and device.get("ai_shell_wide") is not True and device.get("ai_direct") is not True:
         raise BrokerError("root_like")
 
 
@@ -1053,9 +1061,20 @@ async def _tailnet(args: dict, job):
         raise BrokerError("tailnet_auth" if problem.code == "auth" else problem.code) from None
 
 
-async def op_ts_check(device: dict, args: dict) -> dict:
-    """Does the owner's client work (token and list of devices)?"""
-    return {"devices": len(await _tailnet(args, lambda client: client.devices()))}
+async def op_ts_setup(device: dict, args: dict) -> dict:
+    """The owner's one key sets everything up (tailnet_api.setup_*). The hub's lasting secret goes back sealed, the
+    server's short key in clear: the server's setup job takes it at once."""
+    secret = unseal(str(args.get("client_secret") or ""))
+    try:
+        if args.get("server"):
+            made = await asyncio.to_thread(tailnet_api.setup_headscale, str(args["server"]), secret)
+        else:
+            made = await asyncio.to_thread(tailnet_api.setup_tailscale, secret, str(args.get("old_client") or ""))
+    except tailnet_api.TailnetError as problem:
+        raise BrokerError("tailnet_auth" if problem.code in ("auth", "bad") else problem.code) from None
+    if made.get("client_secret"):
+        made["client_secret"] = seal(made["client_secret"])
+    return made
 
 
 async def op_ts_key(device: dict, args: dict) -> dict:
@@ -1072,7 +1091,7 @@ async def op_ts_remove(device: dict, args: dict) -> dict:
 
 
 AI_OPS = {"ai_exec": op_ai_exec, "ai_read": op_ai_read, "ai_write": op_ai_write, "ai_edit": op_ai_edit, "ai_ls": op_ai_ls}
-SIMPLE = {**AI_OPS, "ts_check": op_ts_check, "ts_key": op_ts_key, "ts_find": op_ts_find, "ts_remove": op_ts_remove,
+SIMPLE = {**AI_OPS, "ts_setup": op_ts_setup, "ts_key": op_ts_key, "ts_find": op_ts_find, "ts_remove": op_ts_remove,
           "browser_key": op_browser_key, "reseal": op_reseal, "setup_key": op_setup_key, "comfort": op_comfort, "hostkey": op_hostkey, "resolve": op_resolve, "online": op_online, "test": op_test, "start": op_start, "job": op_job,
           "logs": op_logs, "keygen": op_keygen}
 FILES = ("ls", "get", "put", "rename", "delete", "mkdir", "read", "write")

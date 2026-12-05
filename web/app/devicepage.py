@@ -250,6 +250,7 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
         <div class="dw-card">
           <header class="dw-card-head"><h3>%t.dev_ai%</h3>%AI_INFO%</header>
           <div class="dw-ai" id="dw-ai">%AI_CHOICES%</div>
+          <label class="check-line"><input type="checkbox" id="dw-ai-direct"><span>%t.dev_ai_direct%</span></label>
           <label class="check-line" id="dw-ai-pass-box" hidden><input type="checkbox" id="dw-ai-pass"><span>%t.dev_ai_password%</span></label>
           <label class="check-line" id="dw-ai-shell-box"><input type="checkbox" id="dw-ai-shell"><span>%t.dev_ai_shell%</span></label>
           <p class="dw-hint" id="dw-ai-shell-note"></p>

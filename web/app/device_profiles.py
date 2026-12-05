@@ -197,6 +197,27 @@ def sudoers(family: str, user: str) -> str:
     return f"{user} ALL=(root) NOPASSWD: {commands}"
 
 
+def sudo_rights(family: str, listing: str) -> str:
+    """What `sudo -n -l` says the user may do without a password: "buttons" when every rule without a password is one of
+    the buttons' commands (the line of `sudoers`), else "wide". Rules that need a password do not count (the AI never has
+    one); whether sudo asks at all is checked apart (`sudo -n true`)."""
+    allowed = {c.replace("\\", "") for c in (PROFILES.get(family) or {}).get("sudo") or ()}
+    entries = listing.split("may run the following commands", 1)[1].splitlines()[1:] if "may run the following commands" in listing else []
+    found = False
+    for entry in (line.strip() for line in entries):
+        if not entry:
+            continue
+        if not entry.startswith("("):
+            return "wide"            # a form this check does not know (a wrapped line, other tags): never "buttons"
+        if "NOPASSWD" not in entry:
+            continue
+        rule = re.fullmatch(r"\(root\) NOPASSWD: (.+)", entry)
+        if rule is None or not {c.replace("\\", "").strip() for c in rule.group(1).split(", ")} <= allowed:
+            return "wide"
+        found = True
+    return "buttons" if found else "wide"
+
+
 # The comfortable console (04.12.2026): on a Debian-family device the hub installs zsh and a few helpers and keeps its own
 # configuration in ~/.config/hub-console (a ZDOTDIR the hub's console starts zsh with: the user's own files stay as
 # they are and are read first). Suggestions from the history, colours while typing, a menu for Tab, a search for

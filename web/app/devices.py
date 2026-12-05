@@ -93,7 +93,14 @@ class Device:
     ts_ip: str = ""             # its address in the owner's Tailscale network, if the hub brought it in
     ts_waiting: bool = False    # a key was given out, the device has not been found yet
     ai_shell: int = 0           # the AI may work on the device (commands, files): 0 off, 1 on, 2 on with wide rights (set_ai_shell)
-    ai_risk: str = ""           # what the last test found about its user: "" unknown, "none", "wide" (Docker, sudo) or "root"
+    ai_risk: str = ""           # what the last test found about its user: "" unknown, "none", "buttons" (only the buttons' sudo rule), "wide" (Docker, sudo) or "root"
+    ai_direct: bool = False     # the AI's requests for the buttons run without the user's yes
+
+    @property
+    def risk(self) -> str:
+        """What the AI's rights on the device come to: the buttons' rule is harmless when the AI may use the buttons
+        without asking anyway, else it is as wide as any other sudo rule."""
+        return effective_risk(self.ai_risk, self.ai_direct)
 
     @property
     def icon(self) -> str:
@@ -138,7 +145,11 @@ def _to_device(row: sqlite3.Row) -> Device:
                   tuple(a for a in row["ai_actions"].split(",") if a in AI_CHOICES), bool(row["ai_password"]),
                   row["updates_found"], row["updates_at"], bool(row["reboot_needed"]), row["checked_at"], row["ip_hint"],
                   row["mac"], row["picture"], row["icon_ai"], bool(row["pass_enc"]), row["ts_ip"],
-                  bool(row["ts_name"]) and not row["ts_ip"], row["ai_shell"], row["ai_risk"])
+                  bool(row["ts_name"]) and not row["ts_ip"], row["ai_shell"], row["ai_risk"], bool(row["ai_direct"]))
+
+
+def effective_risk(risk: str, direct: bool) -> str:
+    return ("none" if direct else "wide") if risk == "buttons" else risk
 
 
 def _clean(name: str, hostname: str, description: str, kind: str = "other", ip: str = "", ssh_user: str = "",
@@ -301,15 +312,17 @@ def payload(user_id: int, device_id: int, origin: str = "human") -> dict | None:
             "user": row["ssh_user"], "secret": row["key_enc"], "password": password, "host_key": row["host_key"],
             "pinned_ip": row["pinned_ip"], "lan_ok": bool(row["home"]), "family": row["os_family"],
             "ai_password": bool(row["ai_password"]), "ts_ip": row["ts_ip"],
-            "ai_shell": origin == "ai" and row["ai_shell"] >= 1, "ai_shell_wide": origin == "ai" and row["ai_shell"] == 2}
+            "ai_shell": origin == "ai" and row["ai_shell"] >= 1, "ai_shell_wide": origin == "ai" and row["ai_shell"] == 2,
+            "ai_direct": origin == "ai" and bool(row["ai_direct"])}
 
 
 # --- the owner's Tailscale network (tailnet.py): what a device carries of it. Only the hub writes these. --------------
 def ts_state(user_id: int, device_id: int) -> dict | None:
-    """{"name", "node", "ip"} of the user's device, or None if it is not his."""
+    """{"name", "node", "ip", "family"} of the user's device, or None if it is not his."""
     with db.connect() as conn:
         row = _owned(conn, user_id, device_id)
-    return None if row is None else {"name": row["ts_name"], "node": row["ts_node"], "ip": row["ts_ip"]}
+    return None if row is None else {"name": row["ts_name"], "node": row["ts_node"], "ip": row["ts_ip"],
+                                     "family": row["os_family"]}
 
 
 def ts_count(user_id: int, except_id: int = 0) -> int:
@@ -418,9 +431,9 @@ def set_system(user_id: int, device_id: int, family: str, name: str, sudo_ok: bo
                       int(now if now is not None else time.time()), device_id))
         if mac:
             conn.execute("UPDATE devices SET mac = ? WHERE id = ?", (mac, device_id))
-        if ai_risk in ("none", "wide", "root"):   # the AI's switch follows what the user can do: root off, wide needs a new yes
-            conn.execute("UPDATE devices SET ai_risk = ?, ai_shell = CASE WHEN ? = 'root' THEN 0 WHEN ? = 'wide' AND ai_shell = 1 THEN 0"
-                         " ELSE ai_shell END WHERE id = ?", (ai_risk, ai_risk, ai_risk, device_id))
+        if ai_risk in ("none", "buttons", "wide", "root"):   # the AI's switch follows what the user can do: root off, wide needs a new yes
+            conn.execute("UPDATE devices SET ai_risk = ? WHERE id = ?", (ai_risk, device_id))
+            _fit_ai_shell(conn, device_id)
     return True
 
 
@@ -519,10 +532,11 @@ class Request:
 
 
 def request_action(conn: sqlite3.Connection, user_id: int, project_id: int, name: str, action: str,
-                   reason: str = "", now: int | None = None) -> bool:
+                   reason: str = "", now: int | None = None) -> int | None:
     """The manager asks for `action` on the device called `name` of this project (from the chat answer; user and
     project come from the question). Taken only if the user allowed the AI this action on the device (ai_may), the
-    device can do it, nothing of the same kind is open and the device has fewer than MAX_REQUESTS open."""
+    device can do it, nothing of the same kind is open and the device has fewer than MAX_REQUESTS open. Returns the
+    request's number, or None. A device with `ai_direct` does not wait for the yes: the caller starts it (`run_direct`)."""
     row = conn.execute("SELECT d.id FROM devices d JOIN projects p ON p.id = d.project_id WHERE d.project_id = ?"
                        " AND p.user_id = ? AND lower(d.name) = lower(?)", (project_id, user_id, name.strip()[:MAX_NAME])).fetchone()
     if row is None:
@@ -531,14 +545,48 @@ def request_action(conn: sqlite3.Connection, user_id: int, project_id: int, name
     if action not in device.ai_actions or action not in device.actions:
         return False
     if not device.has_key and not (device.has_password and device.ai_password):
-        return False
+        return None
     open_rows = conn.execute("SELECT action FROM device_requests WHERE device_id = ? AND status = 'open'",
                              (device.id,)).fetchall()
     if action in {r["action"] for r in open_rows} or len(open_rows) >= MAX_REQUESTS:
-        return False
-    conn.execute("INSERT INTO device_requests (device_id, action, reason, created_at) VALUES (?, ?, ?, ?)",
-                 (device.id, action, " ".join(reason.split())[:300], int(now if now is not None else time.time())))
-    return True
+        return None
+    return conn.execute("INSERT INTO device_requests (device_id, action, reason, created_at) VALUES (?, ?, ?, ?)",
+                        (device.id, action, " ".join(reason.split())[:300],
+                         int(now if now is not None else time.time()))).lastrowid
+
+
+def job_key(device_id: int) -> str:
+    """The broker's name for the running job of a device (one at a time)."""
+    return f"d{device_id}"
+
+
+def start_request(user_id: int, request: "Request") -> str:
+    """Start a request the user said yes to (or that needs no yes) as the AI's action (broker origin "ai": only what the
+    user allowed it). Returns "" when it started, else why not."""
+    from . import broker
+    job = payload(user_id, request.device_id, "ai")
+    if job is None or not ai_may(user_id, request.device_id, request.action):
+        return "not_allowed"
+    try:
+        broker.call("start", job, origin="ai", action=request.action, key=job_key(request.device_id))
+    except broker.BrokerError as exc:
+        log(request.device_id, user_id, request.action, exc.code, request.reason, origin="ai")
+        return exc.code
+    log(request.device_id, user_id, request.action, "started", request.reason, origin="ai")
+    return ""
+
+
+def run_direct(user_id: int, request_ids) -> None:
+    """Start at once the requests whose device lets the AI use the buttons without asking; the rest wait for the yes."""
+    for request_id in request_ids:
+        with db.connect() as conn:
+            row = conn.execute("SELECT d.ai_direct FROM device_requests r JOIN devices d ON d.id = r.device_id"
+                               " JOIN projects p ON p.id = d.project_id WHERE r.id = ? AND p.user_id = ?",
+                               (request_id, user_id)).fetchone()
+        if row is not None and row["ai_direct"]:
+            request = decide(user_id, request_id, True)
+            if request is not None:
+                start_request(user_id, request)
 
 
 def open_requests(user_id: int, project_id: int) -> list[Request]:
@@ -603,14 +651,26 @@ def set_generated_key(user_id: int, device_id: int, sealed: str, public: str) ->
     return True
 
 
-def set_ai(user_id: int, device_id: int, actions, ai_password: bool) -> bool:
+def set_ai(user_id: int, device_id: int, actions, ai_password: bool, direct: bool = False) -> bool:
+    """What the AI may trigger on the device, whether it may use the stored password, and whether its requests run
+    without the user's yes (`direct`)."""
     chosen = ",".join(a for a in AI_CHOICES if a in set(actions or ()))
     with db.connect() as conn:
         if _owned(conn, user_id, device_id) is None:
             return False
-        conn.execute("UPDATE devices SET ai_actions = ?, ai_password = ? WHERE id = ?",
-                     (chosen, int(bool(ai_password)), device_id))
+        conn.execute("UPDATE devices SET ai_actions = ?, ai_password = ?, ai_direct = ? WHERE id = ?",
+                     (chosen, int(bool(ai_password)), int(bool(direct)), device_id))
+        _fit_ai_shell(conn, device_id)
     return True
+
+
+def _fit_ai_shell(conn: sqlite3.Connection, device_id: int) -> None:
+    """The AI's work on the device follows what its user can do: root never, wide rights only with the owner's yes for
+    them (mode 2)."""
+    row = conn.execute("SELECT ai_risk, ai_direct, ai_shell FROM devices WHERE id = ?", (device_id,)).fetchone()
+    risk = effective_risk(row["ai_risk"], bool(row["ai_direct"]))
+    if risk == "root" or (risk == "wide" and row["ai_shell"] == 1):
+        conn.execute("UPDATE devices SET ai_shell = 0 WHERE id = ?", (device_id,))
 
 
 def ai_devices(conn, user_id: int, project_id: int) -> list:
@@ -634,7 +694,7 @@ def set_ai_shell(user_id: int, device_id: int, mode: int) -> str:
         if row is None:
             return "none"
         if mode:
-            risk = row["ai_risk"]
+            risk = effective_risk(row["ai_risk"], bool(row["ai_direct"]))
             wrong = {"": "unknown", "root": "root"}.get(risk) or ("wide" if risk == "wide" and mode == 1 else "plain" if risk == "none" and mode == 2 else "")
             if wrong:
                 return wrong
