@@ -103,6 +103,7 @@
     $("dw-ts-command").textContent = "";
     show($("dw-ts-new"), false);
     granted = false;
+    status("");
     load(id).then(function (d) {
       if (!d) return;
       path = ""; dirs = {}; subs = {}; opened = { "/": true };
@@ -322,6 +323,7 @@
     panel = name;
     tabs.forEach(function (b) { b.setAttribute("aria-selected", b.dataset.panel === name ? "true" : "false"); });
     if (segment) segment.place(instant);
+    show(win.querySelector(".dw-work-head .tips-btn"), name === "shell");
     var locked = needsGrant(name) && !granted;
     show($("dw-connect"), locked);
     win.querySelectorAll(".dw-panel").forEach(function (p) { p.hidden = locked || p.dataset.panel !== name; });
@@ -356,6 +358,7 @@
   }
 
   // --- shell ------------------------------------------------------------------------------------------------------------
+  var shellError = "";                       // what the status line says about the shell until it connects again
   var shell = DeviceShell.create({
     box: $("dw-term"),
     urls: { xterm: win.dataset.xterm, fit: win.dataset.xtermFit, unicode: win.dataset.xtermUnicode, css: win.dataset.xtermCss },
@@ -371,7 +374,9 @@
         if (seconds > 10 && !shell.open()) shell.connect(url("/shell"));
       });
     },
-    failed: function (code) { status(err(code), true); }
+    failed: function (code) { shellError = err(code); status(shellError, true); },
+    // Only the shell's own line goes: a message that came after it stays.
+    ready: function () { if (shellError && $("dw-status").textContent === shellError) status(""); shellError = ""; }
   });
 
   // --- files: an explorer ---------------------------------------------------------------------------------------------

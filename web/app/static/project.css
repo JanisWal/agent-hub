@@ -773,9 +773,6 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .wiz-side .dw-term { flex: 1; min-height: 340px; }
 .wiz-use-new { margin-top: 12px; }
 .wiz-side-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.dw-panel-shell { position: relative; }
-.dw-panel-shell .tips-btn { position: absolute; top: 10px; right: 14px; z-index: 2; opacity: 0.75; }
-.dw-panel-shell .tips-btn:hover { opacity: 1; }
 /* The tips of the console: a whole view like the assistant, head fixed, only the sections scroll. */
 .dialog.device-tips { max-width: 980px; max-height: calc(100dvh - 32px); }
 .dialog.device-tips[open] { display: flex; flex-direction: column; }

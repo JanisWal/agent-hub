@@ -263,6 +263,7 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
             <button class="file-tab" type="button" role="tab" data-seg data-panel="logs" aria-selected="false">%LIST%<span class="file-tab-label">%t.dev_logs%</span></button>
             <button class="file-tab" type="button" role="tab" data-seg data-panel="history" aria-selected="false">%NOTE%<span class="file-tab-label">%t.dev_history%</span></button>
           </div>
+          %TIPS_BUTTON%
           %SHELL_INFO%
         </div>
         <div class="dw-connect" id="dw-connect" hidden>
@@ -274,7 +275,6 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
           <p class="error" role="alert" id="dw-connect-error" hidden></p>
         </div>
         <div class="dw-panel dw-panel-shell" data-panel="shell">
-          %TIPS_BUTTON%
           <div class="dw-term" id="dw-term"></div>
         </div>
         <div class="dw-panel dw-explorer" data-panel="files" hidden>
