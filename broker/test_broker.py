@@ -430,7 +430,7 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         answer = (await self.ask("comfort", self.device(), wrapped=await self.wrapped("pw")))[0]
         self.assertTrue(answer["ok"], answer)
         self.assertEqual(answer["packages"], ["zsh", "tmux", "zsh-autosuggestions", "zsh-syntax-highlighting", "fzf", "bash-completion"])
-        installs = [c for c in COMMANDS if "apt-get install" in c]
+        installs = [c for c in COMMANDS if "apt-get " in c and " install " in c]
         self.assertEqual(len(installs), 6)                                           # each package on its own
         self.assertTrue(all(c.startswith("sudo -S -p ''") for c in installs))         # the password goes on stdin, never on the line
         self.assertFalse(any("pw" in c.split("apt-get")[0] for c in COMMANDS))
