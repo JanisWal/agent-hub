@@ -601,7 +601,7 @@
   // folders, are uploaded: onto a folder into it, elsewhere into the open folder. A file dragged out of the window goes
   // to the desktop ("DownloadURL", Chrome and Edge, like the file tile).
   var MOVE = "application/x-hub-path", moving = "";
-  var TARGETS = ".file-row.folder, .tree-place, .file-crumbs button[data-path]";
+  var TARGETS = ".file-row.folder, .tree-place, .file-crumbs button[data-path]", SPRING_MS = 800;
   $("dw-files").addEventListener("dragstart", function (event) {
     var li = event.target.closest(".file-row");
     if (!li || !li.dataset.name) return;
@@ -611,7 +611,7 @@
     if (li.dataset.kind === "file") event.dataTransfer.setData("DownloadURL", "application/octet-stream:" + li.dataset.name + ":" +
       location.origin + url("/files/get") + "?path=" + encodeURIComponent(moving));
   });
-  $("dw-files").addEventListener("dragend", function () { moving = ""; calm(); });
+  $("dw-files").addEventListener("dragend", function () { moving = ""; calm(); springTo(""); });
   var dropZone = win.querySelector(".dw-explorer");
   function has(event, type) { return !!event.dataTransfer && Array.prototype.indexOf.call(event.dataTransfer.types, type) >= 0; }
   function targetOf(event) {
@@ -625,22 +625,33 @@
     dropZone.classList.remove("dropping");
     dropZone.querySelectorAll(".hot").forEach(function (x) { x.classList.remove("hot"); });
   }
+  // Held over a folder for a moment while dragging, the folder opens (the tree unfolds to it), so a deeper folder can
+  // be reached without letting go.
+  var spring = { path: "", timer: 0 };
+  function springTo(where) {
+    if (spring.path === where) return;
+    clearTimeout(spring.timer);
+    spring.path = where;
+    if (where && where !== path) spring.timer = setTimeout(function () { opened[where] = true; listFiles(where); }, SPRING_MS);
+  }
   dropZone.addEventListener("dragover", function (event) {
     var target = targetOf(event), files = has(event, "Files");
-    if (!files && !(has(event, MOVE) && target && movable(target.path))) { calm(); return; }
+    if (!files && !(has(event, MOVE) && target && movable(target.path))) { calm(); springTo(""); return; }
     event.preventDefault();
     event.dataTransfer.dropEffect = files ? "copy" : "move";
     calm();
     if (files) dropZone.classList.add("dropping");
     if (target) target.node.classList.add("hot");
+    springTo(target ? target.path : "");
     status(t(files ? "filesDrop" : "filesMoveTo").replace("{path}", target ? target.path : path), true);
   });
   dropZone.addEventListener("dragleave", function (event) {
-    if (!dropZone.contains(event.relatedTarget)) { calm(); status(""); }
+    if (!dropZone.contains(event.relatedTarget)) { calm(); springTo(""); status(""); }
   });
   dropZone.addEventListener("drop", function (event) {
     var target = targetOf(event);
     calm();
+    springTo("");
     if (has(event, "Files")) {
       event.preventDefault();
       gather(event.dataTransfer).then(function (list) { upload(list, target ? target.path : path); });

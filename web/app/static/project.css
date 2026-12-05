@@ -822,7 +822,12 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
    open step is the same glass streak with its glow, the back arrow leads out. A label tab is a flat list with the
    folder under each name. Enlarged tile: the explorer, the tree of folders on the left (each one opened on its own),
    the path and the columns on the right; tree and list scroll apart. */
-.file-tree .hot, .file-crumbs .hot, .file-row.folder.hot { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--accent) 20%, transparent); }
+.file-tree .tree-place.hot, .file-crumbs .hot, .file-row.folder.hot { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent), 0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent); background: color-mix(in srgb, var(--accent) 24%, var(--glass)); }
+/* A folder that takes what is dragged over it: its icon pops up (only the icon moves, the row keeps its place under the
+   pointer). Held there a moment, the folder opens (devwin.js, springTo). */
+.file-tree .tree-place svg, .file-row.folder .file-tile svg { transition: transform 0.3s var(--spring); }
+.file-tree .tree-place.hot svg, .file-row.folder.hot .file-tile svg { transform: scale(1.25); }
+@media (prefers-reduced-motion: reduce) { .file-tree .tree-place svg, .file-row.folder .file-tile svg { transition: none; } }
 .file-row.folder .file-tile { color: var(--accent); }
 .file-row.folder .file-text { cursor: pointer; }
 .file-where { display: none; }
