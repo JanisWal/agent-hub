@@ -54,7 +54,9 @@ MAX_LOG = 64 * 1024
 CONNECT_TIMEOUT = 8
 ACTION_TIMEOUT = {"reboot": 30, "poweroff": 30, "updates_check": 300, "updates_install": 3600}
 JOB_KEEP = 3600                      # finished jobs are kept this long for the web to read
-SHELL_IDLE = 15 * 60                 # a shell without input is closed after this
+SHELL_IDLE = 2 * 3600                # a shell with neither input nor output is closed after this
+SHELL_LOOK = 60                      # seconds between two looks at a quiet shell
+MAX_INPUT = 64 * 1024                # bytes of one piece of console input (the page sends small pieces)
 MAX_SHELLS = 4
 ERRORS = ("token", "bad", "target", "address_changed", "unreachable", "refused", "timeout", "timeout_running", "auth", "host_key_unknown",
           "host_key_changed", "secret", "unsupported", "sudo", "busy", "not_allowed", "failed", "missing", "exists",
@@ -1075,12 +1077,15 @@ async def op_shell(device: dict, args: dict, reader, writer) -> None:
                                                 max(4, min(rows, 200))), encoding=None)
             await _send(writer, {"ok": True})
 
+            last = [time.monotonic()]          # input or output: a long build one only watches is not idle
+
             async def device_to_web():
                 sent = 0
                 while True:
                     data = await process.stdout.read(8192)
                     if not data:
                         break
+                    last[0] = time.monotonic()
                     if aes is None:
                         await _send(writer, {"out": base64.b64encode(data).decode("ascii")})
                     else:
@@ -1092,11 +1097,14 @@ async def op_shell(device: dict, args: dict, reader, writer) -> None:
                 received = 0
                 while True:
                     try:
-                        message = await asyncio.wait_for(_read(reader), SHELL_IDLE)
+                        message = await asyncio.wait_for(_read(reader), SHELL_LOOK)
                     except (asyncio.TimeoutError, TimeoutError):
-                        break
+                        if time.monotonic() - last[0] > SHELL_IDLE:
+                            break
+                        continue
                     if message is None:
                         break
+                    last[0] = time.monotonic()
                     if aes is not None:
                         # only frames that authenticate count: the web service can not type into an end-to-end shell
                         try:
@@ -1107,10 +1115,16 @@ async def op_shell(device: dict, args: dict, reader, writer) -> None:
                         except Exception:
                             break                                   # a bad, replayed or missing frame ends the session
                         if isinstance(message.get("in"), str):
-                            process.stdin.write(message["in"].encode("utf-8")[:65536])
+                            data = message["in"].encode("utf-8")
+                            if len(data) > MAX_INPUT:
+                                break                           # never cut input silently
+                            process.stdin.write(data)
                             continue
                     if aes is None and "in" in message:
-                        process.stdin.write(base64.b64decode(message["in"]))
+                        data = base64.b64decode(message["in"])
+                        if len(data) > MAX_INPUT:
+                            break
+                        process.stdin.write(data)
                     elif "size" in message:
                         c, r = (int(x) for x in message["size"][:2])
                         process.change_terminal_size(max(10, min(c, 500)), max(4, min(r, 200)))

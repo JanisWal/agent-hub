@@ -27,6 +27,8 @@ from ..deps import COOKIE_NAME, api_user, fail, ok, reauth
 
 router = APIRouter()
 GRANT_SECONDS = 60 * 60     # without any use of shell, files or logs
+MAX_FRAME = 100000            # characters of one sealed console frame (the page sends input in small pieces)
+MAX_INPUT = 64 * 1024         # bytes of one piece of console input (broker.py takes no more)
 ONLINE_CACHE = 45
 PENDING_KEYS = 600          # a read host key may be trusted within this time
 MAX_UPLOAD = 200 * 1024 * 1024
@@ -724,10 +726,15 @@ async def device_shell(websocket: WebSocket, device_id: int):
                 continue                               # the page's heartbeat: a line in use is not cut as idle
             if box is not None:                        # end to end: pass the frame on as it is, never look inside
                 frame = message.get("e") if isinstance(message, dict) else None
-                if isinstance(frame, str) and len(frame) < 100000:
-                    writer.write(json.dumps({"e": frame}).encode() + b"\n")
+                if not isinstance(frame, str) or len(frame) >= MAX_FRAME:
+                    await websocket.send_text(json.dumps({"error": "input_too_big"}))
+                    raise ValueError("frame")          # the page sends small pieces; dropping one would break the counter
+                writer.write(json.dumps({"e": frame}).encode() + b"\n")
             elif "in" in message and isinstance(message["in"], str):
-                data = message["in"].encode("utf-8")[:65536]
+                data = message["in"].encode("utf-8")
+                if len(data) > MAX_INPUT:
+                    await websocket.send_text(json.dumps({"error": "input_too_big"}))
+                    raise ValueError("input")          # never cut it silently: the session ends with a note
                 writer.write(json.dumps({"in": base64.b64encode(data).decode("ascii")}).encode() + b"\n")
             elif "size" in message:
                 writer.write(json.dumps({"size": [int(x) for x in message["size"][:2]]}).encode() + b"\n")

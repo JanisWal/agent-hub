@@ -319,7 +319,7 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
 
 ERROR_CODES = ("off", "target", "address_changed", "unreachable", "refused", "timeout", "auth", "host_key_unknown",
                "host_key_changed", "secret", "unsupported", "sudo", "busy", "not_allowed", "failed", "missing", "exists",
-               "grant", "too_big", "picture", "too_many", "key_rejected", "sudo_password")
+               "grant", "too_big", "picture", "too_many", "key_rejected", "sudo_password", "input_too_big")
 TAILNET_ERRORS = ("off", "limit", "wait", "missing", "exists", "tailnet_auth", "failed")
 FIELD_ERRORS = ("name", "kind", "ip", "hostname", "description", "key", "duplicate", "limit", "vault", "user", "port",
                 "mac", "auth", "other")
