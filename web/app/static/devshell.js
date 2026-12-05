@@ -99,7 +99,7 @@ var DeviceShell = (function () {
   // visible() (is the terminal on screen, for resizing), denied() (the server wants the password again), lost(seconds)
   // (the connection ended after that many seconds; without it the terminal only says so), failed(code) (an error to show).
   function create(options) {
-    var term = null, fit = null, socket = null, noticed = false, pending = 0, channel = null, order = Promise.resolve();
+    var term = null, fit = null, socket = null, noticed = false, pending = 0, settle = 0, channel = null, order = Promise.resolve();
     function open() { return !!socket && socket.readyState === 1; }
     var ended = null;                        // the connection the page closed itself: no note, no new password
     function close() {
@@ -129,10 +129,15 @@ var DeviceShell = (function () {
     }
     // The terminal follows its box (window, font, side by side or not): one place that fits it and tells the device its
     // new size, so long lines wrap where the shell on the device thinks they do.
+    // Fit at the next frame and once more when the layout has settled: a window that is still moving (the dialog's own
+    // transition) can report a size that is not its last.
     function refit() {
       if (!fit || (options.visible && !options.visible())) return;
+      var now = function () { try { fit.fit(); } catch (e) {} };
       cancelAnimationFrame(pending);
-      pending = requestAnimationFrame(function () { try { fit.fit(); } catch (e) {} });
+      clearTimeout(settle);
+      pending = requestAnimationFrame(now);
+      settle = setTimeout(now, 300);
     }
     function connect(shellUrl) {
       return Promise.all([load(options.urls), session()]).then(function (parts) {
