@@ -5,7 +5,7 @@ import secrets
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import HTMLResponse
 
-from .. import i18n, mailtext, resets, throttle, userspage, users
+from .. import i18n, mailtext, resets, throttle, totp, userspage, users
 from ..deps import COOKIE_NAME, api_user, error, fail, ok, reauth, redirect, session_user
 
 router = APIRouter()
@@ -59,7 +59,7 @@ def reset_password(
     request: Request, user_id: int, password: str = Form(""), confirm: str = Form(""),
     user: users.User = Depends(api_user),
 ):
-    """A new start password for somebody; needs the password of the one who asks."""
+    """A new start password for somebody, which also turns off a second factor; needs the password of the one who asks."""
     if not user.is_admin:
         return fail(403)
     denied = reauth(request, user, confirm)
@@ -71,6 +71,7 @@ def reset_password(
         return error(user.language, "err_forbidden", 403)
     except users.UserError as problem:
         return error(user.language, "err_not_found" if problem.code == "not_found" else "err_start_short", 400)
+    totp.disable(user_id)   # the way back for somebody who lost the app and the recovery codes
     return ok()
 
 

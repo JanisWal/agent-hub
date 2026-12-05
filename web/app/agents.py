@@ -23,8 +23,9 @@ import sqlite3
 import time
 from dataclasses import dataclass, field
 
-from . import (ai_link, aichoice, board, catalog, credentials, db, failures, files, memory, models, prompts, questions,
+from . import (ai_link, aichoice, board, catalog, credentials, db, devgate, failures, files, memory, models, prompts, questions,
                reply, serversettings, todos, toolcheck, workflow)
+from . import budget
 from . import usage as ledger   # the module; usage() below is this module's view for the roles' tabs
 
 # Models and effort levels come from catalog.py, kept per role AND per AI ("model.<role>.<provider>"),
@@ -44,6 +45,7 @@ MAX_DIFF = 60000                         # characters of a task's change kept (r
 MAX_TESTS = 6000                         # characters of the output of the project's tests kept
 MAX_HINT = 1000
 HUB_MODEL = "hub"                        # the "model" of a test run the hub made itself (no AI, no tokens)
+TESTS_STALLED = 124                      # the runner's exit code for tests that stood still (runner.TESTS_STALLED)
 # The runner tells about every run it has going every few seconds (runner.ALIVE_EVERY); a run it has not told about for
 # this long has lost its runner (restart, crash) and counts as stopped.
 DEAD_SECONDS = 300
@@ -108,6 +110,7 @@ class Job:
     route: dict = field(default_factory=dict)   # a further AI: its address and model name (ai_link.route_in)
     hub_tools: list = field(default_factory=list)   # the hub's tools this AI gets (toolcheck.hub_tools)
     credential: str = "plan"        # the user's plan or his API key (credentials.py)
+    devices: dict = field(default_factory=dict)   # the ticket and the devices a programmer run may work on (devgate.issue)
     limits: dict = field(default_factory=lambda: serversettings.run_limits())   # the container (serversettings.py)
     files: list = field(default_factory=list)   # the user's files for /files (files.for_agents): id, name, area, size
     links: list = field(default_factory=list)   # and the links: name, address
@@ -411,6 +414,8 @@ def _enter(conn: sqlite3.Connection, user_id: int, task_id: int, step: workflow.
     old = _task_row(conn, task_id)
     ended = step.stage in workflow.ENDS
     decided = step.hold == "" and old["hold"] == "decision"      # the user decided: fresh counts
+    if decided and old["hold_why"] == "budget":
+        budget.restart(conn, task_id)                             # "go on" after a budget stop: a fresh budget
     fresh_stage = step.stage != old["stage"] or decided           # a new stage (or a decision) may be retried again
     conn.execute(
         "UPDATE agent_tasks SET stage = ?, hold = ?, hold_why = ?, returns = ?, manual_check = ?, finished_at = ?,"
@@ -435,19 +440,22 @@ def _enter(conn: sqlite3.Connection, user_id: int, task_id: int, step: workflow.
     _queue_stage(conn, user_id, _task_row(conn, task_id), now)
 
 
-def slot_free(conn: sqlite3.Connection) -> bool:
-    """May one more AI container start now? Counts the running agent runs (not the paused ones: they only hold their
-    memory) and chat answers of all users against the owner's setting. A plan for the folders does not count: it runs
-    beside the others (autofolders.py) and, since it can take many minutes, must not hold them up."""
+def slot_free(conn: sqlite3.Connection, kind: str = "run") -> bool:
+    """May one more AI container of `kind` start now? Agent runs ("run") and chat answers ("chat") each have their own
+    slots (the owner's setting counts for each), so a run of hours never keeps the manager silent. A run counts while it
+    works (not paused: it only holds its memory). A plan for the folders does not count: it runs beside the others
+    (autofolders.py) and, since it can take many minutes, must not hold them up."""
     limit = serversettings.ai_parallel()
     if not limit:
         return True
-    running = conn.execute(
-        "SELECT COUNT(*) FROM agent_runs r JOIN agent_tasks t ON t.id = r.task_id JOIN projects p ON p.id = t.project_id"
-        " WHERE r.status = 'running' AND NOT EXISTS (SELECT 1 FROM agent_settings s WHERE s.user_id = p.user_id"
-        " AND s.key = ? AND s.value != '0')", (PAUSED,)).fetchone()[0]
-    running += conn.execute(   # 'structure' = autofolders.KIND (that module imports this one)
-        "SELECT COUNT(*) FROM chat_messages WHERE status = 'running' AND kind != 'structure'").fetchone()[0]
+    if kind == "chat":   # 'structure' = autofolders.KIND (that module imports this one)
+        running = conn.execute(
+            "SELECT COUNT(*) FROM chat_messages WHERE status = 'running' AND kind != 'structure'").fetchone()[0]
+    else:
+        running = conn.execute(
+            "SELECT COUNT(*) FROM agent_runs r JOIN agent_tasks t ON t.id = r.task_id JOIN projects p ON p.id = t.project_id"
+            " WHERE r.status = 'running' AND NOT EXISTS (SELECT 1 FROM agent_settings s WHERE s.user_id = p.user_id"
+            " AND s.key = ? AND s.value != '0')", (PAUSED,)).fetchone()[0]
     return running < limit
 
 
@@ -519,6 +527,7 @@ def claim_next(now: int | None = None) -> Job | None:
             if run["purpose"] == "work":
                 brief = prompts.brief_run(conn, job)
                 job.mode = "brief" if brief else ""
+                job.devices = devgate.issue(conn, job)
                 job.prompt = prompts.run(conn, job, brief=brief)
             else:
                 job.mode = "brief"
@@ -542,19 +551,40 @@ def _brief_prompt(conn: sqlite3.Connection, job: Job, run: sqlite3.Row) -> str:
     return prompts.explain(conn, job)
 
 
-def alive(run_id: int, thoughts: str = "", now: int | None = None) -> str:
+def alive(run_id: int, thoughts: str = "", now: int | None = None, used: int = 0) -> str:
     """Runner: a run is still going (every few seconds). Keeps what its AI wrote meanwhile (only shown, never context)
     and says what the run should do: "run", "pause" (its user paused the agents) or "stop" (the run is over for the
-    hub: its task was cancelled or it was given up)."""
+    hub: its task was cancelled or it was given up). `used`: output tokens the run used so far (from its stream):
+    a task over its budget stops and waits for the user (budget.py), a user over the day's budget gets "pause AIs"."""
     now = int(now if now is not None else time.time())
     with db.connect() as conn:
-        row = conn.execute("SELECT r.task_id FROM agent_runs r WHERE r.id = ? AND r.status = 'running'",
-                           (run_id,)).fetchone()
+        row = conn.execute("SELECT r.task_id, r.effort, r.purpose FROM agent_runs r WHERE r.id = ? AND"
+                           " r.status = 'running'", (run_id,)).fetchone()
         if row is None:
             return "stop"
         conn.execute("UPDATE agent_runs SET alive_at = ?, thoughts = substr(thoughts || ?, -?) WHERE id = ?",
                      (now, thoughts or "", MAX_THOUGHTS, run_id))
-        return "pause" if paused_in(conn, _owner(conn, row["task_id"])) else "run"
+        user_id = _owner(conn, row["task_id"])
+        if row["purpose"] == "work" and _over_budget(conn, user_id, row["task_id"], row["effort"], used, now):
+            return "stop"
+        if budget.over_day(conn, user_id, used, now) and not paused_in(conn, user_id):
+            _put(conn, user_id, PAUSED, str(now))     # the emergency brake: nothing is ended, nothing new starts
+        return "pause" if paused_in(conn, user_id) else "run"
+
+
+def _over_budget(conn: sqlite3.Connection, user_id: int, task_id: int, effort: str, used: int, now: int) -> bool:
+    """The task used its token budget: it waits for the user's decision; the running run is ended, its work stays."""
+    limit = budget.task_limit(effort)
+    if not limit or budget.task_spent(conn, task_id, used) < limit:
+        return False
+    task = _task_row(conn, task_id)
+    if task["hold"] or task["stage"] not in OPEN:
+        return False
+    conn.execute("UPDATE agent_tasks SET resume = ? WHERE id = ?",
+                 (prompts.resume_note("was ended", "token budget used", task["diff_stat"])[:2000], task_id))
+    _enter(conn, user_id, task_id, workflow.decision(task["stage"], task["returns"], bool(task["manual_check"]),
+                                                     "budget"), now)
+    return True
 
 
 def requeue_running(now: int | None = None) -> int:
@@ -616,8 +646,8 @@ def finish_run(run_id: int, result: str, report: str = "", tokens_in: int = 0, t
                tests: tuple[int, str] | None = None, committed: bool | None = None,
                cache: tuple[int, int] = (0, 0), partial: bool = False) -> bool:
     """Runner: a run is over. `result`: the value of its RESULT line, "none" (the answer had none), "failed" (the AI or
-    its program failed; the report says why) or "stopped" (the runner ended it: no output for too long, or the longest
-    time). `change` (stat, diff): what the task changed so far, after a run that commits; `committed`: that run's commit
+    its program failed; the report says why), "stopped" (the runner ended it: no output for too long, or the longest
+    time) or "stuck" (the runner ended it: the same call over and over, or nothing new for long). `change` (stat, diff): what the task changed so far, after a run that commits; `committed`: that run's commit
     changed something; `tests` (exit code, output): the project's tests the hub ran after the programmer. `cache` (read, written): the part of the input from the provider's cache;
     `partial`: the runner ended the run and counted what it saw. Every run goes into the usage ledger (usage.py), also a
     failed one before the next try. False if the run is not running any more (cancelled, given up)."""
@@ -710,6 +740,17 @@ def _finish_work(conn: sqlite3.Connection, run: sqlite3.Row, task: sqlite3.Row, 
                      " started_at, finished_at, provider) VALUES (?, 'tester', 'work', ?, 'done', ?, ?, ?, ?, ?, '')",
                      (task["id"], HUB_MODEL, "pass" if code == 0 else "fail", f"hub-test.sh: exit {code}\n{output}"[:MAX_REPORT],
                       now, now, now))
+        if code == TESTS_STALLED:                     # not red: whether they pass is unknown, the user decides
+            _enter(conn, user_id, task["id"], workflow.decision(task["stage"], task["returns"],
+                                                                bool(task["manual_check"]), "tests"), now)
+            return
+    if result == "stuck":                             # it went round in circles: the user decides at once
+        stat = change[0] if change is not None else task["diff_stat"]
+        conn.execute("UPDATE agent_tasks SET resume = ? WHERE id = ?",
+                     (prompts.resume_note("was ended", report, stat)[:2000], task["id"]))
+        _enter(conn, user_id, task["id"], workflow.decision(task["stage"], task["returns"], bool(task["manual_check"]),
+                                                            "loop"), now)
+        return
     if result in ("stopped", "failed"):               # the stage runs once more, told what is already changed
         stat = change[0] if change is not None else task["diff_stat"]
         _again_or_decide(conn, task, user_id, "failed",

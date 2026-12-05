@@ -50,6 +50,17 @@ CREATE TABLE IF NOT EXISTS password_resets (
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS recovery_codes (
+    user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    PRIMARY KEY (user_id, code_hash)
+);
+CREATE TABLE IF NOT EXISTS login_pending (
+    token_hash TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL,
+    tries      INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS login_attempts (
     ip           TEXT PRIMARY KEY,
     failures     INTEGER NOT NULL,
@@ -397,6 +408,10 @@ NEW_COLUMNS = {
         "files_confirm": "INTEGER NOT NULL DEFAULT 1",    # does deleting a file ask first? (the trash circle of the file tile)
         "deleted_at": "INTEGER",                          # when the account was deleted; gone for good DELETED_DAYS later (users.py)
         "chat_autostart": "INTEGER NOT NULL DEFAULT 1",   # do pieces from the manager chat start without a yes? (account page)
+        # the second factor (totp.py): the key of the app once it is on, the key of a setup not yet confirmed, and the
+        # step of the last code taken (each code counts once)
+        "totp_secret": "TEXT NOT NULL DEFAULT ''", "totp_pending": "TEXT NOT NULL DEFAULT ''",
+        "totp_step": "INTEGER NOT NULL DEFAULT 0",
     },
     # The context behind a short board item and whether it starts on its own (manager-board):
     # items the manager put on the board from the chat, and accepted suggestions, go to the programmer by themselves.
@@ -443,7 +458,8 @@ NEW_COLUMNS = {
                     "asks": "INTEGER NOT NULL DEFAULT 0",      # questions of the roles that held it
                     "retried": "INTEGER NOT NULL DEFAULT 0",   # the stage ran once more after a failed or stopped run
                     "resume": "TEXT NOT NULL DEFAULT ''",      # what the next run is told after a run that stopped or failed
-                    "hint": "TEXT NOT NULL DEFAULT ''"},       # the user's hint for the programmer ("again")
+                    "hint": "TEXT NOT NULL DEFAULT ''",        # the user's hint for the programmer ("again")
+                    "budget_from": "INTEGER NOT NULL DEFAULT 0"},   # usage rows up to this id are not in its budget (budget.py)
     "files": {"parts": "TEXT NOT NULL DEFAULT ''",           # one flag per chunk of an unfinished upload (files.py)
               "trashed_at": "INTEGER",                       # when it went into the trash (files.py, TRASH_DAYS)
               "parent_id": "INTEGER",                        # the folder it lies in; NULL = top of its area (18.11.2026)
@@ -467,6 +483,9 @@ NEW_COLUMNS = {
                 "pinned_ip": "TEXT NOT NULL DEFAULT ''", "os_family": "TEXT NOT NULL DEFAULT ''",
                 "os_name": "TEXT NOT NULL DEFAULT ''", "sudo_ok": "INTEGER", "lan_ok": "INTEGER NOT NULL DEFAULT 0",
                 "ai_actions": "TEXT NOT NULL DEFAULT ''", "ai_password": "INTEGER NOT NULL DEFAULT 0",
+                # the AI may work on the device (commands, files): 0 off, 1 on, 2 on although the user has wide rights (Docker,
+                # sudo); `ai_risk` what the last test found: '' unknown, none, wide or root (devices.set_ai_shell)
+                "ai_shell": "INTEGER NOT NULL DEFAULT 0", "ai_risk": "TEXT NOT NULL DEFAULT ''",
                 "updates_found": "INTEGER NOT NULL DEFAULT 0", "updates_at": "INTEGER",
                 "reboot_needed": "INTEGER NOT NULL DEFAULT 0", "checked_at": "INTEGER",
                 "ip_hint": "TEXT NOT NULL DEFAULT ''",    # the address the broker found for the hostname (a suggestion)
@@ -506,6 +525,13 @@ def _prepare(conn: sqlite3.Connection) -> None:
     # One place for every way a device goes (by hand, with its project, with its account): it leaves Tailscale too.
     conn.execute("CREATE TRIGGER IF NOT EXISTS devices_leave_tailnet AFTER DELETE ON devices WHEN old.ts_name != ''"
                  " BEGIN INSERT INTO ts_wipes (node, name, key_id) VALUES (old.ts_node, old.ts_name, old.ts_key_id); END")
+    # The owner's yes for the AI (devices.set_ai_shell) holds for one access only: another machine, user or key and it is
+    # off again, whichever way the change came; the next test looks at the user anew.
+    conn.execute("CREATE TRIGGER IF NOT EXISTS devices_ai_off AFTER UPDATE OF hostname, ip, ssh_user, ssh_port, key_enc, host_key"
+                 " ON devices WHEN old.hostname IS NOT new.hostname OR old.ip IS NOT new.ip OR old.ssh_user IS NOT new.ssh_user"
+                 " OR old.ssh_port IS NOT new.ssh_port OR old.key_enc IS NOT new.key_enc"
+                 " OR (old.host_key != '' AND old.host_key IS NOT new.host_key)"
+                 " BEGIN UPDATE devices SET ai_shell = 0, ai_risk = '' WHERE id = new.id; END")
     if not had_one_tree:   # once (18.11.2026, file-tags): one folder tree per project, files.one_tree; the index marks it
         from . import files
         files.one_tree(conn)

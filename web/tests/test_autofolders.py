@@ -78,7 +78,7 @@ class AutoFoldersTest(unittest.TestCase):
         self.assertEqual(autofolders.request(self.a.id, self.pa.id, contents=True), "queued")
         job = chat.claim_next(NOW)
         self.assertEqual((job.mode, job.project_id), ("sort", self.pa.id))
-        self.assertEqual(job.limits["chat_seconds"], serversettings.sort_seconds() + 20)
+        self.assertEqual(job.limits["chat_max_seconds"], serversettings.sort_seconds() + 20)
         self.assertIn("manual.txt", [f["name"] for f in job.files])
         self.assertIn("/files", job.prompt)
 
@@ -86,9 +86,9 @@ class AutoFoldersTest(unittest.TestCase):
         self.connect(self.a)
         self.connect(self.b)
         chat.send(self.b.id, self.pb.id, "long question", now=NOW)
-        running = chat.claim_next(NOW)                     # the one slot of the default setting
+        running = chat.claim_next(NOW)                     # the one chat slot of the default setting
         with db.connect() as conn:
-            self.assertFalse(agents.slot_free(conn))
+            self.assertFalse(agents.slot_free(conn, "chat"))
         for contents, mode in ((False, "brief"), (True, "sort")):
             autofolders.request(self.a.id, self.pa.id, contents=contents, now=NOW)
             self.assertEqual(chat.claim_next(NOW).mode, mode)
@@ -98,7 +98,7 @@ class AutoFoldersTest(unittest.TestCase):
         chat.claim_next(NOW)
         chat.finish(running.chat_id, True, "done")
         with db.connect() as conn:                         # the plan still runs and holds nobody up
-            self.assertTrue(agents.slot_free(conn))
+            self.assertTrue(agents.slot_free(conn, "chat"))
         chat.send(self.b.id, self.pb.id, "next question", now=NOW)
         self.assertEqual(chat.claim_next(NOW).project_id, self.pb.id)
 

@@ -63,7 +63,7 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
 <dialog class="dialog device-wizard" id="device-wizard" aria-labelledby="wiz-title" %ERRS%
     data-step="%t.dev_wiz_step%" data-next="%t.dev_wiz_next%" data-finish="%t.dev_wiz_finish%"
     data-key-stored="%t.devices_key_stored%" data-connected="%t.dev_wiz_connected%" data-use-new="%t.dev_wiz_use_new%"
-    data-comfort-running="%t.dev_comfort_running%" data-comfort-done="%t.dev_comfort_done%" data-comfort-failed="%t.dev_comfort_failed%" data-comfort-nosudo="%t.dev_comfort_nosudo%"
+    data-comfort-running="%t.dev_comfort_running%" data-comfort-done="%t.dev_comfort_done%" data-comfort-failed="%t.dev_comfort_failed%" data-comfort-later="%t.dev_comfort_later%" data-comfort-nosudo="%t.dev_comfort_nosudo%"
     data-host-auto="%t.dev_wiz_host_auto%" data-host-new="%t.dev_wiz_host_new%" data-host-changed="%t.dev_wiz_host_changed%"
     data-sudo-ok="%t.dev_sudo_ok%" data-sudo-no="%t.dev_sudo_no%"
     data-secure-note="%t.dev_secure_note%" data-plain-note="%t.dev_plain_note%" data-shell-closed="%t.dev_shell_closed%" data-pass-title="%t.dev_pass_title%"
@@ -170,7 +170,9 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
     data-secure-note="%t.dev_secure_note%" data-plain-note="%t.dev_plain_note%" data-shell-closed="%t.dev_shell_closed%"
     data-files-empty="%t.dev_files_empty%" data-files-folder="%t.dev_files_folder%" data-files-rename="%t.dev_files_rename%"
     data-files-drop="%t.dev_files_drop%" data-files-up="%t.dev_files_uploading%" data-files-done="%t.dev_files_uploaded%"
-    data-history-empty="%t.dev_history_empty%" data-origin-ai="%t.dev_origin_ai%" data-picture-saved="%t.dev_picture_saved%"
+    data-ai-shell-test="%t.dev_ai_shell_test%" data-ai-shell-root="%t.dev_ai_shell_root%" data-ai-shell-wide="%t.dev_ai_shell_wide%"
+    data-ai-shell-on="%t.dev_ai_shell_on%" data-ai-shell-ask="%t.dev_ai_shell_ask%" data-ai-shell-wide-ask="%t.dev_ai_shell_wide_ask%"
+    data-pass-title="%t.dev_pass_title%" data-history-empty="%t.dev_history_empty%" data-origin-ai="%t.dev_origin_ai%" data-picture-saved="%t.dev_picture_saved%"
     data-power-on="%t.dev_btn_wake%" data-power-off="%t.dev_btn_power%"
     data-xterm="%XTERM%" data-xterm-fit="%XTERM_FIT%" data-xterm-unicode="%XTERM_UNICODE%" data-xterm-css="%XTERM_CSS%" %NAMES%>
   <div class="dw-sheet">
@@ -249,6 +251,8 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
           <header class="dw-card-head"><h3>%t.dev_ai%</h3>%AI_INFO%</header>
           <div class="dw-ai" id="dw-ai">%AI_CHOICES%</div>
           <label class="check-line" id="dw-ai-pass-box" hidden><input type="checkbox" id="dw-ai-pass"><span>%t.dev_ai_password%</span></label>
+          <label class="check-line" id="dw-ai-shell-box"><input type="checkbox" id="dw-ai-shell"><span>%t.dev_ai_shell%</span></label>
+          <p class="dw-hint" id="dw-ai-shell-note"></p>
         </div>
 
         <button type="button" class="link danger-link" id="dw-delete">%t.devices_delete%</button>
@@ -317,7 +321,7 @@ ERROR_CODES = ("off", "target", "address_changed", "unreachable", "refused", "ti
 TAILNET_ERRORS = ("off", "limit", "wait", "missing", "exists", "tailnet_auth", "failed")
 FIELD_ERRORS = ("name", "kind", "ip", "hostname", "description", "key", "duplicate", "limit", "vault", "user", "port",
                 "mac", "auth", "other")
-HISTORY = ("trust", "forget_host", "test", "keygen", "setup_key", "comfort", "secret", "shell", "file_get", "file_put", "file_rename",
+HISTORY = ("trust", "forget_host", "test", "keygen", "setup_key", "comfort", "ai_shell", "ai_exec", "ai_file", "secret", "shell", "file_get", "file_put", "file_rename",
            "file_delete", "file_mkdir", "file_write", "wake")
 FACTS = ("kind", "hostname", "ip", "system", "user", "mac", "description", "login", "password", "hostkey", "rights")
 

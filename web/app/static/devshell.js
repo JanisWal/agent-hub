@@ -87,6 +87,10 @@ var DeviceShell = (function () {
     });
   }
 
+  // Characters per message: even where JSON escapes every one of them, the frame stays below the web service's limit.
+  var PIECE = 8000;
+  var MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+
   // options: box (the element for the terminal), urls {xterm, fit, unicode, css}, family() ("windows", "macos", "linux"),
   // notices {secure, plain} (one line, written once at the first connection of this terminal) and closedNote (texts),
   // visible() (is the terminal on screen, for resizing), denied() (the server wants the password again), failed(code)
@@ -97,16 +101,27 @@ var DeviceShell = (function () {
     function close() {
       if (socket) { try { socket.close(); } catch (e) {} socket = null; }
     }
-    // What the page sends: an object {in: text} or {size: [cols, rows]}. Encrypted frames go out in the order of their
-    // counters, whatever the browser's crypto takes for each.
+    // What the page sends: {in: text} or {size: [cols, rows]}. A long input (a paste) goes out in pieces, because the web
+    // service and the broker take only frames and writes of a limited size. A piece never splits a surrogate pair.
     function send(object) {
       if (!open()) return false;
+      var text = object.in;
+      if (typeof text !== "string" || text.length <= PIECE) { post(object); return true; }
+      for (var from = 0, to; from < text.length; from = to) {
+        to = Math.min(from + PIECE, text.length);
+        var last = text.charCodeAt(to - 1);
+        if (to < text.length && last >= 0xD800 && last <= 0xDBFF) to -= 1;
+        post({ in: text.slice(from, to) });
+      }
+      return true;
+    }
+    // One message. Encrypted frames go out in the order of their counters, whatever the browser's crypto takes for each.
+    function post(object) {
       var mine = socket;
       if (!channel) { mine.send(JSON.stringify(object)); return true; }
       var sealed = channel.seal(new TextEncoder().encode(JSON.stringify(object)));
       order = order.then(function () { return sealed; }).then(function (frame) { if (socket === mine) mine.send(JSON.stringify({ e: frame })); },
                                                               function () { close(); });
-      return true;
     }
     // The terminal follows its box (window, font, side by side or not): one place that fits it and tells the device its
     // new size, so long lines wrap where the shell on the device thinks they do.
@@ -133,8 +148,10 @@ var DeviceShell = (function () {
             term.unicode.activeVersion = "11";
           }
           term.open(options.box);
-          // Ctrl+C (Cmd+C on a Mac) copies what is selected, else it stops the running command as always.
+          // Ctrl+C (Cmd+C on a Mac) copies what is selected, else it stops the running command as always. Outside a Mac,
+          // Ctrl+V is left to the browser, which then pastes (a Mac pastes with Cmd+V and keeps Ctrl+V for the shell).
           term.attachCustomKeyEventHandler(function (e) {
+            if (!MAC && e.type === "keydown" && e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "v") return false;
             if (e.type === "keydown" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "c" && term.hasSelection()) {
               if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(term.getSelection()).catch(function () {});
               term.clearSelection();

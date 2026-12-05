@@ -71,7 +71,7 @@ class VibeCommandTest(unittest.TestCase):
             run = launcher.build_vibe_command(name="agent-hub-job-run-3", user_id=5, model="mistral-large-4", ticket=TICKET,
                                               job="run", effort="high", net="apart", work_dir=work)
         self.assertIn(f"type=bind,src={work},dst=/work", run)
-        self.assertIn("HUB_SECONDS=1050", run)
+        self.assertIn("HUB_SECONDS=172800", run)   # the runner's Watch ends it, not Vibe
         for bad in (dict(model="-rf"), dict(effort="x y"), dict(ticket="sk-real"), dict(job="shell"),
                     dict(name="other")):
             args = dict(name="agent-hub-job-chat-1", user_id=5, model="mistral-small-2603", ticket=TICKET, job="chat-all")

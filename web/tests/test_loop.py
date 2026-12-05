@@ -245,13 +245,13 @@ class PauseTest(LoopTest):
         from app.routes import runner as runner_routes
         task, job = self.start()
         self.assertEqual(ai_routes.pause("1", user=self.a), {"ok": True, "paused": True})
-        self.assertEqual(runner_routes.run_alive(job.run_id, "")["state"], "pause")   # frozen, never stopped
+        self.assertEqual(runner_routes.run_alive(job.run_id, "", 0)["state"], "pause")   # frozen, never stopped
         chat.send(self.a.id, self.pa.id, "Hallo")                                   # the manager chat goes on
         answer = chat.claim_next()
         self.assertIsNotNone(answer)
         chat.finish(answer.chat_id, True, "Hallo")
         agents.set_paused(self.a.id, False)
-        self.assertEqual(runner_routes.run_alive(job.run_id, "")["state"], "run")    # and goes on where it stood
+        self.assertEqual(runner_routes.run_alive(job.run_id, "", 0)["state"], "run")    # and goes on where it stood
         self.assertTrue(agents.finish_run(job.run_id, "done", "fertig", change=DIFF, committed=True))
         self.assertEqual(agents.list_tasks(self.a.id, self.pa.id)[0].stage, "testing")
 

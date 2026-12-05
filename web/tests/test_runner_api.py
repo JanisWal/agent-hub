@@ -76,17 +76,17 @@ class RunnerApiTest(unittest.TestCase):
         self.assertEqual(sorted(job), sorted([
             "run_id", "user_id", "project_id", "task_id", "role", "model", "branch", "title", "kind", "reports", "net",
             "effort", "provider", "purpose", "prompt", "mode", "route", "hub_tools", "files",
-            "links", "images", "credential", "limits"]))
+            "links", "images", "credential", "limits", "devices"]))
         self.assertEqual(job["effort"], "high")                         # Sonnet's default level
         self.assertIsNone(runner.claim()["job"])             # one run at a time
-        self.assertEqual(runner.run_alive(job["run_id"], "denkt nach")["state"], "run")
+        self.assertEqual(runner.run_alive(job["run_id"], "denkt nach", 0)["state"], "run")
         plain = dict(diff_stat=None, diff=None, tests_exit=-1, tests="", committed="", cache_read=0,
                      cache_write=0, partial="")
         self.assertEqual(runner.finish(job["run_id"], "done", "ok", 5, 6, 7, "a.py | 1 +", "+x", 0, "ok", "1", 4, 0, ""),
                          {"ok": True})
         self.assertEqual(agents.usage(self.a.id)["cache_read"], 4)          # into the usage ledger, cache part apart
         self.assertEqual(runner.finish(job["run_id"], "done", "", 0, 0, 0, **plain).status_code, 409)   # only once
-        self.assertEqual(runner.run_alive(job["run_id"], "")["state"], "stop")
+        self.assertEqual(runner.run_alive(job["run_id"], "", 0)["state"], "stop")
         nxt = runner.claim()["job"]
         self.assertEqual(nxt["role"], "tester")                          # green tests: the tester checks the behaviour
         self.assertIn("+x", nxt["prompt"])

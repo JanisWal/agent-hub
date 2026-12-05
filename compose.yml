@@ -53,6 +53,7 @@ services:
       front:
         aliases: [hub-web]       # the gate passes everything here
       devices: {}                # only to reach the broker
+      devgate: {}                # the AI's requests about devices arrive here (runner/devgate.py)
 
   # The runner signs users in to Claude and starts one container per question or agent run through the
   # Docker socket. It is the only service with that socket, the only one with the key of the saved Claude tokens
@@ -113,6 +114,24 @@ services:
       egress: {}                 # its own network, only for the way out: it reaches no service of the hub (not web, not the gate)
     depends_on:
       - runner
+    restart: unless-stopped
+
+  # The AI's way to devices (runner/devgate.py): joins the network of a programmer run that may work on a device, as
+  # "devgate" (runner/jobnet.py), and passes its requests on to the web service, which decides everything. No way out, no
+  # key, no socket, nothing to read.
+  devgate:
+    image: agent-hub-hub-runner
+    pull_policy: never
+    command: ["python", "-u", "-m", "runner.devgate"]
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${HUB_DEVGATE_MEM:-64m}
+    networks:
+      devgate: {}                # shared with the web service only, no way to the internet
+    depends_on:
+      - web
     restart: unless-stopped
 
   # The broker (broker/broker.py, 17.11.2026): the only service that opens SSH connections to devices and the only one
@@ -199,6 +218,8 @@ volumes:
 
 networks:
   front: {}                        # gate <-> web (the one door in)
+  devgate:                         # web <-> devgate only; no way out
+    internal: true
   egress: {}                       # the filter's way to the internet; the jobs' own networks are made by the runner (jobnet.py)
   web:
     name: ${HUB_WEB_NETWORK:-web}   # made by the installer (deploy/steps/50-build.sh); shared with the tunnel

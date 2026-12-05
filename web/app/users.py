@@ -60,6 +60,7 @@ class User:
     must_change: bool = False   # logged in with a start password: has to choose an own one first
     files_confirm: bool = True  # does deleting a file ask first? (the trash circle of the file tile switches it off)
     chat_autostart: bool = True  # do the user's wishes from the manager chat start at once, or wait for a yes?
+    totp_on: bool = False        # the login asks for a code of an app too (totp.py)
 
     @property
     def rank(self) -> int:
@@ -105,6 +106,7 @@ def _to_user(row: sqlite3.Row) -> User:
         row["id"], row["email"], role != "user", row["created_at"],
         row["display_name"], row["language"], bool(row["had_project"]),
         role, bool(row["must_change_password"]), bool(row["files_confirm"]), bool(row["chat_autostart"]),
+        bool(row["totp_secret"]),
     )
 
 

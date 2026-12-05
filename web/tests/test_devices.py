@@ -303,17 +303,6 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual((refused.status_code, refused.body), (400, b'{"ok":false,"error":"sudo"}'))   # the page asks for the password
         self.assertEqual(devices.history(self.user.id, d.id)[0].action, "comfort")
 
-    def test_setup_key_can_ask_for_the_comfort_in_the_same_go(self):
-        d = self.ready()
-        box = '{"k": "a2V5", "iv": "aXY=", "c": "Y2lwaGVy"}'
-        self.answers["setup_key"] = {"sealed": vault.seal("PRIVATE"), "public": "ssh-ed25519 AAAAPUB agent-hub",
-                                     "comfort": {"ok": False, "error": "sudo"}}
-        answer = R.device_setup_key(d.id, box, "1", user=self.user)
-        self.assertEqual(self.calls[-1][2]["comfort"], True)
-        self.assertEqual(answer["comfort"], {"ok": False, "error": "sudo"})                   # the key is there anyway
-        R.device_setup_key(d.id, box, "", user=self.user)
-        self.assertNotIn("comfort", self.calls[-1][2])                                        # only asked for when wanted
-
     def test_the_tips_of_the_console_are_complete_in_both_languages(self):
         for lang in ("de", "en"):
             html = devicepage.dialogs(lang)
@@ -327,6 +316,71 @@ class DevicesTest(unittest.TestCase):
         self.assertIn("<kbd>Strg</kbd>+<kbd>R</kbd>", devicepage.tips_view("de"))   # one chord, never broken across lines
         self.assertIn("<kbd>Ctrl</kbd>+<kbd>R</kbd>", devicepage.tips_view("en"))
         self.assertIn("<code>df -h</code>", devicepage.tips_view("de"))
+
+    def test_the_ai_switch_follows_what_the_user_on_the_device_can_do(self):
+        d = self.ready()
+        up = lambda mode: devices.set_ai_shell(self.user.id, d.id, mode)
+        self.assertEqual(up(1), "unknown")                                          # the test has not looked at the user yet
+        self.assertEqual(up(0), "")                                                 # off always works
+        devices.set_system(self.user.id, d.id, "debian", "Debian", True, ai_risk="none")
+        self.assertEqual((up(2), up(1)), ("plain", ""))
+        self.assertEqual(devices.get(self.user.id, d.id).ai_shell, 1)
+        devices.set_system(self.user.id, d.id, "debian", "Debian", True, ai_risk="wide")
+        self.assertEqual(devices.get(self.user.id, d.id).ai_shell, 0)               # wide rights need a new, plainer yes
+        self.assertEqual((up(1), up(2)), ("wide", ""))
+        devices.set_system(self.user.id, d.id, "debian", "Debian", True, ai_risk="none")
+        self.assertEqual(devices.get(self.user.id, d.id).ai_shell, 2)               # fewer rights: the yes stays
+        devices.set_system(self.user.id, d.id, "debian", "Debian", True, ai_risk="root")
+        self.assertEqual((devices.get(self.user.id, d.id).ai_shell, up(1), up(2)), (0, "root", "root"))   # never as root
+        self.assertEqual((devices.set_ai_shell(self.user.id, d.id, 7), devices.set_ai_shell(self.user.id, 999, 1)), ("bad", "none"))
+
+    def test_the_yes_for_the_ai_holds_for_one_access_only(self):
+        d = self.ready()
+
+        def on():
+            devices.trust_host(self.user.id, d.id, "ssh-ed25519 AAAA", "SHA256:abc", "192.168.1.5")
+            devices.set_system(self.user.id, d.id, "debian", "Debian", True, ai_risk="none")
+            self.assertEqual(devices.set_ai_shell(self.user.id, d.id, 1), "")
+
+        def off():
+            now = devices.get(self.user.id, d.id)
+            return (now.ai_shell, now.ai_risk) == (0, "")
+        on()
+        devices.update(self.user.id, d.id, "Anders benannt", d.hostname, "andere Beschreibung", kind=d.kind)   # the access is the same
+        self.assertEqual(devices.get(self.user.id, d.id).ai_shell, 1)
+        devices.set_login(self.user.id, d.id, d.ssh_user, d.ssh_port)                                            # saved unchanged
+        self.assertEqual(devices.get(self.user.id, d.id).ai_shell, 1)
+        for change in (lambda: devices.set_login(self.user.id, d.id, "admin", 22),
+                       lambda: devices.set_login(self.user.id, d.id, "admin", 2222),
+                       lambda: devices.set_generated_key(self.user.id, d.id, vault.seal("NEW"), "ssh-ed25519 AAAAPUB agent-hub"),
+                       lambda: devices.update(self.user.id, d.id, "x", "other.local", "d", kind=d.kind),
+                       lambda: devices.forget_host(self.user.id, d.id)):
+            on()
+            change()
+            self.assertTrue(off())
+
+    def test_the_broker_hears_of_the_ai_shell_only_for_the_ai_and_the_switch(self):
+        d = self.ready()
+        devices.set_system(self.user.id, d.id, "debian", "Debian", True, ai_risk="wide")
+        devices.set_ai_shell(self.user.id, d.id, 2)
+        mine = devices.payload(self.user.id, d.id, "human")
+        self.assertEqual((mine["ai_shell"], mine["ai_shell_wide"]), (False, False))   # a human never needs it
+        ai = devices.payload(self.user.id, d.id, "ai")
+        self.assertEqual((ai["ai_shell"], ai["ai_shell_wide"]), (True, True))
+        devices.set_ai_shell(self.user.id, d.id, 0)
+        self.assertFalse(devices.payload(self.user.id, d.id, "ai")["ai_shell"])
+
+    def test_switching_the_ai_on_needs_the_password_off_does_not(self):
+        d = self.ready()
+        devices.set_system(self.user.id, d.id, "debian", "Debian", True, ai_risk="none")
+        self.assertEqual(R.device_ai_shell(FakeRequest(), d.id, "1", "nope", user=self.user).status_code, 403)
+        self.assertEqual(devices.get(self.user.id, d.id).ai_shell, 0)
+        self.assertTrue(R.device_ai_shell(FakeRequest(), d.id, "1", "Aaaa!pass12", user=self.user)["ok"])
+        self.assertEqual(R.device_info(d.id, user=self.user)["device"]["ai_shell"], 1)
+        self.assertTrue(R.device_ai_shell(FakeRequest(), d.id, "0", "", user=self.user)["ok"])
+        self.assertEqual(R.device_ai_shell(FakeRequest(), d.id, "2", "Aaaa!pass12", user=self.user).status_code, 400)   # plain user: no "wide" yes
+        self.assertEqual(R.device_ai_shell(FakeRequest(), d.id, "9", "Aaaa!pass12", user=self.user).status_code, 400)
+        self.assertEqual([e.result for e in devices.history(self.user.id, d.id) if e.action == "ai_shell"], ["off", "on"])
 
     def test_the_buttons_need_no_password(self):
         d = self.ready()

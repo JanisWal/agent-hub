@@ -1,5 +1,6 @@
 // The account page (accountpage.py). Name and language are saved as soon as they change (the page then comes back in
-// the chosen language), so is the choice for requests from the chat. Deleting the account asks for the password in a dialog; afterwards the login page opens.
+// the chosen language), so is the choice for requests from the chat. The second factor and deleting the account ask for
+// the password in a dialog; after deleting, the login page opens.
 // All texts come from the server.
 (function () {
   var root = document.querySelector(".acc-wrap");
@@ -39,12 +40,60 @@
   slider.place(true);
   window.addEventListener("resize", function () { slider.place(true); });
 
+  // The second factor (totp.py): one dialog, one step at a time. Switching on fetches a new key first, then takes the
+  // first code of the app with the own password and shows the recovery codes once; switching off takes the password.
+  var network = root.querySelector(".sys-wrap").dataset.network;
+  var totpButton = root.querySelector("[data-totp]");
+  var totpDialog = document.getElementById("totp-dialog");
+  function totpStep(name) {
+    Array.prototype.forEach.call(totpDialog.querySelectorAll("[data-step]"), function (part) { part.hidden = part.dataset.step !== name; });
+  }
+  function totpError(form, text) {
+    var box = form.querySelector("[data-error]");
+    box.textContent = text || network;
+    box.hidden = false;
+  }
+  totpButton.addEventListener("click", function () {
+    var step = totpButton.dataset.totp === "on" ? "off" : "on";
+    var form = totpDialog.querySelector('[data-step="' + step + '"]');
+    totpStep(step);
+    if (step === "off") { totpDialog.showModal(); return; }
+    AgentHub.send(form.dataset.start, null).then(function (data) {
+      if (!data.ok) { window.location.reload(); return; }
+      form.querySelector("[data-totp-key]").textContent = data.key;
+      form.querySelector("[data-totp-link]").href = data.uri;
+      totpDialog.showModal();
+      form.querySelector('input[name="code"]').focus();
+    }).catch(function () { totpError(form, ""); totpDialog.showModal(); });
+  });
+  Array.prototype.forEach.call(totpDialog.querySelectorAll("form"), function (form) {
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (!AgentHub.validate(form)) return;
+      form.querySelector("[data-error]").hidden = true;
+      AgentHub.send(form.dataset.url, new FormData(form)).then(function (data) {
+        if (!data.ok) { totpError(form, data.message); return; }
+        if (form.dataset.step === "off") { window.location.reload(); return; }
+        totpDialog.querySelector("[data-totp-codes]").textContent = data.codes.join("\n");
+        totpStep("codes");
+      }).catch(function () { totpError(form, ""); });
+    });
+  });
+  totpDialog.querySelector("[data-totp-done]").addEventListener("click", function () { window.location.reload(); });
+  totpDialog.addEventListener("close", function () {
+    Array.prototype.forEach.call(totpDialog.querySelectorAll("form"), function (form) {
+      form.reset();
+      AgentHub.clear(form);
+      form.querySelector("[data-error]").hidden = true;
+    });
+    if (!totpDialog.querySelector('[data-step="codes"]').hidden) window.location.reload();
+  });
+
   var open = root.querySelector("[data-account-delete]");
   if (!open) return;   // the owner hands the role on before he can delete the account
   var dialog = document.getElementById("account-delete-dialog");
   var form = dialog.querySelector("form");
   var error = dialog.querySelector("[data-error]");
-  var network = root.querySelector(".sys-wrap").dataset.network;
 
   function show(text) {
     error.textContent = text || network;

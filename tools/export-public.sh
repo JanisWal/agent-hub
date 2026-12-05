@@ -5,10 +5,12 @@
 #
 #   tools/export-public.sh <ref> <target folder> [--repo <owner/name>] [--commit]
 #
-# The target must be missing or empty. --repo puts the address of the new public repository (GitHub, owner/name) in
-# place of the old one (installer, update source, footer link, README). --commit makes it a Git repository with one
-# commit (a neutral author), ready to be pushed; nothing is pushed here. The script checks the result and stops with a
-# list of what is wrong.
+# The target is missing, empty, or a clone of the public repository with nothing uncommitted: then its files are
+# replaced by the new tree and --commit adds one commit on top, so each version follows the one before. --repo puts the address of the new public repository (GitHub, owner/name) in
+# place of the old one (installer, update source, footer link, README). --commit commits the tree (a neutral author),
+# in a new repository if the target is none yet; nothing is pushed here. The script checks the tree before it touches
+# the target and stops with a list of what is wrong. Dates and references to documents that are not published are
+# counted and listed as notes: they do not stop the export.
 set -euo pipefail
 die() { printf 'Stopped: %s\n' "$*" >&2; exit 1; }
 USAGE="Usage: tools/export-public.sh <ref> <target folder> [--repo <owner/name>] [--commit]"
@@ -27,10 +29,17 @@ OLD_REPO="JanisWal/agent-hub"
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(git -C "$HERE" rev-parse --show-toplevel)
 
-[ ! -e "$OUT" ] || [ -z "$(ls -A "$OUT" 2> /dev/null)" ] || die "$OUT is not empty"
+if [ -d "$OUT/.git" ]; then
+  [ -z "$(git -C "$OUT" status --porcelain)" ] || die "$OUT has uncommitted changes"
+elif [ -e "$OUT" ] && [ -n "$(ls -A "$OUT" 2> /dev/null)" ]; then
+  die "$OUT is neither empty nor a Git repository"
+fi
 git -C "$ROOT" rev-parse --verify --quiet "$REF^{commit}" > /dev/null || die "unknown ref: $REF"
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
+TARGET=$OUT                       # the tree is built and checked apart, the target changes only when it is clean
+OUT=$(mktemp -d)
+trap 'rm -rf "$OUT"' EXIT
 git -C "$ROOT" archive "$REF" | tar -x -C "$OUT"
 
 # 1. take away what is not published
@@ -74,16 +83,35 @@ find "$OUT" -type d -name '__pycache__' -prune -exec rm -rf {} +
 while IFS= read -r script; do bash -n "$script" 2> /dev/null || problems+=("shell syntax: ${script#$OUT/}"); done < <(find "$OUT" -type f -name '*.sh')
 if [ "${#problems[@]}" -gt 0 ]; then printf 'The export has problems:\n'; printf '  - %s\n' "${problems[@]}"; exit 1; fi
 
+# notes: history in comments that a reader of the published tree cannot follow
+UNSHIPPED="PROJEKT|PROTOKOLL|DESIGN|NORMEN|KONZEPT-AGENTEN|KONZEPT-SCHLANK|MAILS|CLAUDE|BETA|DURCHSICHT|CHAT-ZUSAMMENFASSUNG|TESTLISTE-JANIS|SKIN-PROMPT|ANLEITUNG-MISTRAL"
+dated=$(grep -rIn -E "\b[0-9]{1,2}\.[0-9]{1,2}\.20[0-9]{2}\b" "$OUT" | sed "s|$OUT/||" || true)
+linked=$(grep -rIn -E "\b($UNSHIPPED)\.md\b|\b($UNSHIPPED) [0-9]" "$OUT" | sed "s|$OUT/||" || true)
+for note in dated linked; do
+  lines=${!note}
+  [ -z "$lines" ] && continue
+  printf 'Note: %s lines %s, first: %s\n' "$(printf '%s\n' "$lines" | wc -l | tr -d ' ')" \
+    "$([ "$note" = dated ] && echo "carry a date" || echo "point to documents that are not published")" \
+    "$(printf '%s\n' "$lines" | head -3 | cut -d: -f1,2 | tr '\n' ' ')"
+done
+
+# 3. the target: its files become the new tree, its history (if any) stays
+find "$TARGET" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+cp -a "$OUT/." "$TARGET/"
 files=$(find "$OUT" -type f | wc -l | tr -d ' ')
 size=$(du -sk "$OUT" | cut -f1)
-echo "Exported $REF to $OUT: $files files, $((size / 1024)) MB"
-(cd "$OUT" && ls -1 | sed 's/^/  /')
+echo "Exported $REF to $TARGET: $files files, $((size / 1024)) MB"
+(cd "$TARGET" && ls -1 | sed 's/^/  /')
 
-# 3. one commit, no history, a neutral author
+# 4. a commit with a neutral author: the first of a new repository or the next one on top
 if [ "$COMMIT" = 1 ]; then
-  git -C "$OUT" init -q -b main
-  git -C "$OUT" add -A
-  git -C "$OUT" -c user.name="Agent-Hub" -c user.email="noreply@example.invalid" commit -q \
-    -m "Agent-Hub $(git -C "$ROOT" rev-parse --short "$REF")" -m "Published tree of the Agent-Hub source."
-  echo "Committed: $(git -C "$OUT" log --oneline -1)"
+  [ -d "$TARGET/.git" ] || git -C "$TARGET" init -q -b main
+  git -C "$TARGET" add -A
+  if git -C "$TARGET" diff --cached --quiet; then
+    echo "Nothing changed since the last commit"
+  else
+    git -C "$TARGET" -c user.name="Agent-Hub" -c user.email="noreply@example.invalid" commit -q \
+      -m "Agent-Hub $(git -C "$ROOT" rev-parse --short "$REF")" -m "Published tree of the Agent-Hub source."
+    echo "Committed: $(git -C "$TARGET" log --oneline -1)"
+  fi
 fi

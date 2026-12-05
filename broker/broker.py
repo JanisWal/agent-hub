@@ -33,6 +33,8 @@ import hmac
 import ipaddress
 import json
 import os
+import secrets
+import shlex
 import socket
 import stat
 import time
@@ -53,9 +55,9 @@ ACTION_TIMEOUT = {"reboot": 30, "poweroff": 30, "updates_check": 300, "updates_i
 JOB_KEEP = 3600                      # finished jobs are kept this long for the web to read
 SHELL_IDLE = 15 * 60                 # a shell without input is closed after this
 MAX_SHELLS = 4
-ERRORS = ("token", "bad", "target", "address_changed", "unreachable", "refused", "timeout", "auth", "host_key_unknown",
+ERRORS = ("token", "bad", "target", "address_changed", "unreachable", "refused", "timeout", "timeout_running", "auth", "host_key_unknown",
           "host_key_changed", "secret", "unsupported", "sudo", "busy", "not_allowed", "failed", "missing", "exists",
-          "too_many", "tailnet_auth", "key_rejected")
+          "too_many", "tailnet_auth", "key_rejected", "root_user", "root_like", "binary", "too_big", "not_found", "ambiguous")
 # The hub must not become a tool against other people's servers (the connection leaves from the owner's address):
 BAD_LOGINS = (5, 600)       # failed logins at one address and port in 10 minutes, then it waits, for everybody
 PROBES = (30, 3600)         # new addresses a user may read a host key from in an hour
@@ -193,6 +195,8 @@ def _allow(key: str, limit: tuple[int, int]) -> None:
 def _check_origin(op: str, device: dict, origin: str) -> None:
     if origin not in ("human", "ai"):
         raise BrokerError("bad")
+    if op.startswith("ai_") and origin != "ai":
+        raise BrokerError("not_allowed")       # the AI's own operations are for the AI's route only
     if origin == "ai":
         if op in HUMAN_ONLY:
             raise BrokerError("not_allowed")
@@ -335,13 +339,15 @@ async def op_test(device: dict, args: dict) -> dict:
             _, found = await run(conn, profiles.mac_command(family), "", 20)
             mac = profiles.find_mac(found)
         sudo = None
+        risk = ""
         if family and family != "windows":
             if secret:
                 code, out = await run(conn, "{sudo}true", secret, 20)
             else:
                 code, out = await run(conn, profiles.SUDO_TEST, "", 20)
             sudo = code == 0
-    return {"family": family, "name": name, "sudo": sudo, "mac": mac}
+            risk = await _ai_risk(conn)
+    return {"family": family, "name": name, "sudo": sudo, "mac": mac, "ai_risk": risk}
 
 
 async def _action(device: dict, action: str) -> dict:
@@ -504,8 +510,9 @@ async def _comfort(conn, secret: str) -> dict:
 
 
 async def op_comfort(device: dict, args: dict) -> dict:
-    """The comfortable console on its own (the wizard runs it after a connection that had no password to spare): with the
-    password of the user (sealed in the browser, for this call only) if sudo needs one."""
+    """The comfortable console (the wizard runs it after a connection test; it takes as long as installing packages does,
+    so it is never part of setting up the key): with the password of the user (sealed in the browser, for this call only)
+    if sudo needs one."""
     secret = ""
     if args.get("wrapped") is not None:
         wrapped = args["wrapped"]
@@ -571,7 +578,6 @@ async def op_setup_key(device: dict, args: dict) -> dict:
     private = key.export_private_key("openssh").decode()
     public = key.export_public_key("openssh").decode().strip()
     conn, _ = await connect(dict(device, secret="", password=seal(password)))
-    spare = password if args.get("comfort") is True else ""      # only kept for the comfort run below, in this call
     password = ""
     async with conn:
         try:
@@ -588,14 +594,248 @@ async def op_setup_key(device: dict, args: dict) -> dict:
                 await _remove_key(sftp, public)       # leave the device as it was
                 raise BrokerError("key_rejected") from None
             check.close()
-            comfort = None
-            if args.get("comfort") is True:      # the password is still here: the console is made comfortable in the same go
+    return {"sealed": seal(private), "public": public}
+
+
+# --- the AI at work on a device ---------------------------------------------------------------------------------------
+# A programmer run may run commands and read, write and change files on a device of its project, through the hub's tool
+# `hub-device` (web route /gateway/device). It is the one place where text of an AI reaches a command line of the broker,
+# so an AI can work over SSH on the devices of its project. What keeps it safe: the device carries the owner's switch
+# (`ai_shell`), the connection uses the key and never a password, and the user on the device must not be root (uid 0 is
+# refused outright; a user with Docker or a sudo rule without a password only with the owner's explicit yes, `ai_shell_wide`), so
+# the AI has no more rights than that user.
+AI_EXEC_TIMEOUT = (300, 5, 900)     # default, least, most seconds of one command
+AI_OUTPUT = 20000                   # characters of a command's output that come back (its end)
+AI_READ = 180000                    # bytes of a file one read returns (base64, so the line stays below MAX_LINE)
+AI_ONCE = 180000                    # bytes one write may bring
+AI_WRITE = 2000000                  # bytes a file may have that is changed with edit
+AI_LIST = 400
+AI_STOP_WAIT = 5                    # seconds a command has to end after each signal at its time limit
+_ai_busy: set[int] = set()          # devices on which a command runs now: one at a time
+
+
+def _ai_device(device: dict) -> dict:
+    if device.get("ai_shell") is not True or device.get("family") == "windows" or not device.get("secret"):
+        raise BrokerError("not_allowed")                 # no switch, no Windows, and no key: a password never counts for the AI
+    return dict(device, password="")                  # never the human's password
+
+
+async def _ai_risk(conn) -> str:
+    """What the AI would get as this user: "root" (uid 0: refused), "wide" (Docker, or any sudo rule without a password,
+    also the one the setup writes for the buttons: with it the AI could switch the device off or install updates) or
+    "none". `sudo -n -l` succeeds only when some rule needs no password."""
+    _, uid = await run(conn, "id -u", "", 20)
+    if uid.strip() == "0":
+        return "root"
+    _, groups = await run(conn, "id -nG", "", 20)
+    code, _ = await run(conn, "sudo -n -l", "", 20)
+    return "wide" if "docker" in groups.split() or code == 0 else "none"
+
+
+async def _ai_guard(conn, device: dict) -> None:
+    """The AI works as the device's user and must not be root: uid 0 is refused, Docker or a sudo rule without a password only with
+    the owner's yes."""
+    risk = await _ai_risk(conn)
+    if risk == "root":
+        raise BrokerError("root_user")
+    if risk == "wide" and device.get("ai_shell_wide") is not True:
+        raise BrokerError("root_like")
+
+
+def _ai_path(args: dict) -> str:
+    path = args.get("path")
+    if not isinstance(path, str) or not path or len(path) > 4096 or "\x00" in path:
+        raise BrokerError("bad")
+    return path[2:] if path.startswith("~/") else ("." if path == "~" else path)   # relative paths start in the home folder
+
+
+async def _ai_run(conn, command: str, seconds: float) -> tuple[int, str, bool]:
+    """(exit status, end of the output, was there more). Both outputs come in one stream and only its end is held here,
+    whatever the command prints. At the time limit the command is ended on the device (TERM, then KILL, to its process
+    group); "timeout_running" when the device does not confirm that, for it may then go on."""
+    process = await conn.create_process(command, stdin=asyncssh.DEVNULL, stderr=asyncssh.STDOUT, encoding=None)
+    keep, tail, total = AI_OUTPUT * 4, bytearray(), 0      # bytes that surely hold AI_OUTPUT characters
+
+    async def read() -> None:
+        nonlocal total
+        while data := await process.stdout.read(65536):
+            total += len(data)
+            tail.extend(data)
+            del tail[:-keep]
+        await process.wait_closed()
+
+    reading = asyncio.ensure_future(read())
+    try:
+        done, _ = await asyncio.wait({reading}, timeout=seconds)
+        if not done:
+            for name in ("TERM", "KILL"):
                 try:
-                    comfort = {"ok": True, **await _comfort(conn, spare)}
-                except BrokerError as exc:
-                    comfort = {"ok": False, "error": exc.code}
-    spare = ""
-    return {"sealed": seal(private), "public": public, **({"comfort": comfort} if comfort is not None else {})}
+                    process.send_signal(name)
+                except (asyncssh.Error, OSError):
+                    break
+                done, _ = await asyncio.wait({reading}, timeout=AI_STOP_WAIT)
+                if done:
+                    break
+            raise BrokerError("timeout" if done else "timeout_running")
+        reading.result()
+    finally:
+        reading.cancel()
+    text = bytes(tail).decode("utf-8", "replace")
+    status = process.exit_status
+    return status if status is not None else 255, text[-AI_OUTPUT:], total > len(tail) or len(text) > AI_OUTPUT
+
+
+async def op_ai_exec(device: dict, args: dict) -> dict:
+    """One command of the AI: no terminal, nothing on its input, a time limit, the end of the output back."""
+    device = _ai_device(device)
+    command, cwd = args.get("command"), args.get("cwd")
+    if not isinstance(command, str) or not command.strip() or len(command) > 20000 or "\x00" in command:
+        raise BrokerError("bad")
+    try:
+        seconds = max(AI_EXEC_TIMEOUT[1], min(int(args.get("timeout") or AI_EXEC_TIMEOUT[0]), AI_EXEC_TIMEOUT[2]))
+    except (TypeError, ValueError):
+        raise BrokerError("bad") from None
+    if cwd:
+        if not isinstance(cwd, str) or len(cwd) > 4096 or "\x00" in cwd:
+            raise BrokerError("bad")
+        command = f"cd {shlex.quote(cwd)} && {command}"
+    key = int(device.get("id") or 0)
+    if key in _ai_busy:
+        raise BrokerError("busy")
+    _ai_busy.add(key)
+    try:
+        conn, _ = await connect(device)
+        async with conn:
+            await _ai_guard(conn, device)
+            status, output, truncated = await _ai_run(conn, command, seconds)
+    finally:
+        _ai_busy.discard(key)
+    return {"exit": status, "output": output, "truncated": truncated}
+
+
+async def _ai_sftp(device: dict):
+    """(connection, sftp client) of a guarded session."""
+    conn, _ = await connect(device)
+    try:
+        await _ai_guard(conn, device)
+        return conn, await conn.start_sftp_client()
+    except asyncssh.Error:
+        conn.close()
+        raise BrokerError("unsupported") from None
+    except BaseException:
+        conn.close()
+        raise
+
+
+async def _ai_read_text(sftp, path: str, limit: int) -> tuple[str, int]:
+    try:
+        async with sftp.open(path, "rb") as handle:
+            data = await handle.read(limit + 1)
+            size = (await handle.stat()).size or len(data)
+    except (asyncssh.Error, OSError) as exc:
+        raise _sftp_error(exc) from None
+    if b"\x00" in data[:8000]:
+        raise BrokerError("binary")
+    try:
+        text = data[:limit].decode("utf-8")
+    except UnicodeDecodeError as exc:
+        if exc.start < len(data[:limit]) - 3:      # an invalid byte inside the text, not a character cut at the limit
+            raise BrokerError("binary") from None
+        text = data[:exc.start].decode("utf-8")
+    return text, size
+
+
+async def _ai_write_text(sftp, path: str, text: str) -> int:
+    """Write a file whole and in one step (a new file next to it, then renamed over the old one, which keeps its rights).
+    Through a link the file it points to is written and the link stays. The new file goes again if anything fails."""
+    data = text.encode("utf-8")
+    if len(data) > AI_WRITE:
+        raise BrokerError("too_big")
+    mode, fresh = 0o644, ""
+    try:
+        if await sftp.islink(path):
+            path = await sftp.realpath(path)
+        try:
+            mode = ((await sftp.stat(path)).permissions or mode) & 0o7777
+        except (asyncssh.SFTPNoSuchFile, FileNotFoundError):
+            pass
+        parent = path.rsplit("/", 1)[0] if "/" in path else ""
+        if parent:
+            await sftp.makedirs(parent, exist_ok=True)
+        fresh = f"{path}.hub-{secrets.token_hex(4)}"
+        async with sftp.open(fresh, "wb") as handle:
+            await handle.write(data)
+        await sftp.chmod(fresh, mode)
+        await sftp.posix_rename(fresh, path)
+    except (asyncssh.Error, OSError) as exc:
+        if fresh:
+            try:
+                await sftp.remove(fresh)
+            except (asyncssh.Error, OSError):
+                pass
+        raise _sftp_error(exc) from None
+    return len(data)
+
+
+async def op_ai_read(device: dict, args: dict) -> dict:
+    device, path = _ai_device(device), _ai_path(args)
+    conn, sftp = await _ai_sftp(device)
+    async with conn:
+        async with sftp:
+            text, size = await _ai_read_text(sftp, path, AI_READ)
+    data = text.encode("utf-8")
+    return {"data": base64.b64encode(data).decode("ascii"), "size": size, "truncated": len(data) < size}
+
+
+async def op_ai_write(device: dict, args: dict) -> dict:
+    device, path = _ai_device(device), _ai_path(args)
+    try:
+        data = base64.b64decode(args.get("data"), validate=True)
+        text = data.decode("utf-8")
+    except (TypeError, ValueError):
+        raise BrokerError("bad") from None
+    if len(data) > AI_ONCE:
+        raise BrokerError("too_big")
+    conn, sftp = await _ai_sftp(device)
+    async with conn:
+        async with sftp:
+            return {"size": await _ai_write_text(sftp, path, text)}
+
+
+async def op_ai_edit(device: dict, args: dict) -> dict:
+    """Replace a text in a file that must occur exactly once (or `all`): like the edit tool the AI knows."""
+    device, path = _ai_device(device), _ai_path(args)
+    old, new, every = args.get("old"), args.get("new"), args.get("all") is True
+    if not isinstance(old, str) or not old or not isinstance(new, str) or old == new:
+        raise BrokerError("bad")
+    conn, sftp = await _ai_sftp(device)
+    async with conn:
+        async with sftp:
+            text, size = await _ai_read_text(sftp, path, AI_WRITE)
+            if len(text.encode("utf-8")) < size:
+                raise BrokerError("too_big")
+            found = text.count(old)
+            if found == 0:
+                raise BrokerError("not_found")
+            if found > 1 and not every:
+                raise BrokerError("ambiguous")
+            await _ai_write_text(sftp, path, text.replace(old, new))
+    return {"replaced": found if every else 1}
+
+
+async def op_ai_ls(device: dict, args: dict) -> dict:
+    device, path = _ai_device(device), _ai_path(args) if args.get("path") else "."
+    conn, sftp = await _ai_sftp(device)
+    async with conn:
+        async with sftp:
+            try:
+                names = await sftp.readdir(path)
+            except (asyncssh.Error, OSError) as exc:
+                raise _sftp_error(exc) from None
+    entries = [{"name": str(n.filename), "kind": _kind(n.attrs), "size": n.attrs.size or 0}
+               for n in names if str(n.filename) not in (".", "..")]
+    entries.sort(key=lambda e: (e["kind"] != "dir", e["name"].lower()))
+    return {"entries": entries[:AI_LIST], "more": len(entries) > AI_LIST}
 
 
 def _clean_path(path) -> str:
@@ -803,12 +1043,12 @@ async def op_shell(device: dict, args: dict, reader, writer) -> None:
         _shells["open"] -= 1
 
 
-# --- the owner's Tailscale network (tailnet_api.py) ----------------------------------------------------------------
+# --- the owner's network, Tailscale or Headscale (tailnet_api.py) -----------------------------------------------------
 async def _tailnet(args: dict, job):
     """Open the sealed client secret for this one request and run `job(client)` outside the event loop."""
     secret = unseal(str(args.get("client_secret") or ""))
     try:
-        return await asyncio.to_thread(lambda: job(tailnet_api.Client(str(args.get("client_id") or ""), secret)))
+        return await asyncio.to_thread(lambda: job(tailnet_api.client(args, secret)))
     except tailnet_api.TailnetError as problem:
         raise BrokerError("tailnet_auth" if problem.code == "auth" else problem.code) from None
 
@@ -831,7 +1071,8 @@ async def op_ts_remove(device: dict, args: dict) -> dict:
     return {}
 
 
-SIMPLE = {"ts_check": op_ts_check, "ts_key": op_ts_key, "ts_find": op_ts_find, "ts_remove": op_ts_remove,
+AI_OPS = {"ai_exec": op_ai_exec, "ai_read": op_ai_read, "ai_write": op_ai_write, "ai_edit": op_ai_edit, "ai_ls": op_ai_ls}
+SIMPLE = {**AI_OPS, "ts_check": op_ts_check, "ts_key": op_ts_key, "ts_find": op_ts_find, "ts_remove": op_ts_remove,
           "browser_key": op_browser_key, "reseal": op_reseal, "setup_key": op_setup_key, "comfort": op_comfort, "hostkey": op_hostkey, "resolve": op_resolve, "online": op_online, "test": op_test, "start": op_start, "job": op_job,
           "logs": op_logs, "keygen": op_keygen}
 FILES = ("ls", "get", "put", "rename", "delete", "mkdir", "read", "write")

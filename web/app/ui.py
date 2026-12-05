@@ -242,6 +242,26 @@ def login_page(failed: bool = False, locked_minutes: int = 0, lang: str = "de") 
     return page(i18n.t(lang, "login"), fill(LOGIN, lang, ERROR=error), lang)
 
 
+CODE = """<section class="glass">
+  <h1>%t.login_code_title%</h1>
+  <p class="subtitle">%t.login_code_text%</p>
+  %ERROR%
+  <form method="post" action="/login/code" novalidate data-msg-required="%t.msg_required%" data-msg-email="%t.msg_email%">
+    <label>%t.login_code_label%<input name="code" required autofocus autocomplete="one-time-code" maxlength="32"
+           autocapitalize="off" spellcheck="false"></label>
+    <button class="primary" type="submit">%t.login%</button>
+  </form>
+  <a class="link" href="/login">%t.login_code_back%</a>
+</section>"""
+
+
+def code_page(failed: bool = False, locked_minutes: int = 0, lang: str = "de") -> str:
+    """The second step of a login with the factor on (totp.py): the code of the app or a recovery code."""
+    text = i18n.t(lang, "login_locked", minutes=locked_minutes) if locked_minutes else i18n.t(lang, "login_code_failed")
+    error = f'<p class="error" role="alert">{esc(text)}</p>' if failed or locked_minutes else ""
+    return page(i18n.t(lang, "login_code_title"), fill(CODE, lang, ERROR=error), lang)
+
+
 # Closed: only the gear and the arrow show at the top right. Open: the box slides out of
 # the corner and the handle rides along on its left edge (see app.css).
 SETTINGS = """<div class="drawer" id="settings">
@@ -568,14 +588,21 @@ def _share(n: int, total: int) -> int:
     return round(100 * n / total) if total else 0
 
 
+def segment(cls: str, attr: str, items: list[tuple[str, str, bool]], label: str = "") -> str:
+    """A segment switch (NORMEN.md N-08, static/segment.js): `items` are (value, text, chosen); each button carries its
+    value in `attr`. The script of the page attaches Segment to it."""
+    buttons = "".join(f'<button type="button" role="tab" data-seg {attr}="{esc(value)}" aria-selected="{"true" if chosen else "false"}">'
+                      f'{esc(text)}</button>' for value, text, chosen in items)
+    named = f' aria-label="{esc(label)}"' if label else ""
+    return (f'<div class="seg {cls}" role="tablist"{named} style="--seg-n:{len(items)}">'
+            f'<span class="seg-thumb" aria-hidden="true"></span>{buttons}</div>')
+
+
 def _usage_tabs(lang: str, tabs: list[tuple[str, str]]) -> str:
     """The small switch above the splits: one split at a time keeps the window short (the glass thumb moves with CSS)."""
     if len(tabs) < 2:
         return ""
-    buttons = "".join(f'<button type="button" role="tab" data-split-tab="{key}" aria-selected="{"true" if i == 0 else "false"}">'
-                      f'{esc(label)}</button>' for i, (key, label) in enumerate(tabs))
-    return (f'<div class="seg usage-tabs" role="tablist" style="--seg-n:{len(tabs)}"><span class="seg-thumb" aria-hidden="true">'
-            f'</span>{buttons}</div>')
+    return segment("usage-tabs", "data-split-tab", [(key, label, i == 0) for i, (key, label) in enumerate(tabs)])
 
 
 def _usage_split(lang: str, key: str, parts: list[tuple[str, int, int]], total: int, seconds: int, first: bool) -> str:
@@ -648,9 +675,8 @@ def _usage_dialog(lang: str, used: dict, names: dict[str, str], project: bool, n
         title = i18n.t(lang, "usage_all")
         blocks.append(f'<section class="usage-all" data-usage-for="all" hidden><h4>{esc(title)}'
                       f'{info_dot(title, i18n.t(lang, "usage_all_info"))}</h4><dl class="usage-list">{sums}</dl></section>')
-    mode = (f'<div class="seg usage-mode" role="tablist" style="--seg-n:2"><span class="seg-thumb" aria-hidden="true"></span>'
-            f'<button type="button" role="tab" data-mode="tokens" aria-selected="true">{esc(i18n.t(lang, "usage_mode_tokens"))}</button>'
-            f'<button type="button" role="tab" data-mode="time" aria-selected="false">{esc(i18n.t(lang, "usage_mode_time"))}</button></div>')
+    mode = segment("usage-mode", "data-mode", [("tokens", i18n.t(lang, "usage_mode_tokens"), True),
+                                               ("time", i18n.t(lang, "usage_mode_time"), False)])
     title = i18n.t(lang, "usage_title")
     return (f'<dialog class="dialog wide usage-dialog" id="usage-dialog" data-mode="tokens" tabindex="-1">'
             f'<div class="usage-top"><h2>{esc(title)}</h2>{mode}</div>'
