@@ -61,3 +61,10 @@ Stand 01.12.2026. Häkchen setzen, Fundstellen ans Ende schreiben. Dinge, die nu
 - [ ] Langen Befehl starten (`sleep 60; echo fertig`), Browser schließen, nach einer Minute wieder öffnen: die Ausgabe ist da, `exit` beendet die Sitzung
 - [ ] Text in der Konsole markieren und Strg+C: kopiert (ohne Markierung bricht es den Befehl ab)
 
+## KI am Gerät (erst nach dem Rollout von `ai-console`)
+- [ ] Gerät mit eigenem Benutzer ohne Root und ohne Docker: Verbindung testen, „KI darf hier programmieren“ einschalten (Passwort)
+- [ ] Auftrag aufs Board, der am Gerät etwas ändert: der Programmierer nutzt `hub-device`, Befehle stehen im Geräteprotokoll mit Herkunft KI
+- [ ] Gerät mit Benutzer root: der Schalter ist gesperrt. Benutzer mit Docker oder sudo: deutlicherer Satz vor dem Ja
+- [ ] Benutzer oder Schlüssel des Geräts ändern: der Schalter ist wieder aus
+- [ ] „KIs pausieren“ während eines solchen Laufs: der Lauf steht
+
