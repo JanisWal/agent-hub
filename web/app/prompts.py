@@ -81,8 +81,10 @@ DEVICES = (
 )
 DEVICE_WORK = (
     "Devices open for programming: work on such a device (install, configure, change files or code) is software work "
-    "for the board like any other, add it with <task>; the programmer does it on the device itself, logged for the "
-    "user. You never run anything there yourself."
+    "for the board like any other, add it with <task>. The programmer has access: he runs the commands and changes the "
+    "files on the device himself, logged for the user, and checks the result there. Write the task so that he does all "
+    "of it; never leave steps for the user that can be done on the device, and never say the programmer has no access. "
+    "You never run anything there yourself."
 )
 AUTONOMY = {
     "auto": "Decide everything yourself with the best option; do not ask the user.",
@@ -360,7 +362,8 @@ def _project_block(conn: sqlite3.Connection, job) -> str:
 
 DEVICES_RULE = (
     "Devices: the user opened the devices listed in <devices> for you to work on, as the user of each device and never as "
-    "root. In your shell use the tool `hub-device`: `hub-device list`, `hub-device run <device> \"<command>\" [--cwd DIR] "
+    "root, even where the task says you have no access: do the work there yourself instead of leaving steps for the user. "
+    "In your shell use the tool `hub-device`: `hub-device list`, `hub-device run <device> \"<command>\" [--cwd DIR] "
     "[--timeout SECONDS]` (no terminal, nothing on its input, at most 900 seconds: start a long job in the background and look "
     "again), `hub-device read <device> <path>`, `hub-device write <device> <path> < file` (the file whole), "
     "`hub-device edit <device> <path> --old TEXT --new TEXT [--all]` (the text must occur once unless --all) and `hub-device ls "
