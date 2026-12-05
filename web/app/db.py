@@ -509,6 +509,13 @@ def _prepare(conn: sqlite3.Connection) -> None:
     # One place for every way a device goes (by hand, with its project, with its account): it leaves Tailscale too.
     conn.execute("CREATE TRIGGER IF NOT EXISTS devices_leave_tailnet AFTER DELETE ON devices WHEN old.ts_name != ''"
                  " BEGIN INSERT INTO ts_wipes (node, name, key_id) VALUES (old.ts_node, old.ts_name, old.ts_key_id); END")
+    # The owner's yes for the AI (devices.set_ai_shell) holds for one access only: another machine, user or key and it is
+    # off again, whichever way the change came; the next test looks at the user anew.
+    conn.execute("CREATE TRIGGER IF NOT EXISTS devices_ai_off AFTER UPDATE OF hostname, ip, ssh_user, ssh_port, key_enc, host_key"
+                 " ON devices WHEN old.hostname IS NOT new.hostname OR old.ip IS NOT new.ip OR old.ssh_user IS NOT new.ssh_user"
+                 " OR old.ssh_port IS NOT new.ssh_port OR old.key_enc IS NOT new.key_enc"
+                 " OR (old.host_key != '' AND old.host_key IS NOT new.host_key)"
+                 " BEGIN UPDATE devices SET ai_shell = 0, ai_risk = '' WHERE id = new.id; END")
     if not had_one_tree:   # once (18.11.2026, file-tags): one folder tree per project, files.one_tree; the index marks it
         from . import files
         files.one_tree(conn)

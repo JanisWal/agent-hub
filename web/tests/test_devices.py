@@ -345,6 +345,31 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual((devices.get(self.user.id, d.id).ai_shell, up(1), up(2)), (0, "root", "root"))   # never as root
         self.assertEqual((devices.set_ai_shell(self.user.id, d.id, 7), devices.set_ai_shell(self.user.id, 999, 1)), ("bad", "none"))
 
+    def test_the_yes_for_the_ai_holds_for_one_access_only(self):
+        d = self.ready()
+
+        def on():
+            devices.trust_host(self.user.id, d.id, "ssh-ed25519 AAAA", "SHA256:abc", "192.168.1.5")
+            devices.set_system(self.user.id, d.id, "debian", "Debian", True, ai_risk="none")
+            self.assertEqual(devices.set_ai_shell(self.user.id, d.id, 1), "")
+
+        def off():
+            now = devices.get(self.user.id, d.id)
+            return (now.ai_shell, now.ai_risk) == (0, "")
+        on()
+        devices.update(self.user.id, d.id, "Anders benannt", d.hostname, "andere Beschreibung", kind=d.kind)   # the access is the same
+        self.assertEqual(devices.get(self.user.id, d.id).ai_shell, 1)
+        devices.set_login(self.user.id, d.id, d.ssh_user, d.ssh_port)                                            # saved unchanged
+        self.assertEqual(devices.get(self.user.id, d.id).ai_shell, 1)
+        for change in (lambda: devices.set_login(self.user.id, d.id, "admin", 22),
+                       lambda: devices.set_login(self.user.id, d.id, "admin", 2222),
+                       lambda: devices.set_generated_key(self.user.id, d.id, vault.seal("NEW"), "ssh-ed25519 AAAAPUB agent-hub"),
+                       lambda: devices.update(self.user.id, d.id, "x", "other.local", "d", kind=d.kind),
+                       lambda: devices.forget_host(self.user.id, d.id)):
+            on()
+            change()
+            self.assertTrue(off())
+
     def test_the_broker_hears_of_the_ai_shell_only_for_the_ai_and_the_switch(self):
         d = self.ready()
         devices.set_system(self.user.id, d.id, "debian", "Debian", True, ai_risk="wide")
