@@ -55,7 +55,7 @@ ACTION_TIMEOUT = {"reboot": 30, "poweroff": 30, "updates_check": 300, "updates_i
 JOB_KEEP = 3600                      # finished jobs are kept this long for the web to read
 SHELL_IDLE = 15 * 60                 # a shell without input is closed after this
 MAX_SHELLS = 4
-ERRORS = ("token", "bad", "target", "address_changed", "unreachable", "refused", "timeout", "auth", "host_key_unknown",
+ERRORS = ("token", "bad", "target", "address_changed", "unreachable", "refused", "timeout", "timeout_running", "auth", "host_key_unknown",
           "host_key_changed", "secret", "unsupported", "sudo", "busy", "not_allowed", "failed", "missing", "exists",
           "too_many", "tailnet_auth", "key_rejected", "root_user", "root_like", "binary", "too_big", "not_found", "ambiguous")
 # The hub must not become a tool against other people's servers (the connection leaves from the owner's address):
