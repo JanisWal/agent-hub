@@ -625,7 +625,7 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
 
     async def root_server(self, **settings):
         """A server whose sudo starts an SFTP server over the channel, like sudo sftp-server does (bytes, no encoding)."""
-        state = dict(needs_password=True, missing=False, **settings)
+        state = {"needs_password": True, "missing": False, **settings}
         commands = []
         os.makedirs(os.path.join(self.tmp.name, "etc"), exist_ok=True)
         with open(os.path.join(self.tmp.name, "etc", "shadow"), "w") as f:
