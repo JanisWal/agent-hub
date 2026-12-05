@@ -863,8 +863,8 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 @container (min-width: 641px) { .manager.files-expanded .file-tabs { display: none; } }
 :is(.manager.files-expanded, .dw-explorer) .file-cols { display: flex; align-items: center; gap: 10px; padding: 0 8px 0 58px; font-size: 0.72rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
 :is(.manager.files-expanded, .dw-explorer) .file-cols span:first-child { flex: 1; }
-:is(.manager.files-expanded, .dw-explorer) .file-cols span:nth-child(2) { width: 90px; text-align: right; }
-:is(.manager.files-expanded, .dw-explorer) .file-cols span:nth-child(3) { width: 100px; margin-right: 84px; text-align: right; }
+:is(.manager.files-expanded, .dw-explorer) .file-cols span:nth-child(3) { width: 90px; text-align: right; }
+:is(.manager.files-expanded, .dw-explorer) .file-cols span:nth-child(4) { width: 100px; margin-right: 84px; text-align: right; }
 :is(.manager.files-expanded, .dw-explorer) .file-row { min-height: 46px; padding-top: 3px; padding-bottom: 3px; }
 :is(.manager.files-expanded, .dw-explorer) .file-text small { display: none; }
 /* A label tab in the explorer: the folder of each file as a column instead of under the name. */
@@ -876,8 +876,8 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 :is(.manager.files-expanded, .dw-explorer) .file-tile, :is(.manager.files-expanded, .dw-explorer) .file-preview { width: 34px; height: 34px; }
 @container (max-width: 640px) {
   :is(.manager.files-expanded, .dw-explorer) .file-tree { display: none; }
-  :is(.manager.files-expanded, .dw-explorer) .file-time, :is(.manager.files-expanded, .dw-explorer) .file-cols span:nth-child(3) { display: none; }
-  :is(.manager.files-expanded, .dw-explorer) .file-cols span:nth-child(2) { margin-right: 84px; }
+  :is(.manager.files-expanded, .dw-explorer) .file-time, :is(.manager.files-expanded, .dw-explorer) .file-cols span:nth-child(4) { display: none; }
+  :is(.manager.files-expanded, .dw-explorer) .file-cols span:nth-child(3) { margin-right: 84px; }
 }
 
 /* Structure the folders automatically (filetidy.js): the switch with its "i", then the new tree, which scrolls inside

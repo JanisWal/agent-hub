@@ -422,7 +422,10 @@
       var line = document.createElement("div");
       line.className = "tree-line";
       line.style.setProperty("--depth", depth);
-      var known = dirs[where], has = !known || known.length > 0, open = has && opened[where] && known;
+      var known = dirs[where], next = path.indexOf(join(where, "")) === 0 && path !== where
+        ? path.slice(join(where, "").length).split("/")[0] : "";
+      if (!known && next) known = [next];   // not loaded yet: at least the way to the open folder
+      var has = !dirs[where] || dirs[where].length > 0, open = has && opened[where] && known;
       var toggle = place("tree-toggle" + (open ? " open" : ""), "", where, has ? icons.chevron : "");
       toggle.disabled = !has;
       toggle.setAttribute("aria-label", name);
@@ -447,7 +450,7 @@
     var toggle = event.target.closest(".tree-toggle");
     if (toggle) {
       var where = toggle.dataset.path;
-      if (opened[where] && dirs[where]) { delete opened[where]; tree(); return; }
+      if (toggle.classList.contains("open")) { delete opened[where]; tree(); return; }
       opened[where] = true;
       if (dirs[where]) { tree(); return; }
       getJSON(url("/files") + "?path=" + encodeURIComponent(where)).then(function (d) {
