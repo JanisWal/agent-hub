@@ -238,7 +238,7 @@ class ChainTest(Base):
         agents.set_paused(self.a.id, True)
         self.assertEqual(agents.alive(job.run_id), "pause")                 # frozen, not stopped
         with db.connect() as conn:
-            self.assertTrue(agents.slot_free(conn))                          # the chat may run beside it
+            self.assertTrue(agents.slot_free(conn))                          # the next run may start
         self.assertEqual(agents.where(self.a.id, self.project.id)[1], "paused")
         agents.set_paused(self.a.id, False)
         self.assertEqual(agents.alive(job.run_id), "run")

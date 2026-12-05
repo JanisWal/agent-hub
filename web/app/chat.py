@@ -83,9 +83,9 @@ def failure_kind(reason: str) -> str:
 
 def _drop_stale(conn: sqlite3.Connection, now: int) -> None:
     """A question that got no answer in time fails. An answer's time counts from its start (a plan for the folders has
-    its own, longer one). While all AI slots are taken (serversettings.ai_parallel), the wait of a queued question
+    its own, longer one). While all chat slots are taken (serversettings.ai_parallel), the wait of a queued question
     starts again: it neither fails while it waits nor the moment a slot gets free."""
-    if not agents.slot_free(conn):
+    if not agents.slot_free(conn, "chat"):
         conn.execute("UPDATE chat_messages SET created_at = ? WHERE status = 'queued'", (now,))
     conn.execute(
         "UPDATE chat_messages SET status = 'failed', answer = 'timeout' WHERE (status = 'queued' AND created_at < ?)"
@@ -185,10 +185,10 @@ def claim_next(now: int | None = None) -> ChatJob | None:
     with db.connect() as conn:
         _drop_stale(conn, now)
         statusnote.scan(conn, now)   # the written status of projects that changed (statusnote.py), every minute or so
-        # As many AI containers at once as the owner allows (agent runs included); a status round is small and runs
+        # As many chat answers at once as the owner allows (agent runs have their own slots); a status round is small and runs
         # beside them anyway (the status must not wait for a run of twenty minutes), and so does a
         # plan for the folders (the user waits in front of the dialog).
-        free = agents.slot_free(conn)
+        free = agents.slot_free(conn, "chat")
         kinds = "" if free else f" AND kind IN ('status', '{autofolders.KIND}')"
         # but only one plan at a time on the whole server: it may run for many minutes beside a run (memory of the Pi)
         kinds += (f" AND NOT (kind = '{autofolders.KIND}' AND EXISTS (SELECT 1 FROM chat_messages r"
