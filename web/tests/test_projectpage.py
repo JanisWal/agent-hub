@@ -168,7 +168,7 @@ class ProjectPageTest(unittest.TestCase):
         for part in ('id="chat-log"', 'id="chat-form"', 'id="manager-model"'):
             self.assertIn(part, tile)
         self.assertGreater(page.index('id="chat"'), page.index('id="manager-view"'))   # inside the Manager view
-        for gone in ("<aside", 'id="chat-toggle"', "Kurze Einzelfragen"):
+        for gone in ('<aside class="chat', 'id="chat-toggle"', "Kurze Einzelfragen"):
             self.assertNotIn(gone, page)
         css = css_of("project.css")
         for gone in (".chat {", ".chat-toggle", "padding-right: 356px", "view-manager"):

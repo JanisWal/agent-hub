@@ -76,7 +76,7 @@ class RunnerApiTest(unittest.TestCase):
         self.assertEqual(sorted(job), sorted([
             "run_id", "user_id", "project_id", "task_id", "role", "model", "branch", "title", "kind", "reports", "net",
             "effort", "provider", "purpose", "prompt", "mode", "route", "hub_tools", "files",
-            "links", "images", "credential", "limits"]))
+            "links", "images", "credential", "limits", "devices"]))
         self.assertEqual(job["effort"], "high")                         # Sonnet's default level
         self.assertIsNone(runner.claim()["job"])             # one run at a time
         self.assertEqual(runner.run_alive(job["run_id"], "denkt nach")["state"], "run")
