@@ -323,13 +323,14 @@ class MemoryTest(MemoryBase):
 
     def test_a_file_the_user_made_longer_than_a_package_shows_keeps_its_end_when_the_ai_rewrites_it(self):
         item = self.put(self.a, self.pa, "MEMORY.md", b"# Stand\nkurz")
-        long_text = "# Stand\nkurz\n\n# Hinten\n" + "wichtig\n" * 4000                            # by hand, about 32,000
-        files.write_text(self.a.id, item.id, long_text)
-        shown = memory._split(long_text, memory.MAX_MEMORY - memory.NOTE_ROOM)[0]        # what the AI saw and may replace
+        lines = [f"wichtig {n:04d}\n" for n in range(2500)]
+        files.write_text(self.a.id, item.id, "# Stand\nkurz\n\n# Hinten\n" + "".join(lines))  # by hand, about 35,000
         self.assertTrue(memory.save_memory(self.a.id, self.pa.id, "# Stand\nneu geschrieben"))
-        everything = "".join(self.text(f.name) for f in files.list_files(self.a.id, self.pa.id))
-        self.assertEqual(everything.count("wichtig\n") - shown.count("wichtig\n"), 4000 - shown.count("wichtig\n"))
-        self.assertIn(shown.split("\n\n", 1)[1][:200], self.text("ARCHIVE.md"))              # what it replaced is archived
+        unseen = "".join(self.text(f.name) for f in files.list_files(self.a.id, self.pa.id) if f.name.startswith("MEMORY."))
+        archive = self.text("ARCHIVE.md")
+        self.assertIn(lines[-1], unseen)                                                 # what the AI never saw is kept
+        self.assertIn(lines[0], archive)                                                 # what it saw and replaced is archived
+        self.assertTrue(all(line in unseen or line in archive for line in lines))       # every line, one way or the other
         self.assertGreater(len(memory.versions(self.a.id, self.pa.id)), 0)                  # and what it replaced is a version
 
     def test_the_archive_goes_on_in_a_second_file_instead_of_refusing(self):
