@@ -206,6 +206,16 @@ class DevicesTest(unittest.TestCase):
         self.assertTrue(rule.startswith("pi ALL=(root) NOPASSWD: /usr/bin/systemctl reboot, "))
         self.assertIn(r"Dpkg\:\:Options\:\:\=--force-confdef", rule)               # sudoers specials escaped
         self.assertEqual(device_profiles.sudoers("debian", "bad user"), "")
+        head = "Matching Defaults entries for pi on box:\n    env_reset\n\nUser pi may run the following commands on box:\n"
+        listed = lambda *lines: device_profiles.sudo_rights("debian", head + "".join(f"    {line}\n" for line in lines))
+        self.assertEqual(listed("(ALL : ALL) ALL", rule.split("ALL=", 1)[1]), "buttons")   # a password rule does not count
+        self.assertEqual(listed("(root) NOPASSWD: /usr/bin/systemctl reboot"), "buttons")
+        self.assertEqual(listed("(root) NOPASSWD: /usr/bin/systemctl reboot, /usr/bin/tee"), "wide")
+        self.assertEqual(listed("(ALL) NOPASSWD: ALL"), "wide")
+        self.assertEqual(listed("(root) NOPASSWD: /usr/bin/systemctl reboot,", "/bin/sh"), "wide")     # an unknown line
+        self.assertEqual(listed("(root) NOPASSWD: SETENV: /usr/bin/systemctl reboot"), "wide")
+        self.assertEqual(device_profiles.sudo_rights("debian", "nothing listed"), "wide")
+        self.assertEqual(device_profiles.sudo_rights("windows", head + "    (root) NOPASSWD: /usr/bin/systemctl reboot\n"), "wide")
         self.assertEqual(device_profiles.supported("windows"), device_profiles.ACTIONS)   # updates via PSWindowsUpdate
         self.assertIn("modules", dict(device_profiles.guide("windows", "admin", "", "x")))
         self.assertEqual(device_profiles.find_mac('"0A-1B-2C-3D-4E-5F","x"'), "0a:1b:2c:3d:4e:5f")
