@@ -172,6 +172,8 @@ class TailnetTest(unittest.TestCase):
     def test_own_rules_change_nothing_and_give_the_lines(self):
         before = tailnet.client()
         self.fake.rules = '{"tagOwners": {}}'
+        with db.connect() as conn:
+            conn.execute("DELETE FROM host_jobs")
         with self.assertRaises(tailnet.TailnetError) as caught:
             tailnet.setup("tskey-api-second")
         self.assertEqual((caught.exception.code, caught.exception.rules), ("rules", '{"tagOwners": {}}'))
