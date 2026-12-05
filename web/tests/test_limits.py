@@ -38,7 +38,8 @@ class LimitsTest(unittest.TestCase):
     def test_the_defaults_are_what_the_pi_used(self):
         self.assertEqual(serversettings.run_limits(),
                          {"memory_mb": 480, "cpus": 2, "pids": 512, "silence_seconds": 900, "max_seconds": 4 * 3600,
-                          "chat_seconds": 200, "test_seconds": 600, "view_mb": 200, "browser": 1})
+                          "chat_seconds": 200, "chat_max_seconds": 1800, "test_seconds": 600, "view_mb": 200,
+                      "browser": 1})
 
     def test_only_choices_and_only_system_admins(self):
         self.assertEqual(post({"run_memory_mb": "2048"}, self.a).status_code, 403)
