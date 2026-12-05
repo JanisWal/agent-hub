@@ -1,5 +1,5 @@
-"""Devices over the owner's Tailscale network (tailnet.py): one command per device, found by a name the hub chose,
-and everything that goes leaves the network too. The broker is a stand-in."""
+"""Devices over the owner's Tailscale network (tailnet.py): one key of the owner sets it up, one command per device,
+found by a name the hub chose, and everything that goes leaves the network too. The broker is a stand-in."""
 import os
 import tempfile
 import unittest
@@ -8,18 +8,24 @@ from unittest import mock
 
 import pyrage
 
-from app import broker, db, devices, projects, tailnet, users
+from app import broker, db, devices, hostjobs, i18n, projects, systempage, tailnet, users
 from app.routes import devices as routes, system
 
 
 class FakeBroker:
     def __init__(self):
-        self.calls, self.joined, self.keys = [], {}, 0
+        self.calls, self.joined, self.keys, self.rules, self.clients = [], {}, 0, "", 0
 
     def __call__(self, op, device=None, origin="human", **args):
         self.calls.append((op, args))
-        if op == "ts_check":
-            return {"ok": True, "devices": 0}
+        if op == "ts_setup":
+            if self.rules:
+                return {"ok": True, "rules": self.rules}
+            self.clients += 1
+            made = {"ok": True, "server_key": "tskey-auth-server0123456789"}
+            if not args.get("server"):
+                made.update(client_id=f"client{self.clients}", client_secret=f"age:sealed-{self.clients}")
+            return made
         if op == "ts_key":
             self.keys += 1
             return {"ok": True, "key": f"tskey-auth-{self.keys}", "id": f"k{self.keys}"}
@@ -49,7 +55,7 @@ class TailnetTest(unittest.TestCase):
         self.owner = users.create_user("o@example.com", "Oooo!pass12", role="owner")
         self.a = users.create_user("a@example.com", "Aaaa!pass12")
         self.b = users.create_user("b@example.com", "Bbbb!pass12")
-        tailnet.save("client1", "secret-of-the-owner")
+        tailnet.setup("tskey-api-of-the-owner")
         self.project = projects.create_project(self.a.id, "Of A")
         self.device = devices.create(self.a.id, self.project.id, "Home server", "server.local")
 
@@ -68,10 +74,10 @@ class TailnetTest(unittest.TestCase):
 
     def test_the_secret_is_sealed_and_the_key_is_not_kept(self):
         command, name, _ = self.connect()
-        self.assertTrue(command.startswith("sudo tailscale up --auth-key=tskey-auth-1 --hostname=hub-"))
+        self.assertTrue(command.startswith(tailnet.INSTALL + "; sudo tailscale up --auth-key=tskey-auth-1 --hostname=hub-"))
         with db.connect() as conn:
             dump = "\n".join(conn.iterdump())
-        self.assertNotIn("secret-of-the-owner", dump)
+        self.assertNotIn("tskey-api-of-the-owner", dump)
         self.assertNotIn("tskey-auth-1", dump)
 
     def test_the_address_comes_from_the_hub_and_the_host_key_is_asked_anew(self):
@@ -144,46 +150,98 @@ class TailnetTest(unittest.TestCase):
                 tailnet.start(self.a.id, other.id)
             self.assertEqual(full.exception.code, "limit")
 
+    def test_the_owners_key_sets_up_the_rest_and_the_server_joins(self):
+        setup = [c for c in self.fake.calls if c[0] == "ts_setup"][0][1]
+        self.assertTrue(setup["client_secret"].startswith("age:"))             # sealed before it leaves the web service
+        self.assertEqual((setup["server"], setup["old_client"]), ("", ""))
+        self.assertEqual(tailnet.client(), {"client_id": "client1", "client_secret": "age:sealed-1"})
+        job = hostjobs.claim_next()
+        self.assertEqual((job["action"], job["payload"]["key"], job["payload"]["server"]),
+                         ("tailnet", "tskey-auth-server0123456789", ""))
+        self.assertEqual(tailnet.server_state()["state"], "running")
+        with db.connect() as conn:                                              # the server's key is gone once taken
+            self.assertNotIn("tskey-auth-server", "\n".join(conn.iterdump()))
+        hostjobs.results_dir().mkdir(parents=True, exist_ok=True)
+        (hostjobs.results_dir() / f"{job['id']}.json").write_text('{"ok": true, "address": "100.64.0.1"}')
+        self.assertEqual(tailnet.server_state(), {"state": "ok", "address": "100.64.0.1", "reason": ""})
+        self.assertIn(i18n.t("de", "tn_server_ok", address="100.64.0.1"), systempage._tailnet(self.owner)[1])
+        tailnet.setup("tskey-api-second")                                       # again: the old client is ended
+        self.assertEqual([c for c in self.fake.calls if c[0] == "ts_setup"][-1][1]["old_client"], "client1")
+        self.assertEqual(tailnet.client()["client_id"], "client2")
+
+    def test_own_rules_change_nothing_and_give_the_lines(self):
+        before = tailnet.client()
+        self.fake.rules = '{"tagOwners": {}}'
+        with self.assertRaises(tailnet.TailnetError) as caught:
+            tailnet.setup("tskey-api-second")
+        self.assertEqual((caught.exception.code, caught.exception.rules), ("rules", '{"tagOwners": {}}'))
+        self.assertEqual(tailnet.client(), before)
+        request = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"), headers={})
+        answer = system.tailnet_save(request, "tskey-api-x", "Oooo!pass12", "", user=self.owner)
+        self.assertEqual(answer.status_code, 400)
+        self.assertIn(b'"rules":"{\\"tagOwners\\": {}}"', answer.body)
+
+    def test_no_setup_while_another_server_job_runs(self):
+        with db.connect() as conn:
+            conn.execute("DELETE FROM host_jobs")
+        hostjobs.request("backup")
+        with self.assertRaises(tailnet.TailnetError) as caught:
+            tailnet.setup("tskey-api-second")
+        self.assertEqual(caught.exception.code, "busy")
+
     def test_only_the_owner_sets_it_up_and_with_his_password(self):
         request = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"), headers={})
-        self.assertEqual(system.tailnet_save(request, "c", "s", "Aaaa!pass12", "", user=self.a).status_code, 403)
-        self.assertEqual(system.tailnet_save(request, "c", "s", "wrong", "", user=self.owner).status_code, 403)
-        self.assertTrue(system.tailnet_save(request, "c2", "s2", "Oooo!pass12", "", user=self.owner)["ok"])
-        self.assertEqual(tailnet.client()["client_id"], "c2")
+        with db.connect() as conn:
+            conn.execute("DELETE FROM host_jobs")
+        self.assertEqual(system.tailnet_save(request, "s", "Aaaa!pass12", "", user=self.a).status_code, 403)
+        self.assertEqual(system.tailnet_save(request, "s", "wrong", "", user=self.owner).status_code, 403)
+        self.assertTrue(system.tailnet_save(request, "tskey-api-2", "Oooo!pass12", "", user=self.owner)["ok"])
+        self.assertEqual(tailnet.client()["client_id"], "client2")
 
     def test_headscale_gives_the_same_jobs_with_its_server(self):
         tailnet.forget()
+        with db.connect() as conn:
+            conn.execute("DELETE FROM host_jobs")
         request = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"), headers={})
         for bad in ("http://hs.example.org", "https://hs.example.org/path", "https://u@hs.example.org", "https://a b.org"):
-            answer = system.tailnet_save(request, "", "api-key", "Oooo!pass12", server=bad, user=self.owner)
+            answer = system.tailnet_save(request, "api-key", "Oooo!pass12", server=bad, user=self.owner)
             self.assertEqual(answer.status_code, 400, bad)
         self.assertIsNone(tailnet.client())
-        self.assertTrue(system.tailnet_save(request, "ignored", "api-key", "Oooo!pass12",
-                                            server="https://hs.example.org/", user=self.owner)["ok"])
+        self.assertTrue(system.tailnet_save(request, "api-key", "Oooo!pass12", server="https://hs.example.org/",
+                                            user=self.owner)["ok"])
         self.assertEqual(tailnet.kind(), "headscale")
         who = tailnet.client()
         self.assertEqual((who["server"], "client_id" in who), ("https://hs.example.org", False))
-        self.assertEqual(self.fake.calls[-1][1]["server"], "https://hs.example.org")
+        self.assertEqual(hostjobs.claim_next()["payload"]["server"], "https://hs.example.org")
         with db.connect() as conn:
             self.assertNotIn("api-key", "\n".join(conn.iterdump()))
         command, name, address = self.connect()
-        self.assertTrue(command.startswith("sudo tailscale up --login-server=https://hs.example.org --auth-key=tskey-auth-1 --hostname=hub-"))
+        self.assertIn("; sudo tailscale up --login-server=https://hs.example.org --auth-key=tskey-auth-1 --hostname=hub-",
+                      command)
         self.assertEqual(address, "100.64.0.7")
         self.assertEqual(self.fake.calls[-1][1]["server"], "https://hs.example.org")   # the broker is told which network
 
+    def test_mac_and_windows_get_only_the_join(self):
+        devices.set_system(self.a.id, self.device.id, "macos", "macOS", None)
+        self.assertTrue(tailnet.start(self.a.id, self.device.id).startswith("sudo tailscale up --auth-key="))
+
     def test_no_switch_of_network_while_devices_are_in_the_old_one(self):
         self.connect()
+        with db.connect() as conn:
+            conn.execute("DELETE FROM host_jobs")
         with self.assertRaises(tailnet.TailnetError) as caught:
-            tailnet.save("", "api-key", "https://hs.example.org")
+            tailnet.setup("api-key", "https://hs.example.org")
         self.assertEqual(caught.exception.code, "in_use")
         self.assertEqual(tailnet.kind(), "tailscale")
-        tailnet.save("client2", "other-secret")                       # a new client of the same network is fine
+        tailnet.setup("tskey-api-other")                                 # a new client of the same network is fine
         devices.delete(self.a.id, self.device.id)
+        with db.connect() as conn:
+            conn.execute("DELETE FROM host_jobs")
         with self.assertRaises(tailnet.TailnetError):
-            tailnet.save("", "api-key", "https://hs.example.org")   # its removal is still queued
+            tailnet.setup("api-key", "https://hs.example.org")   # its removal is still queued
         with db.connect() as conn:
             conn.execute("DELETE FROM ts_wipes")
-        tailnet.save("", "api-key", "https://hs.example.org")
+        tailnet.setup("api-key", "https://hs.example.org")
         self.assertEqual(tailnet.kind(), "headscale")
         tailnet.forget()
         self.assertEqual(tailnet.kind(), "")

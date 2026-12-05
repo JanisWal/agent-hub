@@ -154,5 +154,131 @@ class HeadscaleTest(unittest.TestCase):
         self.assertEqual([c for c in api.calls if c[0] != "GET"], [])
 
 
+DEFAULT_POLICY = {"acls": T.OPEN_DEFAULT,
+                  "ssh": [{"action": "check", "src": ["autogroup:member"], "dst": ["autogroup:self"],
+                           "users": ["autogroup:nonroot", "root"]}]}
+
+
+class SetupApi:
+    """Tailscale's API as an API access token sees it: the rules, keys and OAuth clients."""
+
+    def __init__(self, policy):
+        self.policy, self.calls = policy, []
+
+    def __call__(self, request):
+        path = request.full_url.removeprefix(T.API)
+        body = json.loads(request.data) if request.data else None
+        self.calls.append((request.get_method(), path, body, request.headers.get("Authorization"),
+                           request.headers.get("Accept")))
+        if path == "/tailnet/-/acl":
+            if request.get_method() == "POST":
+                self.policy = body
+            return self.policy
+        if path == "/tailnet/-/keys" and body.get("keyType") == "client":
+            return {"id": "kClient9", "key": "tskey-client-kClient9-secret"}
+        if path == "/tailnet/-/keys":
+            return {"id": "kServer1", "key": "tskey-auth-kServer1-abc"}
+        return {}
+
+    def writes(self):
+        return [c for c in self.calls if c[0] != "GET"]
+
+
+class SetupTest(unittest.TestCase):
+    def test_a_new_network_gets_the_rules_a_client_and_a_server_key(self):
+        api = SetupApi(dict(DEFAULT_POLICY))
+        made = T.setup_tailscale("tskey-api-owner", send=api)
+        self.assertEqual(made, {"client_id": "kClient9", "client_secret": "tskey-client-kClient9-secret",
+                                "server_key": "tskey-auth-kServer1-abc"})
+        self.assertEqual((api.calls[0][0], api.calls[0][4]), ("GET", "application/json"))
+        self.assertEqual(api.calls[0][3], "Bearer tskey-api-owner")
+        written = api.writes()[0][2]
+        self.assertEqual(written["acls"], [])                                   # nothing open any more
+        self.assertEqual(written["ssh"], DEFAULT_POLICY["ssh"])                 # what was his stays
+        self.assertIn({"src": [T.SERVER_TAG], "dst": [T.DEVICE_TAG], "ip": ["tcp:22"]}, written["grants"])
+        self.assertFalse([g for g in written["grants"] if T.DEVICE_TAG in g["src"]])
+        client = api.writes()[1][2]
+        self.assertEqual((client["scopes"], client["tags"]), (["auth_keys", "devices:core"], [T.DEVICE_TAG]))
+        server = api.writes()[2][2]["capabilities"]["devices"]["create"]
+        self.assertEqual((server["tags"], server["reusable"]), ([T.SERVER_TAG], False))
+        self.assertEqual(api.writes()[2][2]["expirySeconds"], T.SERVER_KEY_SECONDS)
+        self.assertEqual(T.judge(api.policy, "autogroup:admin"), "ours")   # a second setup keeps them
+
+    def test_the_newer_open_default_counts_too(self):
+        api = SetupApi({"grants": T.OPEN_GRANTS})
+        T.setup_tailscale("tskey-api-owner", send=api)
+        self.assertEqual(api.writes()[0][1], "/tailnet/-/acl")
+
+    def test_rules_with_the_hubs_lines_are_kept_and_the_old_client_ends(self):
+        policy = {**T.hub_lines("autogroup:admin"), "acls": [{"action": "accept", "src": ["group:family"], "dst": ["*:*"]}],
+                  "groups": {"group:family": ["a@example.com"]}}
+        api = SetupApi(policy)
+        T.setup_tailscale("tskey-api-owner", old_client="kOld1", send=api)
+        self.assertNotIn("/tailnet/-/acl", [c[1] for c in api.writes()])
+        self.assertEqual(api.writes()[-1][:2], ("DELETE", "/tailnet/-/keys/kOld1"))
+
+    def test_own_rules_change_nothing(self):
+        lines = T.hub_lines("autogroup:admin")
+        for policy in ({"acls": [{"action": "accept", "src": ["group:a"], "dst": ["*:*"]}], "groups": {"group:a": []}},
+                       {**lines, "acls": T.OPEN_DEFAULT},                                    # the hub's lines, but all open
+                       {**lines, "grants": lines["grants"] + [{"src": ["autogroup:tagged"], "dst": ["*"], "ip": ["*"]}]},
+                       {**lines, "grants": lines["grants"] + [{"src": [T.DEVICE_TAG], "dst": ["*"], "ip": ["*"]}]},
+                       {**lines, "grants": lines["grants"] + [{"src": ["100.64.0.0/10"], "dst": ["*"], "ip": ["*"]}]},
+                       {**lines, "postures": {}}, "not a dict"):
+            api = SetupApi(policy)
+            made = T.setup_tailscale("tskey-api-owner", send=api)
+            self.assertEqual(list(made), ["rules"], policy)
+            self.assertEqual(json.loads(made["rules"]), lines)
+            self.assertEqual(api.writes(), [], policy)
+
+    def test_only_an_api_token(self):
+        for bad in ("", "tskey-auth-x", "tskey-api-with space", "tskey-api-" + "x" * 300):
+            with self.assertRaises(T.TailnetError):
+                T.setup_tailscale(bad, send=SetupApi(dict(DEFAULT_POLICY)))
+
+
+class HeadscaleSetupApi:
+    def __init__(self, policy="", users=(), file_mode=False):
+        self.policy, self.users, self.file_mode, self.calls = policy, list(users), file_mode, []
+
+    def __call__(self, request):
+        path = request.full_url.removeprefix(SERVER + "/api/v1")
+        body = json.loads(request.data) if request.data else None
+        self.calls.append((request.get_method(), path, body))
+        if path == "/user" and request.get_method() == "GET":
+            return {"users": self.users}
+        if path == "/user":
+            return {"user": {"id": "4", "name": body["name"]}}
+        if path == "/policy":
+            if self.file_mode:
+                raise T.TailnetError("failed")
+            if request.get_method() == "PUT":
+                self.policy = body["policy"]
+            return {"policy": self.policy}
+        if path == "/preauthkey":
+            return {"preAuthKey": {"id": "1", "key": "hskey-auth-0123456789abcdef"}}
+        return {}
+
+
+class HeadscaleSetupTest(unittest.TestCase):
+    def test_an_empty_server_gets_the_user_the_rules_and_a_server_key(self):
+        api = HeadscaleSetupApi()
+        self.assertEqual(T.setup_headscale(SERVER, "api-key", send=api), {"server_key": "hskey-auth-0123456789abcdef"})
+        self.assertIn(("POST", "/user", {"name": "hub"}), api.calls)
+        self.assertEqual(T.judge(json.loads(api.policy), "hub@"), "ours")
+        key = [c[2] for c in api.calls if c[1] == "/preauthkey"][0]
+        self.assertEqual((key["user"], key["aclTags"]), ("4", [T.SERVER_TAG]))
+
+    def test_the_user_is_taken_when_there_and_comments_are_his(self):
+        api = HeadscaleSetupApi(policy="// mine\n{}", users=[{"id": "2", "name": "hub"}])
+        made = T.setup_headscale(SERVER, "api-key", send=api)
+        self.assertEqual(json.loads(made["rules"]), T.hub_lines("hub@"))
+        self.assertEqual([c for c in api.calls if c[0] in ("POST", "PUT")], [])
+
+    def test_a_policy_file_gets_the_whole_text(self):
+        made = T.setup_headscale(SERVER, "api-key", send=HeadscaleSetupApi(file_mode=True, users=[{"id": "2", "name": "hub"}]))
+        self.assertEqual(T.judge(json.loads(made["rules"]), "hub@"), "ours")
+
+
 if __name__ == "__main__":
     unittest.main()

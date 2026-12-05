@@ -55,6 +55,18 @@ class PowerCommandTest(unittest.TestCase):
         for action in ("restore-apply", "settings", "update", ""):
             self.assertNotIn("/mnt:/scan/mnt", L.build_hubctl_command(3, self.PLACES, action))
 
+    def test_only_joining_the_network_runs_on_the_server_itself(self):
+        cmd = L.build_hubctl_command(3, self.PLACES, "tailnet")
+        for flag in ("--privileged", "--pid=host", "--network=host"):
+            self.assertIn(flag, cmd)
+        self.assertNotIn("/mnt:/scan/mnt", cmd)
+        for action in L.HUBCTL_ACTIONS:
+            if action != "tailnet":
+                cmd = L.build_hubctl_command(3, self.PLACES, action)
+                self.assertNotIn("--privileged", cmd)
+                self.assertNotIn("--pid=host", cmd)
+                self.assertIn("ALL", cmd)
+
     def test_the_hubctl_command_takes_no_odd_places(self):
         for key, bad in (("app", "/etc"), ("data", "/opt/agent-hub/../etc"), ("work", "relative"),
                          ("backups", "/mnt/a b"), ("claude", "/opt/agent-hubx/claude"), ("name", "Agent Hub"),

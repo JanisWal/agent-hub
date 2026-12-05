@@ -131,13 +131,20 @@
   if (tnDialog && tnOpen) {
     var tnForm = tnDialog.querySelector("form");
     var tnError = tnForm.querySelector("[data-error]");
+    // Lines the owner adds to rules of his own (the hub changes nothing there): shown with the message, to copy.
+    var tnRules = tnForm.querySelector("[data-tn-rules]");
     var tnSend = function (url, body) {
       tnError.hidden = true;
+      tnRules.hidden = true;
       return AgentHub.send(url, body)
         .then(function (data) {
           if (data.ok) { AgentHub.reload(); return; }
           tnError.textContent = data.message || tnForm.dataset.failed;
           tnError.hidden = false;
+          if (data.rules) {
+            tnRules.querySelector("pre").textContent = data.rules;
+            tnRules.hidden = false;
+          }
         })
         .catch(function () { tnError.textContent = tnForm.dataset.failed; tnError.hidden = false; });
     };
@@ -164,7 +171,9 @@
       tnDialog.focus({ focusVisible: false });
       tnSlider.place(true);
     });
-    tnDialog.addEventListener("close", function () { tnForm.reset(); AgentHub.clear(tnForm); tnError.hidden = true; });
+    tnDialog.addEventListener("close", function () {
+      tnForm.reset(); AgentHub.clear(tnForm); tnError.hidden = true; tnRules.hidden = true;
+    });
     tnForm.addEventListener("submit", function (event) {
       event.preventDefault();
       if (AgentHub.validate(tnForm)) tnSend("/system/tailnet", new FormData(tnForm));

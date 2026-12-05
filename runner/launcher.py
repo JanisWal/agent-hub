@@ -108,7 +108,7 @@ def build_wake_command(mac: str) -> list[str]:
 # .env. One detached container of the runner's image per job: root (the logins are root's), no network, the Docker
 # socket (it stops and starts the hub's services), the hub's base folder and the backup folder at their host paths.
 # Nothing from the job reaches the command line but its number; what it needs is in a root-only file (runner.py).
-HUBCTL_ACTIONS = ("backup", "restore-check", "restore-apply", "settings", "restart", "stop", "update", "drives")
+HUBCTL_ACTIONS = ("backup", "restore-check", "restore-apply", "settings", "restart", "stop", "update", "drives", "tailnet")
 _PROJECT = re.compile(r"[a-z0-9][a-z0-9_-]{0,30}")
 
 
@@ -136,10 +136,16 @@ def build_hubctl_command(job_id: int, places: dict, action: str = "") -> list[st
     env = {"HUB_BASE_DIR": base, "HUB_APP_DIR": inside["app"], "HUB_DATA_DIR": inside["data"],
            "HUB_CLAUDE_DIR": inside["claude"], "HUB_WORK_DIR": inside["work"], "HUB_BACKUP_DIR": backups,
            "HUB_NAME": name}
-    return ["docker", "run", "-d", "--rm", "--pull=never", "--name", f"{name}-hubctl-{job}",
-            "--network=bridge" if action == "update" else "--network=none",
-            "--memory", "384m", "--cap-drop", "ALL", "--cap-add", "CHOWN", "--cap-add", "DAC_OVERRIDE",
-            "--cap-add", "FOWNER", "--security-opt", "no-new-privileges", *mounts,
+    if action == "tailnet":
+        # Joining the owner's network installs and starts Tailscale on the server itself: the one job that runs in the
+        # server's namespaces (nsenter), with the fixed script from this image. The runner holds the Docker socket, so
+        # this gives no right it does not have already.
+        rights = ["--network=host", "--pid=host", "--privileged"]
+    else:
+        rights = ["--network=bridge" if action == "update" else "--network=none", "--cap-drop", "ALL",
+                  "--cap-add", "CHOWN", "--cap-add", "DAC_OVERRIDE", "--cap-add", "FOWNER"]
+    return ["docker", "run", "-d", "--rm", "--pull=never", "--name", f"{name}-hubctl-{job}", *rights,
+            "--memory", "384m", "--security-opt", "no-new-privileges", *mounts,
             *[part for key, value in env.items() for part in ("-e", f"{key}={value}")],
             POWER_IMAGE, "python", "-u", "-m", "runner.hubctl", str(job)]
 

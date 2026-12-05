@@ -3,7 +3,7 @@
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import JSONResponse
 
-from .. import hostjobs, netaddresses, serversettings, systempage, sysstats, tailnet, users
+from .. import hostjobs, i18n, netaddresses, serversettings, systempage, sysstats, tailnet, users
 from ..deps import api_user, error, fail, ok, reauth
 
 router = APIRouter()
@@ -111,18 +111,19 @@ def address_remove(entry_id: int, user: users.User = Depends(api_user)):
 
 
 @router.post("/system/tailnet")
-def tailnet_save(request: Request, client_id: str = Form(""), client_secret: str = Form(""), confirm: str = Form(""),
-                 server: str = Form(""), user: users.User = Depends(api_user)):
-    """The owner's access to his network (tailnet.py): Tailscale's client, or with `server` his Headscale; tried out
-    before it is kept. His password, like every serious action: with it the hub makes keys for his network."""
+def tailnet_save(request: Request, client_secret: str = Form(""), confirm: str = Form(""), server: str = Form(""),
+                 user: users.User = Depends(api_user)):
+    """The owner's one key for his network (tailnet.setup): Tailscale's API access token, or with `server` his
+    Headscale's API key. His password, like every serious action: with it the hub makes keys for his network. When his
+    own rules lack the hub's lines, the answer carries them (`rules`) and nothing is changed."""
     denied = _owner_only(user) or reauth(request, user, confirm)
     if denied:
         return denied
     try:
-        tailnet.save(client_id, client_secret, server)
+        tailnet.setup(client_secret, server, user_id=user.id)
     except tailnet.TailnetError as problem:
-        key = "tn_e_" + (problem.code if problem.code in ("tailnet_auth", "off", "in_use") else "failed")
-        return error(user.language, key, 400)
+        key = "tn_e_" + (problem.code if problem.code in ("tailnet_auth", "off", "in_use", "busy", "rules") else "failed")
+        return JSONResponse({"ok": False, "message": i18n.t(user.language, key), "rules": problem.rules}, status_code=400)
     return ok()
 
 

@@ -246,10 +246,10 @@ TAILNET_DIALOG = """<dialog class="dialog wide" id="tailnet-dialog" tabindex="-1
   <form novalidate data-failed="%t.err_network%" data-msg-required="%t.msg_required%" data-msg-email="%t.msg_email%">
     <h2>%t.tn_title%</h2>
     %KIND%
+    %SERVER%
     <div data-kind="tailscale">
       <p class="muted">%t.tn_text%</p>
       %GUIDE%
-      <label>%t.tn_client%<input name="client_id" maxlength="80" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <label>%t.tn_secret%<input type="password" name="client_secret" maxlength="300" required autocomplete="off" placeholder="%SECRET_HINT%"></label>
     </div>
     <div data-kind="headscale">
@@ -260,6 +260,7 @@ TAILNET_DIALOG = """<dialog class="dialog wide" id="tailnet-dialog" tabindex="-1
     </div>
     <label>%t.your_password%<input type="password" name="confirm" required autocomplete="current-password"></label>
     <p class="error" role="alert" data-error hidden></p>
+    %RULES%
     <div class="actions">
       %REMOVE%
       <button type="button" data-close>%t.close%</button>
@@ -279,15 +280,16 @@ def _tailnet(user: User) -> tuple[str, str]:
     def copy(text: str) -> str:
         return f'<div class="copy-box tn-copy"><pre data-copy-text>{esc(text)}</pre>{copy_button(lang)}</div>'
 
-    steps = (f'<ol><li>{esc(t("tn_step_rules"))}{copy(tailnet.RULES)}</li>'
-             f'<li>{esc(t("tn_step_server"))}{copy(tailnet.SERVER_COMMAND)}</li>'
-             f'<li>{esc(t("tn_step_client"))}</li></ol>')
-    steps_hs = (f'<ol><li>{esc(t("hs_step_user"))}{copy("headscale users create hub")}</li>'
-                f'<li>{esc(t("hs_step_rules"))}{copy(tailnet.RULES_HEADSCALE)}</li>'
-                f'<li>{esc(t("hs_step_server"))}{copy("headscale preauthkeys create --tags tag:hub")}'
-                f'{copy(tailnet.SERVER_COMMAND_HEADSCALE)}</li>'
-                f'<li>{esc(t("hs_step_key"))}{copy("headscale apikeys create --expiration 365d")}</li></ol>')
+    steps = f'<p>{esc(t("tn_step_token"))}</p>'
+    steps_hs = f'<p>{esc(t("hs_step_key"))}</p>{copy("headscale apikeys create --expiration 365d")}'
     kind = tailnet.kind()
+    joined = tailnet.server_state()
+    server = ""
+    if kind and joined["state"] != "none":
+        key = {"ok": "tn_server_ok", "failed": "tn_server_settings" if joined["reason"] == "tailnet_settings"
+               else "tn_server_failed"}.get(joined["state"], "tn_server_wait")
+        server = f'<p class="muted" data-tn-server>{esc(i18n.t(lang, key, address=joined["address"]))}</p>'
+    rules = f'<div class="copy-box tn-copy" data-tn-rules hidden><pre data-copy-text></pre>{copy_button(lang)}</div>'
     done = bool(kind)
     shown = kind or "tailscale"
     remove = f'<button type="button" class="danger-btn" data-tailnet-remove>{esc(t("tn_remove"))}</button>' if done else ""
@@ -297,7 +299,8 @@ def _tailnet(user: User) -> tuple[str, str]:
                   GUIDE=fold(t("tn_guide"), steps, "setup-guide", open_wide=not done),
                   GUIDE_HS=fold(t("tn_guide"), steps_hs, "setup-guide", open_wide=not done),
                   SECRET_HINT=esc(t("tn_saved")) if kind == "tailscale" else "",
-                  SECRET_HINT_HS=esc(t("tn_saved")) if kind == "headscale" else "", REMOVE=remove)
+                  SECRET_HINT_HS=esc(t("tn_saved")) if kind == "headscale" else "", REMOVE=remove, SERVER=server,
+                  RULES=rules)
     row = {"tailscale": "tn_row_on", "headscale": "hs_row_on"}.get(kind, "tn_row")
     return _action(lang, row, "data-tailnet", info=False), dialog
 

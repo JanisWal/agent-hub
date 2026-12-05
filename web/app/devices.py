@@ -318,10 +318,11 @@ def payload(user_id: int, device_id: int, origin: str = "human") -> dict | None:
 
 # --- the owner's Tailscale network (tailnet.py): what a device carries of it. Only the hub writes these. --------------
 def ts_state(user_id: int, device_id: int) -> dict | None:
-    """{"name", "node", "ip"} of the user's device, or None if it is not his."""
+    """{"name", "node", "ip", "family"} of the user's device, or None if it is not his."""
     with db.connect() as conn:
         row = _owned(conn, user_id, device_id)
-    return None if row is None else {"name": row["ts_name"], "node": row["ts_node"], "ip": row["ts_ip"]}
+    return None if row is None else {"name": row["ts_name"], "node": row["ts_node"], "ip": row["ts_ip"],
+                                     "family": row["os_family"]}
 
 
 def ts_count(user_id: int, except_id: int = 0) -> int:
