@@ -82,7 +82,7 @@ class ForwardTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_refused_request_never_reaches_the_hub(self):
         answer = await self.send(head(auth="Bearer nothing") + b"\r\n\r\n{}")
         self.assertIn(b"401", answer.split(b"\r\n")[0])
-        self.assertIn(b"431" if False else b"400", (await self.send(b"x" * (devgate.HEAD_LIMIT + 100))).split(b"\r\n")[0])
+        self.assertIn(b"400", (await self.send(b"x" * (devgate.HEAD_LIMIT + 100))).split(b"\r\n")[0])   # an endless head
         self.assertEqual(self.seen, [])
 
 
