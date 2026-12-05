@@ -128,6 +128,11 @@ MAC = {"linux": "cat /sys/class/net/$(ip route show default 2>/dev/null | awk '{
        "windows": "getmac /fo csv /nh"}
 _MAC_IN = re.compile(r"([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}")
 SUDO_TEST = "sudo -n true"
+# Reading as root in the explorer (owner only): the device's own SFTP server, started through sudo by the broker. Where
+# it lives differs by system; none found is exit 127. Not for Windows (no sudo).
+ROOT_SFTP = ("sh -c 'for p in /usr/lib/openssh/sftp-server /usr/libexec/openssh/sftp-server /usr/lib/ssh/sftp-server "
+             "/usr/libexec/sftp-server; do [ -x \"$p\" ] && exec \"$p\"; done; exit 127'")
+ROOT_FAMILIES = ("debian", "fedora", "arch", "suse", "alpine", "macos")
 _SUDOERS_SPECIAL = re.compile(r"([\\,:=!@()])")
 _USER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}")
 

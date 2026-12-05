@@ -623,6 +623,66 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         for op, a in guarded:
             self.assertEqual((await self.ask(op, self.ai(), origin="ai", **a))[0]["error"], "root_user", op)   # files are guarded like commands
 
+    async def root_server(self, **settings):
+        """A server whose sudo starts an SFTP server over the channel, like sudo sftp-server does (bytes, no encoding)."""
+        state = dict(needs_password=True, missing=False, **settings)
+        commands = []
+        os.makedirs(os.path.join(self.tmp.name, "etc"), exist_ok=True)
+        with open(os.path.join(self.tmp.name, "etc", "shadow"), "w") as f:
+            f.write("root:x\n")
+
+        async def sudo(process):
+            commands.append(process.command)
+            if process.command.startswith("sudo -n ") and state["needs_password"]:
+                process.stderr.write(b"sudo: a password is required\n")
+                process.exit(1)
+                return
+            if process.command.startswith("sudo -k -S -p '' "):
+                if (await process.stdin.readline()).strip() != b"pw":
+                    process.stderr.write(b"Sorry, try again.\nsudo: 1 incorrect password attempt\n")
+                    process.exit(1)
+                    return
+            if state["missing"]:
+                process.exit(127)
+                return
+            await asyncssh.sftp.run_sftp_server(asyncssh.SFTPServer(process.channel, chroot=self.tmp.name),
+                                                process.stdin, process.stdout, 3)
+            process.exit(0)
+        server = await asyncssh.create_server(
+            FakeServer, "127.0.0.1", 0, server_host_keys=[self.host_key], process_factory=sudo, encoding=None,
+            authorized_client_keys=asyncssh.import_authorized_keys(self.client_key.export_public_key().decode()))
+        self.addCleanup(server.close)
+        return self.device(port=server.sockets[0].getsockname()[1]), commands
+
+    async def test_the_owner_reads_as_root_with_the_sudo_password_and_it_never_reaches_a_command_line(self):
+        device, commands = await self.root_server()
+        answer = (await self.ask("ls", device, path="/etc", root=True, wrapped=await self.wrapped("pw")))[0]
+        self.assertTrue(answer["ok"], answer)
+        self.assertEqual([e["name"] for e in answer["entries"]], ["shadow"])
+        read = (await self.ask("read", device, path="/etc/shadow", root=True, wrapped=await self.wrapped("pw")))[0]
+        self.assertEqual(read["text"], "root:x\n")
+        self.assertTrue(all(B.profiles.ROOT_SFTP in c for c in commands))                 # only the profile's command
+        self.assertFalse(any("pw" in c for c in commands))
+        self.assertTrue(commands[1].startswith("sudo -k -S"))                            # -n first, then the password
+
+    async def test_reading_as_root_without_a_password_where_sudo_allows_it(self):
+        device, commands = await self.root_server(needs_password=False)
+        self.assertTrue((await self.ask("ls", device, path="/", root=True))[0]["ok"])
+        self.assertEqual(len(commands), 1)                                               # no password was needed or sent
+
+    async def test_reading_as_root_says_what_is_missing_and_never_writes(self):
+        device, _ = await self.root_server()
+        self.assertEqual((await self.ask("ls", device, path="/", root=True))[0]["error"], "sudo")      # the page asks
+        self.assertEqual((await self.ask("ls", device, path="/", root=True, wrapped=await self.wrapped("typo")))[0]["error"],
+                         "sudo_password")
+        for op in ("write", "delete", "rename", "mkdir", "put"):
+            self.assertEqual((await self.ask(op, device, path="/etc/shadow", root=True, text="x", to="/y"))[0]["error"],
+                             "not_allowed", op)
+        self.assertEqual(open(os.path.join(self.tmp.name, "etc", "shadow")).read(), "root:x\n")
+        self.assertEqual((await self.ask("ls", device, origin="ai", path="/", root=True))[0]["error"], "not_allowed")
+        missing, _ = await self.root_server(needs_password=False, missing=True)
+        self.assertEqual((await self.ask("ls", missing, path="/", root=True))[0]["error"], "unsupported")
+
     async def test_keygen_seals_the_private_part(self):
         answer = (await self.ask("keygen"))[0]
         self.assertTrue(answer["public"].startswith("ssh-ed25519 "))
