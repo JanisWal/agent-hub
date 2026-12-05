@@ -392,6 +392,27 @@ class WatchTest(unittest.TestCase):
         self.assertFalse(self.at(400))                                         # then nothing for over a minute
         self.assertEqual(self.watch.reason, "silence")
 
+    def test_a_silent_job_that_works_goes_on_one_that_idles_ends(self):
+        busy = [True]
+        self.r.busy = lambda name: busy[0]
+        self.watch.line("start\n")
+        self.assertTrue(self.at(100))                                          # silent, but the processor works
+        self.assertTrue(self.at(200))
+        busy[0] = False
+        self.assertTrue(self.at(250))                                          # one more look in a while
+        self.assertFalse(self.at(300))
+        self.assertEqual(self.watch.reason, "silence")
+
+    def test_a_job_without_a_run_never_tells_the_hub(self):
+        watch = runner.Watch(self.r, None, "", runner.Lines(), "agent-hub-job-chat-3",
+                             {"silence_seconds": 60, "max_seconds": 300}, clock=lambda: self.clock[0])
+        self.clock[0] = 5
+        self.assertTrue(watch.tick())
+        self.assertEqual((self.posts, self.touched), ([], []))
+        self.clock[0] = 100
+        self.assertFalse(watch.tick())
+        self.assertEqual(watch.reason, "silence")
+
     def test_a_memory_kill_ends_it_at_once(self):
         """23.11.2026: the kernel killed a process of a run (384 MB), the container went on and the run stood still for
         15 minutes. Docker's event for its container ends it with the reason."""

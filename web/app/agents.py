@@ -45,6 +45,7 @@ MAX_DIFF = 60000                         # characters of a task's change kept (r
 MAX_TESTS = 6000                         # characters of the output of the project's tests kept
 MAX_HINT = 1000
 HUB_MODEL = "hub"                        # the "model" of a test run the hub made itself (no AI, no tokens)
+TESTS_STALLED = 124                      # the runner's exit code for tests that stood still (runner.TESTS_STALLED)
 # The runner tells about every run it has going every few seconds (runner.ALIVE_EVERY); a run it has not told about for
 # this long has lost its runner (restart, crash) and counts as stopped.
 DEAD_SECONDS = 300
@@ -736,6 +737,10 @@ def _finish_work(conn: sqlite3.Connection, run: sqlite3.Row, task: sqlite3.Row, 
                      " started_at, finished_at, provider) VALUES (?, 'tester', 'work', ?, 'done', ?, ?, ?, ?, ?, '')",
                      (task["id"], HUB_MODEL, "pass" if code == 0 else "fail", f"hub-test.sh: exit {code}\n{output}"[:MAX_REPORT],
                       now, now, now))
+        if code == TESTS_STALLED:                     # not red: whether they pass is unknown, the user decides
+            _enter(conn, user_id, task["id"], workflow.decision(task["stage"], task["returns"],
+                                                                bool(task["manual_check"]), "tests"), now)
+            return
     if result in ("stopped", "failed"):               # the stage runs once more, told what is already changed
         stat = change[0] if change is not None else task["diff_stat"]
         _again_or_decide(conn, task, user_id, "failed",

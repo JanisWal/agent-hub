@@ -35,6 +35,7 @@ WHY = ("returns",   # sent back MAX_RETURNS times
        "format",    # a role's answer had no valid result, also when asked again
        "merge",     # the finished change could not be taken into main
        "budget",    # the task used its token budget (budget.py)
+       "tests",     # the project's tests stood still or ran past the longest time (not red: the code may be right)
        "old")       # a task from before the rebuild (22.11.2026, db.py)
 MAX_RETURNS = 6
 MAX_ASKS = 3

@@ -87,11 +87,11 @@ def _drop_stale(conn: sqlite3.Connection, now: int) -> None:
     starts again: it neither fails while it waits nor the moment a slot gets free."""
     if not agents.slot_free(conn):
         conn.execute("UPDATE chat_messages SET created_at = ? WHERE status = 'queued'", (now,))
-    chat_start = now - serversettings.chat_seconds() - 120
     conn.execute(
         "UPDATE chat_messages SET status = 'failed', answer = 'timeout' WHERE (status = 'queued' AND created_at < ?)"
         " OR (status = 'running' AND COALESCE(started_at, created_at) < CASE kind WHEN ? THEN ? ELSE ? END)",
-        (chat_start, autofolders.KIND, now - serversettings.sort_seconds() - 120, chat_start))
+        (now - serversettings.chat_seconds() - 120, autofolders.KIND, now - serversettings.sort_seconds() - 120,
+         now - serversettings.CHAT_LONGEST - 120))
 
 
 def send(user_id: int, project_id: int, prompt: str, mode: str | None = None, now: int | None = None,
@@ -227,7 +227,7 @@ def claim_next(now: int | None = None) -> ChatJob | None:
                                autofolders.prompt_for(conn, row["user_id"], row["project_id"], contents), row["mode"],
                                row["effort"], row["provider"], row["project_id"] if contents else 0, stored, links,
                                contents and catalog.sees_images(row["model"]), route, extra,
-                               limits=dict(serversettings.run_limits(), chat_seconds=serversettings.sort_seconds() + 20),
+                               limits=dict(serversettings.run_limits(), chat_max_seconds=serversettings.sort_seconds() + 20),
                                **extra_way)
             stored, links = files.for_agents(conn, row["user_id"], row["project_id"])
             return ChatJob(row["id"], row["user_id"], row["model"], prompts.manager_chat(conn, row), row["mode"],

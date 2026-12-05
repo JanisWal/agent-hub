@@ -485,6 +485,8 @@ WHY_TEXT = {
     "old": "The task is from before the agents' chain was rebuilt (no approvals any more).",
     "budget": "The task used the token budget the server allows for it; its last run was ended with its work saved. "
               "again gives it a fresh budget.",
+    "tests": "The project's own tests printed nothing for too long or ran past the longest time, so the hub could not "
+             "tell whether they pass. again lets the programmer go on.",
 }
 
 

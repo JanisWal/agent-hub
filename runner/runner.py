@@ -51,6 +51,7 @@ UNREADABLE = "Server: the saved credential can not be read (HUB_TOKEN_KEY)."
 LATER = "Server: the AI's sign-in service could not be reached to renew the sign-in; nothing was deleted."
 DEVICE_LOGIN_SECONDS = launcher.LOGIN_SECONDS + 60   # a ChatGPT sign-in waits this long for the user at most
 ALIVE_EVERY = 10        # seconds between two signs of life of a run to the hub (agents.DEAD_SECONDS is much more)
+BUSY_EVERY = 30         # seconds between two looks at the processor use of a silent job (Watch)
 STOPPED = {"silence": "Ended: the AI wrote nothing for {minutes} minutes.",
            "limit": "Ended: the run reached the longest time of a run ({minutes} minutes of work).",
            "memory": "Ended: the run used more memory than its limit ({mb} MB); the limit can be raised in the "
@@ -167,18 +168,20 @@ class OomWatch:
 
 
 class Watch:
-    """The runner's eye on one agent run (22.11.2026): `line` for every line of its output, `tick` about once a
-    second while it runs. Tells the hub every ALIVE_EVERY seconds that the run is going (with the new thoughts) and
-    keeps its ticket; follows the hub's answer: "pause" freezes the container (`docker pause`), "run" lets it go on,
-    "stop" ends it. Ends it itself after `silence_seconds` without output or `max_seconds` of work; paused time counts
-    for neither. `reason`: "" while it may go on, else silence, limit or stop."""
+    """The runner's eye on every long job (22.11.2026; chat answers and project tests since 05.12.2026): `line` for
+    every line of its output, `tick` about once a second while it runs. A job ends when it printed nothing for
+    `silence_seconds` or after `max_seconds` of work (only a net); paused time counts for neither. An agent run
+    (`run_id`) also tells the hub every ALIVE_EVERY seconds that it is going (with the new thoughts) and keeps its
+    ticket; it follows the hub's answer: "pause" freezes the container (`docker pause`), "run" lets it go on, "stop"
+    ends it. `reason`: "" while it may go on, else silence, limit, memory or stop."""
 
     def __init__(self, runner, run_id: int, ticket: str, adapter, name: str, limits: dict, clock=time.monotonic):
-        self.runner, self.run_id, self.ticket, self.adapter, self.name = runner, int(run_id), ticket, adapter, name
+        self.runner, self.ticket, self.adapter, self.name = runner, ticket, adapter, name
+        self.run_id = None if run_id is None else int(run_id)
         self.silence, self.longest = limits["silence_seconds"], limits["max_seconds"]
         self.clock = clock
         now = clock()
-        self.last_output = self.last_tick = now
+        self.last_output = self.last_tick = self.last_busy = now
         self.last_alive = now - ALIVE_EVERY   # tell the hub at the first tick
         self.worked = 0.0
         self.paused = False
@@ -201,7 +204,7 @@ class Watch:
         if not self.paused:
             self.worked += now - self.last_tick
         self.last_tick = now
-        if now - self.last_alive >= ALIVE_EVERY:
+        if self.run_id is not None and now - self.last_alive >= ALIVE_EVERY:
             self.last_alive = now
             with self.lock:
                 text, self.waiting = self.waiting, ""
@@ -228,6 +231,12 @@ class Watch:
             return True
         with self.lock:
             quiet = now - self.last_output
+        if quiet > self.silence and now - self.last_busy >= BUSY_EVERY:
+            self.last_busy = now                   # silent, but its processes still work: not a standstill
+            if self.runner.busy(self.name):
+                with self.lock:
+                    self.last_output = now
+                quiet = 0
         if quiet > self.silence:
             self.reason = "silence"
             return False
@@ -235,6 +244,23 @@ class Watch:
             self.reason = "limit"
             return False
         return True
+
+
+class Lines:
+    """The adapter of a Watch without an agent run: every line goes to `on_line` (a chat's thoughts), none is kept."""
+
+    def __init__(self, on_line=None):
+        self.on_line = on_line
+
+    def thought(self, line: str) -> str:
+        if self.on_line is not None:
+            self.on_line(line)
+        return ""
+
+
+def container_name(command: list[str]) -> str:
+    """The `--name` of a job's `docker run` (launcher.sandbox always sets one); "" for any other command."""
+    return command[command.index("--name") + 1] if "--name" in command[:-1] else ""
 
 
 def feed(proc: subprocess.Popen, text: str) -> None:
@@ -252,7 +278,8 @@ def feed(proc: subprocess.Popen, text: str) -> None:
 class Runner:
     def __init__(self, api, claude_base: str, vault=None, tickets=None, start_session=None,
                  clock=time.time, run_chat=None, run_power=None, keys=None, verifiers=None, work=None,
-                 run_agent=None, background: bool = True, views=None, docker=None, ooms=None, networks=None):
+                 run_agent=None, background: bool = True, views=None, docker=None, ooms=None, networks=None,
+                 busy=None):
         self.api = api
         self.box = sealbox.Box()     # AI keys sealed in the browser are opened with this (sealbox.py)
         self._shared = None          # when the public key was last told to the hub
@@ -284,6 +311,7 @@ class Runner:
         self.workers: list[threading.Thread] = []
         self.sessions: dict[int, login.LoginSession] = {}
         self.docker = docker or self._docker      # a docker command (pause, unpause, rm -f) -> exit code
+        self.busy = busy or self._busy            # a container works (uses the processor) although it prints nothing
         self.greeted = False                      # the hub heard that this runner started (handle_hello)
 
     @contextmanager
@@ -298,6 +326,17 @@ class Runner:
     @staticmethod
     def _docker(args: list[str]) -> int:
         return subprocess.run(["docker", *args], capture_output=True).returncode
+
+    BUSY_PERCENT = 2.0   # processor use of a silent job that still counts as work (a build, a long test)
+
+    @classmethod
+    def _busy(cls, name: str) -> bool:
+        try:
+            done = subprocess.run(["docker", "stats", "--no-stream", "--format", "{{.CPUPerc}}", name],
+                                  capture_output=True, text=True, timeout=20)
+            return float((done.stdout or "").strip().rstrip("%") or 0) >= cls.BUSY_PERCENT
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return False
 
     # --- a fresh start: the containers of the jobs of before are gone, the hub queues those jobs again
     def handle_hello(self) -> None:
@@ -397,28 +436,16 @@ class Runner:
 
     # --- the manager chat (web/app/chat.py): one question, one answer, no project files
     def _run_chat(self, command: list[str], prompt: str, on_line=None):
-        """Like subprocess.run with a timeout, but every line of the output goes to `on_line` while the container
-        runs (the thoughts of the AI). The prompt is written from a thread, so a full pipe never blocks reading."""
-        proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                text=True)
-
-        feed(proc, prompt)
-        late = threading.Event()
-        timer = threading.Timer(self._limits()["chat_seconds"], lambda: (late.set(), proc.kill()))
-        timer.daemon = True
-        timer.start()
-        lines = []
-        try:
-            for line in proc.stdout:
-                lines.append(line)
-                if on_line is not None:
-                    on_line(line)
-            proc.wait()
-        finally:
-            timer.cancel()
-        if late.is_set():   # what it printed until then still counts for the usage ledger
-            raise subprocess.TimeoutExpired(command, self._limits()["chat_seconds"], output="".join(lines))
-        return subprocess.CompletedProcess(command, proc.returncode, "".join(lines), "")
+        """Like subprocess.run, but every line of the output goes to `on_line` while the container runs (the thoughts
+        of the AI). It works as long as it prints something (Watch): TimeoutExpired after `chat_seconds` without
+        output or `chat_max_seconds` in all, with what it printed until then (the usage ledger counts it)."""
+        limits = self._limits()
+        watch = Watch(self, None, "", Lines(on_line), container_name(command),
+                      {"silence_seconds": limits["chat_seconds"], "max_seconds": limits["chat_max_seconds"]})
+        output, code, reason = self._run_agent(command, prompt, watch)
+        if reason:
+            raise subprocess.TimeoutExpired(command, limits["chat_seconds"], output=output)
+        return subprocess.CompletedProcess(command, code, output, "")
 
     # --- API keys (web/app/ai_link.py): check a pasted key with the provider, keep it encrypted, delete old ones
     SHARE_KEY_EVERY = 300   # seconds between two times the runner tells the hub its public key (the hub keeps it)
@@ -660,10 +687,13 @@ class Runner:
             self._local.limits = launcher.checked(job.get("limits"))
         return getattr(self._local, "limits", None) or launcher.checked(None)
 
-    def _run_agent(self, command: list[str], prompt: str, watch: Watch) -> tuple[str, int, str]:
-        """Run an agent's container, its output line by line to `watch`, until it ends or the watch ends it:
-        (output, exit code, why it was ended or ""). The prompt is written from a thread (a full pipe never blocks)."""
-        proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    def _run_agent(self, command: list[str], prompt: str | None, watch: Watch,
+                   errors: bool = False) -> tuple[str, int, str]:
+        """Run a job's container, its output line by line to `watch`, until it ends or the watch ends it:
+        (output, exit code, why it was ended or ""). The prompt is written from a thread (a full pipe never blocks);
+        None: no input. `errors`: standard error belongs to the output (the project's tests)."""
+        proc = subprocess.Popen(command, stdin=subprocess.DEVNULL if prompt is None else subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT if errors else subprocess.DEVNULL,
                                 text=True)
         lines: list[str] = []
 
@@ -672,13 +702,15 @@ class Runner:
                 lines.append(line)
                 watch.line(line)
 
-        feed(proc, prompt)
+        if prompt is not None:
+            feed(proc, prompt)
         reader = threading.Thread(target=read, daemon=True)
         reader.start()
         while proc.poll() is None:
             time.sleep(1)
             if not watch.tick():
-                self.docker(["rm", "-f", watch.name])
+                if watch.name:
+                    self.docker(["rm", "-f", watch.name])
                 proc.kill()
                 break
         proc.wait()
@@ -687,10 +719,18 @@ class Runner:
         return "".join(lines), proc.returncode or 0, watch.reason
 
     TEST_OUTPUT = 6000   # characters of the end of the tests' output that go to the hub
+    TESTS_STALLED = 124   # the exit code of `timeout`: the tests stood still or ran past the longest time
 
     def _run_tests(self, command: list[str]):
-        return subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                              timeout=self._limits()["test_seconds"] + 30)
+        """The project's tests run as long as they print something (Watch): TimeoutExpired after `test_seconds`
+        without output or the longest time of a run, with what they printed until then."""
+        limits = self._limits()
+        watch = Watch(self, None, "", Lines(), container_name(command),
+                      {"silence_seconds": limits["test_seconds"], "max_seconds": limits["max_seconds"]})
+        output, code, reason = self._run_agent(command, None, watch, errors=True)
+        if reason:
+            raise subprocess.TimeoutExpired(command, limits["test_seconds"], output=output)
+        return subprocess.CompletedProcess(command, code, output, "")
 
     def _tests(self, run_id: int, user_id: int, task_id: int, folder, net: str) -> tuple[int, str]:
         """Run the project's own tests (workspace.TEST_SCRIPT) in a container of their own: (exit code, end of the
@@ -700,14 +740,15 @@ class Runner:
         try:
             limits = self._limits()
             command = launcher.apply_limits(launcher.build_test_command(
-                run_id=run_id, user_id=user_id, work_dir=str(folder), net=net, test_seconds=limits["test_seconds"]),
+                run_id=run_id, user_id=user_id, work_dir=str(folder), net=net, test_seconds=limits["max_seconds"]),
                 limits)
             with self._networked(command) as command:
                 done = self.run_tests(command)
             code, output = done.returncode, (done.stdout or "") + (done.stderr or "")
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as late:   # not red: the hub lets the user decide (agents.TESTS_STALLED)
             subprocess.run(["docker", "rm", "-f", launcher.job_name("test", run_id)], capture_output=True)
-            code, output = 124, "Timeout: the tests took too long."
+            code = self.TESTS_STALLED
+            output = (late.output or "")[-self.TEST_OUTPUT + 200:] + "\nTimeout: the tests printed nothing for too long."
         finally:
             try:
                 self.work.reset(task_id)
