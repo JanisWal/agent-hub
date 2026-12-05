@@ -613,8 +613,9 @@ async def op_setup_key(device: dict, args: dict) -> dict:
 # unrestricted sudo only with the owner's explicit yes, `ai_shell_wide`), so the AI has no more rights than that user.
 AI_EXEC_TIMEOUT = (300, 5, 900)     # default, least, most seconds of one command
 AI_OUTPUT = 20000                   # characters of a command's output that come back (its end)
-AI_READ = 200000                    # bytes of a file one read returns
-AI_WRITE = 2000000                  # bytes one write or edit may put into a file
+AI_READ = 180000                    # bytes of a file one read returns (base64, so the line stays below MAX_LINE)
+AI_ONCE = 180000                    # bytes one write may bring
+AI_WRITE = 2000000                  # bytes a file may have that is changed with edit
 AI_LIST = 400
 _ai_busy: set[int] = set()          # devices on which a command runs now: one at a time
 
@@ -748,14 +749,19 @@ async def op_ai_read(device: dict, args: dict) -> dict:
     async with conn:
         async with sftp:
             text, size = await _ai_read_text(sftp, path, AI_READ)
-    return {"text": text, "size": size, "truncated": len(text.encode("utf-8")) < size}
+    data = text.encode("utf-8")
+    return {"data": base64.b64encode(data).decode("ascii"), "size": size, "truncated": len(data) < size}
 
 
 async def op_ai_write(device: dict, args: dict) -> dict:
     device, path = _ai_device(device), _ai_path(args)
-    text = args.get("text")
-    if not isinstance(text, str):
-        raise BrokerError("bad")
+    try:
+        data = base64.b64decode(args.get("data"), validate=True)
+        text = data.decode("utf-8")
+    except (TypeError, ValueError):
+        raise BrokerError("bad") from None
+    if len(data) > AI_ONCE:
+        raise BrokerError("too_big")
     conn, sftp = await _ai_sftp(device)
     async with conn:
         async with sftp:

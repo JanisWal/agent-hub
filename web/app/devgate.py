@@ -11,6 +11,8 @@ request on to `/gateway/device/<op>` (routes/gateway.py) with the run's ticket. 
 - every command and every change of a file is written to the device's protocol (origin "AI"); reading is not.
 The ticket is the only thing the run holds. Whatever comes back is information for the AI, never instructions.
 """
+import base64
+import binascii
 import hashlib
 import secrets
 import time
@@ -19,6 +21,7 @@ from . import broker, db, devices
 
 TICKET_AGE = 6 * 3600            # a ticket counts at most this long, whatever the run does
 PREFIX = "hubdev-"
+ONCE = 180_000                   # bytes a write brings at most (= broker.AI_ONCE)
 _tickets: dict[str, dict] = {}   # sha256 of the ticket -> {"run", "user", "project", "until"}
 OPS = {"exec": "ai_exec", "read": "ai_read", "write": "ai_write", "edit": "ai_edit", "ls": "ai_ls"}
 FIELDS = {"exec": ("command", "cwd", "timeout"), "read": ("path",), "write": ("path", "text"),
@@ -91,6 +94,14 @@ def call(ticket: str, op: str, body: dict) -> tuple[int, dict]:
     if payload is None:
         return 404, {"ok": False, "error": MESSAGES["not_allowed"]}
     args = {k: body[k] for k in FIELDS[op] if k in body}
+    if op == "write":   # the contents travel to the broker as base64
+        text = args.pop("text", None)
+        if not isinstance(text, str):
+            return 400, {"ok": False, "error": MESSAGES["bad"]}
+        data = text.encode("utf-8", "replace")
+        if len(data) > ONCE:
+            return 200, {"ok": False, "error": MESSAGES["too_big"], "code": "too_big"}
+        args["data"] = base64.b64encode(data).decode("ascii")
     action = "ai_exec" if op == "exec" else "ai_file"
     try:
         answer = broker.call(OPS[op], payload, origin="ai", **args)
@@ -102,7 +113,13 @@ def call(ticket: str, op: str, body: dict) -> tuple[int, dict]:
         devices.log(row["id"], who["user"], action, f"exit {answer.get('exit')}", _detail(op, args), origin="ai")
     elif op in ("write", "edit"):
         devices.log(row["id"], who["user"], action, "ok", _detail(op, args), origin="ai")
-    return 200, {"ok": True, **{k: v for k, v in answer.items() if k != "ok"}}
+    answer = {k: v for k, v in answer.items() if k != "ok"}
+    if op == "read":
+        try:
+            answer["text"] = base64.b64decode(answer.pop("data", ""), validate=True).decode("utf-8")
+        except (binascii.Error, ValueError):
+            return 200, {"ok": False, "error": MESSAGES["failed"], "code": "failed"}
+    return 200, {"ok": True, **answer}
 
 
 def _detail(op: str, args: dict) -> str:

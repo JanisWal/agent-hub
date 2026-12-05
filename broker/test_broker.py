@@ -505,8 +505,17 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await ask(self.ai()))[0]["error"], "root_like")
         self.assertTrue((await ask(self.ai(ai_shell_wide=True)))[0]["ok"])
 
+    async def ai_file(self, op, **a):
+        """One file operation of the AI; `text` goes in and comes out as the hub sends it (base64 on the wire)."""
+        if op == "ai_write":
+            a["data"] = base64.b64encode(a.pop("text").encode()).decode()
+        lines = await self.ask(op, self.ai(), origin="ai", **a)
+        if "data" in lines[0]:
+            lines[0]["text"] = base64.b64decode(lines[0].pop("data")).decode()
+        return lines
+
     async def test_the_ai_reads_writes_edits_and_lists_files_like_an_editor(self):
-        go = lambda op, **a: self.ask(op, self.ai(), origin="ai", **a)
+        go = self.ai_file
         self.assertEqual((await go("ai_write", path="proj/src/a.txt", text="eins\nzwei\nzwei\n"))[0], {"ok": True, "size": 15})
         self.assertEqual((await go("ai_read", path="proj/src/a.txt"))[0]["text"], "eins\nzwei\nzwei\n")
         self.assertEqual((await go("ai_edit", path="proj/src/a.txt", old="eins", new="1"))[0], {"ok": True, "replaced": 1})
@@ -523,7 +532,7 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await go("ai_read", path=path))[0]["error"], "bad")
 
     async def test_the_ai_keeps_the_rights_of_a_file_and_refuses_binaries_and_huge_files(self):
-        go = lambda op, **a: self.ask(op, self.ai(), origin="ai", **a)
+        go = self.ai_file
         path = os.path.join(self.tmp.name, "run.sh")
         open(path, "w").write("echo a\n")
         os.chmod(path, 0o755)
@@ -531,20 +540,18 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((oct(os.stat(path).st_mode & 0o777), open(path).read()), ("0o755", "echo b\n"))   # the rights stay
         open(os.path.join(self.tmp.name, "pic.bin"), "wb").write(b"\x89PNG\x00\x01")
         self.assertEqual((await go("ai_read", path="pic.bin"))[0]["error"], "binary")
-        saved = B.AI_WRITE
-        B.AI_WRITE = 10
-        try:
-            self.assertEqual((await go("ai_write", path="big.txt", text="x" * 11))[0]["error"], "too_big")
-        finally:
-            B.AI_WRITE = saved
+        self.assertEqual((await go("ai_write", path="big.txt", text="x" * (B.AI_ONCE + 1)))[0]["error"], "too_big")
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "big.txt")))
+        full = "ü" * (B.AI_ONCE // 2)                                                    # the largest write, not ASCII: fits the line
+        self.assertTrue((await go("ai_write", path="full.txt", text=full))[0]["ok"])
+        self.assertEqual((await go("ai_read", path="full.txt"))[0]["text"], full)
         open(os.path.join(self.tmp.name, "long.txt"), "w").write("y" * (B.AI_READ + 50))
         read = (await go("ai_read", path="long.txt"))[0]
         self.assertEqual((len(read["text"]), read["truncated"]), (B.AI_READ, True))
-        guarded = [(op, a) for op, a in (("ai_read", {"path": "a"}), ("ai_write", {"path": "a", "text": "x"}), ("ai_ls", {}))]
+        guarded = [(op, a) for op, a in (("ai_read", {"path": "a"}), ("ai_write", {"path": "a", "data": "eA=="}), ("ai_ls", {}))]
         SETTINGS["uid"] = "0"
         for op, a in guarded:
-            self.assertEqual((await go(op, **a))[0]["error"], "root_user", op)                           # files are guarded like commands
+            self.assertEqual((await self.ask(op, self.ai(), origin="ai", **a))[0]["error"], "root_user", op)   # files are guarded like commands
 
     async def test_keygen_seals_the_private_part(self):
         answer = (await self.ask("keygen"))[0]
