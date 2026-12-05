@@ -452,7 +452,7 @@
         return AgentHub.seal("/devices/sealkey", typed).then(function (sealed) {
           return sealed.ok ? rootSend(true, password, JSON.stringify(sealed.wrapped)) : sealed;
         });
-      }).then(function (second) {
+      }, t("rootSudoLabel").replace("{user}", current.ssh_user)).then(function (second) {
         password = "";
         if (!second) return;
         if (second.ok) rootShow(true); else guarded(second);

@@ -53,12 +53,16 @@
   }
 
   // --- the password question (deps.reauth): resolves with the answer of `send(password)` once it is not refused
-  function askPassword(title, text, send) {
+  // `label` names another password than the user's own (the one on a device); the browser then offers nothing.
+  function askPassword(title, text, send, label) {
     var f = pass.querySelector("form"), err = document.getElementById("device-pass-error");
     document.getElementById("device-pass-title").textContent = title;
     document.getElementById("device-pass-text").textContent = text || "";
     err.hidden = true;
     f.reset();
+    var name = document.getElementById("device-pass-label");
+    name.textContent = label || name.dataset.own;
+    f.elements.password.autocomplete = label ? "off" : "current-password";
     pass.showModal();
     f.elements.password.focus();
     return new Promise(function (resolve) {
@@ -77,7 +81,7 @@
         });
       }
       function cleanup() { f.removeEventListener("submit", submit); pass.removeEventListener("close", closed); }
-      function closed() { cleanup(); resolve(null); }
+      function closed() { if (pass.open) return; cleanup(); resolve(null); }   // not the late event of a dialog before
       f.addEventListener("submit", submit);
       pass.addEventListener("close", closed);
     });

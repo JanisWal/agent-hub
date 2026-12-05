@@ -51,7 +51,7 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
   <form method="post" action="" novalidate data-msg-required="%t.msg_required%" data-msg-email="%t.msg_email%">
     <h2 id="device-pass-title">%t.dev_pass_title%</h2>
     <p class="muted" id="device-pass-text"></p>
-    <label>%t.dev_pass_label%<input type="password" name="password" required autocomplete="current-password"></label>
+    <label><span id="device-pass-label" data-own="%t.dev_pass_label%">%t.dev_pass_label%</span><input type="password" name="password" required autocomplete="current-password"></label>
     <p class="error" role="alert" id="device-pass-error" hidden></p>
     <div class="actions">
       <button type="button" data-close>%t.cancel%</button>
@@ -169,7 +169,7 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
     data-updates="%t.dev_updates_waiting%" data-reboot-needed="%t.dev_reboot_needed%" data-found="%t.dev_updates_found%" data-none="%t.dev_updates_none%"
     data-secure-note="%t.dev_secure_note%" data-plain-note="%t.dev_plain_note%" data-shell-closed="%t.dev_shell_closed%"
     data-files-empty="%t.dev_files_empty%" data-files-folder="%t.dev_files_folder%" data-files-rename="%t.dev_files_rename%"
-    data-root-ask="%t.dev_root_ask%" data-root-on="%t.dev_root_on%" data-root-off="%t.dev_root_off%" data-root-title="%t.dev_root%" data-root-sudo="%t.dev_root_sudo%" data-root-sudo-title="%t.dev_root_sudo_title%" data-files-drop="%t.dev_files_drop%" data-files-move-to="%t.dev_files_move_to%" data-files-moved="%t.dev_files_moved%" data-files-copied="%t.dev_files_copied%" data-files-back="%t.dev_files_up%" data-files-up="%t.dev_files_uploading%" data-files-done="%t.dev_files_uploaded%"
+    data-root-ask="%t.dev_root_ask%" data-root-on="%t.dev_root_on%" data-root-off="%t.dev_root_off%" data-root-title="%t.dev_root%" data-root-sudo="%t.dev_root_sudo%" data-root-sudo-title="%t.dev_root_sudo_title%" data-root-sudo-label="%t.dev_root_sudo_label%" data-files-drop="%t.dev_files_drop%" data-files-move-to="%t.dev_files_move_to%" data-files-moved="%t.dev_files_moved%" data-files-copied="%t.dev_files_copied%" data-files-back="%t.dev_files_up%" data-files-up="%t.dev_files_uploading%" data-files-done="%t.dev_files_uploaded%"
     data-ai-shell-test="%t.dev_ai_shell_test%" data-ai-shell-root="%t.dev_ai_shell_root%" data-ai-shell-wide="%t.dev_ai_shell_wide%"
     data-ai-shell-on="%t.dev_ai_shell_on%" data-ai-shell-ask="%t.dev_ai_shell_ask%" data-ai-shell-wide-ask="%t.dev_ai_shell_wide_ask%"
     data-pass-title="%t.dev_pass_title%" data-history-empty="%t.dev_history_empty%" data-origin-ai="%t.dev_origin_ai%" data-picture-saved="%t.dev_picture_saved%"
