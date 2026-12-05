@@ -448,6 +448,38 @@ def usage_of(stdout: str) -> dict:
     return out
 
 
+class UsageMeter:
+    """Output tokens a job used so far, read line by line from its stream (the hub's budget, web/app/budget.py):
+    Claude Code's finished messages, each counted once, or the last {"usage_so_far": ...} of the entry scripts.
+    Programs that print neither show 0 until their end (then the ledger counts)."""
+
+    def __init__(self):
+        self.messages: dict = {}
+        self.so_far = None
+
+    def feed(self, line: str) -> None:
+        if '"usage' not in line:
+            return
+        try:
+            data = json.loads(line)
+        except ValueError:
+            return
+        if not isinstance(data, dict):
+            return
+        message = data.get("message") if data.get("type") == "assistant" else None
+        try:
+            if isinstance(message, dict) and isinstance(message.get("usage"), dict):
+                self.messages[message.get("id") or len(self.messages)] = int(message["usage"].get("output_tokens") or 0)
+            elif isinstance(data.get("usage_so_far"), dict):
+                self.so_far = int(data["usage_so_far"].get("tokens_out") or 0)
+        except (TypeError, ValueError):
+            return
+
+    @property
+    def tokens_out(self) -> int:
+        return max(0, self.so_far if self.so_far is not None else sum(self.messages.values()))
+
+
 def claude_result(stdout: str) -> dict:
     """The result object of `claude -p`: the whole output (--output-format json, agent runs) or the last line of type
     "result" (stream-json, the chat). ValueError if there is none."""

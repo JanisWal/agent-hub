@@ -184,12 +184,14 @@ class Watch:
         self.paused = False
         self.reason = ""
         self.waiting = ""
+        self.meter = launcher.UsageMeter()   # output tokens so far, for the hub's budget
         self.lock = threading.Lock()
 
     def line(self, line: str) -> None:
         with self.lock:
             self.last_output = self.clock()
             self.waiting += self.adapter.thought(line)
+            self.meter.feed(line)
 
     def _docker(self, *args: str) -> bool:
         return self.runner.docker([*args, self.name]) == 0
@@ -203,9 +205,11 @@ class Watch:
             self.last_alive = now
             with self.lock:
                 text, self.waiting = self.waiting, ""
+                used = self.meter.tokens_out
             self.runner.tickets.touch(self.ticket)
             try:
-                state = self.runner.api.call("POST", f"/runner/runs/{self.run_id}/alive", thoughts=text).get("state")
+                state = self.runner.api.call("POST", f"/runner/runs/{self.run_id}/alive", thoughts=text,
+                                             used=str(used)).get("state")
             except (OSError, ValueError):
                 state = None                       # the hub restarts: go on, it hears from us again in a moment
             if state == "stop":

@@ -483,6 +483,8 @@ WHY_TEXT = {
     "merge": "The finished change could not be taken into the project's main version: the server's step failed. "
              "again tries the same step once more.",
     "old": "The task is from before the agents' chain was rebuilt (no approvals any more).",
+    "budget": "The task used the token budget the server allows for it; its last run was ended with its work saved. "
+              "again gives it a fresh budget.",
 }
 
 

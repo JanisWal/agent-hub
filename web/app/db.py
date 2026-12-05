@@ -443,7 +443,8 @@ NEW_COLUMNS = {
                     "asks": "INTEGER NOT NULL DEFAULT 0",      # questions of the roles that held it
                     "retried": "INTEGER NOT NULL DEFAULT 0",   # the stage ran once more after a failed or stopped run
                     "resume": "TEXT NOT NULL DEFAULT ''",      # what the next run is told after a run that stopped or failed
-                    "hint": "TEXT NOT NULL DEFAULT ''"},       # the user's hint for the programmer ("again")
+                    "hint": "TEXT NOT NULL DEFAULT ''",        # the user's hint for the programmer ("again")
+                    "budget_from": "INTEGER NOT NULL DEFAULT 0"},   # usage rows up to this id are not in its budget (budget.py)
     "files": {"parts": "TEXT NOT NULL DEFAULT ''",           # one flag per chunk of an unfinished upload (files.py)
               "trashed_at": "INTEGER",                       # when it went into the trash (files.py, TRASH_DAYS)
               "parent_id": "INTEGER",                        # the folder it lies in; NULL = top of its area (18.11.2026)

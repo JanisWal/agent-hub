@@ -28,6 +28,10 @@ CHOICES = {
     "run_max_hours": (1, 2, 4, 8, 12),
     "test_minutes": (5, 10, 20, 40),                 # the project's own tests (hub-test.sh, no AI)
     "chat_minutes": (3, 5, 10, 20),                  # time of one chat answer
+    # Token budget of agent work, output tokens in thousands, 0 = none (budget.py): one task at effort "medium" (scaled
+    # by its level) and one user per day (pulls "pause AIs"). The defaults are a generous guess, not a measurement.
+    "budget_task_k": (0, 500, 1000, 2000, 5000, 10000),
+    "budget_day_k": (0, 2000, 5000, 10000, 20000, 50000),
     "view_mb": (200, 500, 1000, 5000),               # the user's files copied for one job (runner/view.py)
     "agent_browser": (0, 1),                         # the agents' test browser (runner/hub_browser.js)
     "backup_hour": tuple(range(24)),                 # the regular backup, server time (backups.py, 27.11.2026)
@@ -37,6 +41,7 @@ CHOICES = {
 AI_REST, EXPORT_MB = CHOICES["ai_rest"], CHOICES["export_mb"]
 DEFAULTS = {"upload_parallel": 6, "upload_request_mb": 32, "ai_parallel": 1, "ai_rest": 30, "export_mb": 25,
             "run_memory_mb": 480, "run_cpus": 2, "run_pids": 512, "run_silence_minutes": 15, "run_max_hours": 4, "test_minutes": 10, "chat_minutes": 3, "view_mb": 200,
+            "budget_task_k": 2000, "budget_day_k": 20000,
             "agent_browser": 1, "backup_hour": 3, "backup_minute": 0, "backup_days": 127}
 
 

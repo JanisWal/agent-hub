@@ -368,10 +368,22 @@ class WatchTest(unittest.TestCase):
     def test_it_tells_the_hub_keeps_the_ticket_and_hands_over_the_thoughts(self):
         self.watch.line("thinking about it\n")
         self.assertTrue(self.at(1))
-        self.assertEqual(self.posts[0], ("/runner/runs/9/alive", {"thoughts": "thinking about it "}))
+        self.assertEqual(self.posts[0], ("/runner/runs/9/alive", {"thoughts": "thinking about it ", "used": "0"}))
         self.assertEqual(self.touched, ["hubrun-x"])
         self.assertTrue(self.at(5))
         self.assertEqual(len(self.posts), 1)                                  # every ALIVE_EVERY seconds only
+
+    def test_it_tells_the_output_tokens_so_far_each_message_once(self):
+        message = {"type": "assistant", "message": {"id": "m1", "usage": {"output_tokens": 120}}}
+        self.watch.line(json.dumps(message) + "\n")
+        self.watch.line(json.dumps(message) + "\n")                          # the same message again: counted once
+        message["message"] = {"id": "m2", "usage": {"output_tokens": 30}}
+        self.watch.line(json.dumps(message) + "\n")
+        self.at(1)
+        self.assertEqual(self.posts[-1][1]["used"], "150")
+        self.watch.line(json.dumps({"usage_so_far": {"tokens_in": 9, "tokens_out": 400}}) + "\n")   # an entry script
+        self.at(20)
+        self.assertEqual(self.posts[-1][1]["used"], "400")
 
     def test_a_standstill_ends_it_output_keeps_it_going(self):
         for second in range(10, 290, 10):

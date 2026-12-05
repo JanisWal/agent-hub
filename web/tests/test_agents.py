@@ -245,6 +245,34 @@ class ChainTest(Base):
         self.assertTrue(agents.finish_run(job.run_id, "done", change=CHANGE, committed=True))   # nothing was lost
         self.assertIn("thinking", agents.task_runs(self.a.id, self.task().id)[0].thoughts)
 
+    def test_a_task_over_its_token_budget_waits_for_the_user_and_go_on_gives_a_fresh_one(self):
+        from app import serversettings
+        serversettings.set_choice("budget_task_k", 500, serversettings.CHOICES["budget_task_k"])
+        serversettings.set_choice("budget_day_k", 0, serversettings.CHOICES["budget_day_k"])
+        self.connect(self.a)
+        job = agents.claim_next()
+        self.assertEqual(agents.alive(job.run_id, used=100000), "run")
+        limit = agents.budget.task_limit(job.effort)
+        self.assertEqual(agents.alive(job.run_id, used=limit), "stop")       # live from the stream, before the end
+        self.assertEqual((self.task().hold, self.task().hold_why), ("decision", "budget"))
+        agents.finish_run(job.run_id, "stopped", "ended", tokens_out=limit, change=CHANGE)   # its work stays
+        self.assertEqual(self.task().hold_why, "budget")
+        self.assertTrue(agents.decide(self.a.id, self.task().id, "again"))
+        nxt = agents.claim_next()
+        self.assertEqual(nxt.role, "programmer")
+        self.assertEqual(agents.alive(nxt.run_id, used=100), "run")         # the old tokens do not count any more
+
+    def test_the_day_budget_pulls_the_brake_once_a_day(self):
+        from app import serversettings
+        serversettings.set_choice("budget_task_k", 0, serversettings.CHOICES["budget_task_k"])
+        serversettings.set_choice("budget_day_k", 2000, serversettings.CHOICES["budget_day_k"])
+        self.connect(self.a)
+        job = agents.claim_next()
+        self.assertEqual(agents.alive(job.run_id, used=1000), "run")
+        self.assertEqual(agents.alive(job.run_id, used=2000000), "pause")    # frozen, not ended
+        agents.set_paused(self.a.id, False)                                  # the user lets it go on today
+        self.assertEqual(agents.alive(job.run_id, used=2500000), "run")
+
     def test_the_next_run_is_told_which_files_are_already_changed(self):
         self.connect(self.a)
         first = agents.claim_next()

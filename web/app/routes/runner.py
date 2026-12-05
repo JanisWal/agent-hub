@@ -69,9 +69,10 @@ def finish(run_id: int, result: str = Form(""), report: str = Form(""), tokens_i
 
 
 @router.post("/runs/{run_id}/alive")
-def run_alive(run_id: int, thoughts: str = Form("")):
-    """A run is still going: what its AI wrote meanwhile; the answer says run, pause or stop (agents.alive)."""
-    return ok(state=agents.alive(run_id, thoughts[:20000]))
+def run_alive(run_id: int, thoughts: str = Form(""), used: int = Form(0)):
+    """A run is still going: what its AI wrote meanwhile and the output tokens it used so far; the answer says run,
+    pause or stop (agents.alive)."""
+    return ok(state=agents.alive(run_id, thoughts[:20000], used=used))
 
 
 @router.post("/hello")

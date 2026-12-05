@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 
 from . import (ai_link, aichoice, board, catalog, credentials, db, devgate, failures, files, memory, models, prompts, questions,
                reply, serversettings, todos, toolcheck, workflow)
+from . import budget
 from . import usage as ledger   # the module; usage() below is this module's view for the roles' tabs
 
 # Models and effort levels come from catalog.py, kept per role AND per AI ("model.<role>.<provider>"),
@@ -412,6 +413,8 @@ def _enter(conn: sqlite3.Connection, user_id: int, task_id: int, step: workflow.
     old = _task_row(conn, task_id)
     ended = step.stage in workflow.ENDS
     decided = step.hold == "" and old["hold"] == "decision"      # the user decided: fresh counts
+    if decided and old["hold_why"] == "budget":
+        budget.restart(conn, task_id)                             # "go on" after a budget stop: a fresh budget
     fresh_stage = step.stage != old["stage"] or decided           # a new stage (or a decision) may be retried again
     conn.execute(
         "UPDATE agent_tasks SET stage = ?, hold = ?, hold_why = ?, returns = ?, manual_check = ?, finished_at = ?,"
@@ -544,19 +547,40 @@ def _brief_prompt(conn: sqlite3.Connection, job: Job, run: sqlite3.Row) -> str:
     return prompts.explain(conn, job)
 
 
-def alive(run_id: int, thoughts: str = "", now: int | None = None) -> str:
+def alive(run_id: int, thoughts: str = "", now: int | None = None, used: int = 0) -> str:
     """Runner: a run is still going (every few seconds). Keeps what its AI wrote meanwhile (only shown, never context)
     and says what the run should do: "run", "pause" (its user paused the agents) or "stop" (the run is over for the
-    hub: its task was cancelled or it was given up)."""
+    hub: its task was cancelled or it was given up). `used`: output tokens the run used so far (from its stream):
+    a task over its budget stops and waits for the user (budget.py), a user over the day's budget gets "pause AIs"."""
     now = int(now if now is not None else time.time())
     with db.connect() as conn:
-        row = conn.execute("SELECT r.task_id FROM agent_runs r WHERE r.id = ? AND r.status = 'running'",
-                           (run_id,)).fetchone()
+        row = conn.execute("SELECT r.task_id, r.effort, r.purpose FROM agent_runs r WHERE r.id = ? AND"
+                           " r.status = 'running'", (run_id,)).fetchone()
         if row is None:
             return "stop"
         conn.execute("UPDATE agent_runs SET alive_at = ?, thoughts = substr(thoughts || ?, -?) WHERE id = ?",
                      (now, thoughts or "", MAX_THOUGHTS, run_id))
-        return "pause" if paused_in(conn, _owner(conn, row["task_id"])) else "run"
+        user_id = _owner(conn, row["task_id"])
+        if row["purpose"] == "work" and _over_budget(conn, user_id, row["task_id"], row["effort"], used, now):
+            return "stop"
+        if budget.over_day(conn, user_id, used, now) and not paused_in(conn, user_id):
+            _put(conn, user_id, PAUSED, str(now))     # the emergency brake: nothing is ended, nothing new starts
+        return "pause" if paused_in(conn, user_id) else "run"
+
+
+def _over_budget(conn: sqlite3.Connection, user_id: int, task_id: int, effort: str, used: int, now: int) -> bool:
+    """The task used its token budget: it waits for the user's decision; the running run is ended, its work stays."""
+    limit = budget.task_limit(effort)
+    if not limit or budget.task_spent(conn, task_id, used) < limit:
+        return False
+    task = _task_row(conn, task_id)
+    if task["hold"] or task["stage"] not in OPEN:
+        return False
+    conn.execute("UPDATE agent_tasks SET resume = ? WHERE id = ?",
+                 (prompts.resume_note("was ended", "token budget used", task["diff_stat"])[:2000], task_id))
+    _enter(conn, user_id, task_id, workflow.decision(task["stage"], task["returns"], bool(task["manual_check"]),
+                                                     "budget"), now)
+    return True
 
 
 def requeue_running(now: int | None = None) -> int:
