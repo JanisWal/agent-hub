@@ -121,8 +121,12 @@ async def handle(process: asyncssh.SSHServerProcess):
         process.stdout.write("boot ok\n")
     elif command.startswith("sudo -S"):
         password = (await process.stdin.readline()).strip()
-        if password != "pw" or SETTINGS["sudo_s_refuses"]:
-            process.stderr.write("sudo: a password is required\n")
+        if password != "pw":                                 # what sudo says to a wrong password
+            process.stderr.write("Sorry, try again.\nsudo: 1 incorrect password attempt\n")
+            process.exit(1)
+            return
+        if SETTINGS["sudo_s_refuses"]:
+            process.stderr.write("Sorry, user u is not allowed to execute '/usr/bin/apt-get' as root on test.\n")
             process.exit(1)
             return
     process.exit(0)
@@ -445,7 +449,9 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
     async def test_comfort_needs_the_right_rights_and_a_debian_family_device(self):
         SETTINGS["sudo_n_refuses"] = True                                             # no password, and sudo wants one
         self.assertEqual((await self.ask("comfort", self.device()))[0]["error"], "sudo")
-        SETTINGS["sudo_s_refuses"] = True                                             # a password sudo does not accept
+        self.assertEqual((await self.ask("comfort", self.device(), wrapped=await self.wrapped("typo")))[0]["error"],
+                         "sudo_password")                                             # a typo: the page asks again
+        SETTINGS["sudo_s_refuses"] = True                                             # the right password, but no sudo
         self.assertEqual((await self.ask("comfort", self.device(), wrapped=await self.wrapped("pw")))[0]["error"], "sudo")
         SETTINGS["sudo_s_refuses"] = False
         SETTINGS["os"] = ALPINE
