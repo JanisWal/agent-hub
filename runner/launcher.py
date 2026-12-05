@@ -304,6 +304,13 @@ def checked(raw) -> dict:
     return out
 
 
+def with_env(command: list[str], env: dict[str, str]) -> list[str]:
+    """The `docker run` command with further environment for the container (each value given by the runner itself)."""
+    at = command.index("run") + 1
+    extra = [part for key, value in env.items() for part in ("-e", f"{key}={value}")]
+    return [*command[:at], *extra, *command[at:]]
+
+
 def apply_limits(command: list[str], limits: dict) -> list[str]:
     """The `docker run` of a job with the owner's memory, processor cores, process count and /tmp size (a quarter of
     the memory, at least what it was). Only the options before the image are touched, never the program's own."""

@@ -22,6 +22,7 @@ only here), HUB_TICKETS_DIR (the folder in memory shared with the egress proxy).
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import tarfile
@@ -36,6 +37,10 @@ import threading
 from contextlib import contextmanager
 
 from . import adapters, apikeys, codex, custom, jobnet, launcher, login, mistral, models, sealbox, tokens, view, workspace
+
+# The ticket of a run that may work on devices (web/app/devgate.py) and where it takes it (runner/devgate.py).
+DEVICE_TICKET = re.compile(r"hubdev-[A-Za-z0-9_-]{43}")
+DEVICE_URL = "http://devgate:3134"
 
 LOGIN_TIMEOUT_AFTER_CODE = 90   # seconds Claude Code gets to accept the code
 LINK_TIMEOUT = 30               # seconds until the sign-in prints its link
@@ -766,6 +771,9 @@ class Runner:
                                           images=job.get("images") is True, route=job.get("route"),
                                           hub_tools=job.get("hub_tools") or [], credential=way)
             command = launcher.apply_limits(command, limits)
+            devices = job.get("devices") or {}
+            if role == "programmer" and DEVICE_TICKET.fullmatch(str(devices.get("ticket", ""))):   # devices opened for the AI
+                command = launcher.with_env(command, {"HUB_DEVICE_TICKET": devices["ticket"], "HUB_DEVICE_URL": DEVICE_URL})
             watch = Watch(self, run_id, ticket, adapter, launcher.job_name("run", run_id), limits)
             with self._networked(command) as command:
                 output, code, stopped = self.run_agent(command, prompt, watch)

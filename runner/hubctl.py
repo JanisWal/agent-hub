@@ -58,7 +58,7 @@ SETTING_KEYS = ("HUB_BASE_URL", "RESEND_API_KEY", "MAIL_FROM", "TUNNEL_TOKEN")
 # set up itself (address, tunnel, mail).
 DATA_KEYS = tuple(key for key in SECRET_KEYS if key not in SETTING_KEYS)
 TOP = ("manifest.json", "database/", "files/", "repos/", "logins/", "secrets.env")
-SERVICES = ("web", "runner", "egress", "broker")   # restarted or stopped; the gate (maintenance page) and the tunnel stay
+SERVICES = ("web", "runner", "egress", "broker", "devgate")   # restarted or stopped; the gate (maintenance page) and the tunnel stay
 WEB_UID = 9000                                     # compose.yml: the web service owns the data folder
 KEEP_DAILY, KEEP_WEEKLY = 7, 4                     # the newest 7 and 4 more from Sundays (both kinds together)
 KEEP_BEFORE_DAYS = 7                               # the state before a put-back backup, for going back
