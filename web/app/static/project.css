@@ -372,7 +372,7 @@ dialog.archive-day[open] { display: flex; flex-direction: column; width: min(760
 .m-files .file-trash-mode.armed:hover { color: var(--on-danger); }
 /* A shift click marks files: the row is lit in green, and the trash circle changes its job from the
    switch "do not ask" (red) to "delete everything marked" (green, with a label that says how many). */
-.file-row.selected { border-color: var(--go); background: color-mix(in srgb, var(--go) 16%, var(--glass)); box-shadow: 0 0 0 1px var(--go), var(--file-soft); }
+.file-row.selected { border-color: var(--go); background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 16%, transparent), transparent 60%), color-mix(in srgb, var(--go) 16%, var(--glass)); box-shadow: inset 0 1px 0 var(--highlight), 0 0 0 1px var(--go), 0 6px 16px color-mix(in srgb, var(--go) 22%, transparent); }
 .file-row.selected .file-tile { border-color: var(--go); color: var(--go); }
 .m-files .file-trash-mode.bulk, .m-files .file-trash-mode.bulk:hover { color: var(--on-go); background: var(--go); border-color: color-mix(in srgb, var(--go) 70%, white); box-shadow: 0 0 0 3px color-mix(in srgb, var(--go) 32%, transparent), 0 0 20px color-mix(in srgb, var(--go) 65%, transparent); }
 .m-files .file-expand .ic-collapse { display: none; }
@@ -732,7 +732,8 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
    container, so a narrow window drops the tree and the date like the tile does. */
 .dw-files-head { display: flex; align-items: center; gap: 8px; }
 .dw-files-head .file-crumbs { flex: 1; min-width: 0; }
-.dw-upload { display: inline-grid; place-items: center; cursor: pointer; }
+.dw-upload { display: inline-grid; place-items: center; box-sizing: border-box; margin: 0; padding: 0; cursor: pointer; }
+.file-crumbs .dw-path { flex: 1; min-width: 0; min-height: 28px; margin: 0; padding: 0 10px; border: 0; border-radius: calc(9px * var(--round)); background: none; box-shadow: none; font-family: var(--font-mono); font-size: 0.8rem; color: var(--text); }
 .dw-explorer { container-type: inline-size; }
 .dw-explorer .file-scroll { max-height: none; }
 .dw-explorer .file-body.dropping .file-scroll { border-radius: calc(14px * var(--round)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 40%, transparent); }
@@ -750,7 +751,7 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .dw-history strong { display: block; font-size: 0.92rem; }
 .dw-history small { color: var(--muted); font-size: 0.8rem; overflow-wrap: anywhere; }
 .dw-status { margin-top: -2px; }
-@media (pointer: coarse) { .dw-side input, .dw-connect input, .dw-editor textarea, .dw-inline, .wiz-step input { font-size: 16px; } }
+@media (pointer: coarse) { .dw-side input, .dw-connect input, .file-crumbs .dw-path, .dw-editor textarea, .dw-inline, .wiz-step input { font-size: 16px; } }
 @media (max-width: 900px) {
   .dw-body { display: flex; flex-direction: column; overflow-y: auto; }
   .dw-side { flex: none; overflow: visible; margin: 0; padding: 0; }
@@ -831,7 +832,7 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .file-crumbs::-webkit-scrollbar { display: none; }
 .file-crumbs button { flex: none; min-height: 28px; padding: 0 10px; border-radius: calc(9px * var(--round)); background: none; border: 0; box-shadow: none; font-size: 0.8rem; font-weight: 600; color: var(--muted); transition: color 0.2s; }
 .file-crumbs button:hover { color: var(--text); transform: none; }
-.file-crumbs button[aria-current] { color: var(--text); background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 22%, transparent), transparent 60%), color-mix(in srgb, var(--accent) 38%, var(--glass)); box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent), inset 0 1px 0 var(--highlight); }
+.file-crumbs button[aria-current], .file-tree .tree-place[aria-current] { color: var(--text); background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 22%, transparent), transparent 60%), color-mix(in srgb, var(--accent) 38%, var(--glass)); box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 28%, transparent), inset 0 1px 0 var(--highlight); }
 .file-crumbs button + button:not(.file-up-level)::before { content: "›"; margin-right: 7px; color: var(--muted); }
 .file-crumbs .file-up-level + button:not(.file-up-level)::before { content: none; }   /* nothing between arrow and root */
 .file-crumbs .file-up-level { display: grid; place-items: center; width: 30px; padding: 0; }
@@ -847,8 +848,7 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 .file-tree ul { list-style: none; margin: 0; padding: 0; }
 .file-tree .tree-line { display: flex; align-items: center; gap: 2px; padding-left: calc(var(--depth, 0) * 16px); }
 .file-tree .tree-place { display: flex; flex: 1; min-width: 0; align-items: center; justify-content: flex-start; gap: 8px; min-height: 34px; padding: 0 8px; border-radius: calc(8px * var(--round)); border: 0; background: none; box-shadow: none; color: var(--text); font-size: 0.86rem; font-weight: 600; text-align: left; }
-.file-tree .tree-place:hover { transform: none; background: color-mix(in srgb, var(--glass) 70%, transparent); }
-.file-tree .tree-place[aria-current] { background: color-mix(in srgb, var(--accent) 30%, var(--glass)); }
+.file-tree .tree-place:hover:not([aria-current]) { transform: none; background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 14%, transparent), transparent 70%), color-mix(in srgb, var(--glass) 85%, transparent); box-shadow: inset 0 1px 0 var(--highlight), 0 2px 8px color-mix(in srgb, var(--shade) 12%, transparent); }
 .file-tree .tree-place span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-tree .tree-place svg { flex: none; color: var(--muted); }
 .file-tree .tree-folder svg { color: var(--accent); }
