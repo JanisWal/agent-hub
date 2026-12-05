@@ -125,6 +125,28 @@ def device_ai(device_id: int, actions: list[str] = Form([]), ai_password: str = 
     return ok() if devices.set_ai(user.id, device_id, actions, ai_password == "1") else fail(404)
 
 
+@router.post("/devices/{device_id}/ai-shell")
+def device_ai_shell(request: Request, device_id: int, mode: str = Form("0"), password: str = Form(""),
+                    user: users.User = Depends(api_user)):
+    """Whether the AI may work on the device in a programmer run: commands and files, as its user and never as root. Off
+    needs nothing, on needs the password (the AI then acts with the rights of that user). 400 with why not: unknown (test the
+    connection first), root, wide (the user has Docker or sudo rights: mode 2 says yes to that) or plain."""
+    if devices.get(user.id, device_id) is None:
+        return fail(404)
+    mode = _given(mode, "0")
+    if mode not in ("0", "1", "2"):
+        return _bad("bad")
+    if mode != "0":
+        refused = reauth(request, user, _given(password, ""))
+        if refused is not None:
+            return refused
+    problem = devices.set_ai_shell(user.id, device_id, int(mode))
+    if problem:
+        return fail(404) if problem == "none" else _bad(problem)
+    devices.log(device_id, user.id, "ai_shell", {"0": "off", "1": "on", "2": "wide"}[mode])
+    return ok()
+
+
 def _info(device: devices.Device, lang: str) -> dict:
     now = int(time.time())
     return {"id": device.id, "name": device.name, "kind": device.kind, "hostname": device.hostname, "ip": device.ip,
@@ -134,6 +156,7 @@ def _info(device: devices.Device, lang: str) -> dict:
             "host_fp": device.host_fp, "pinned_ip": device.pinned_ip, "os_family": device.os_family,
             "os_name": device.os_name, "sudo_ok": device.sudo_ok, "lan_ok": device.lan_ok,
             "ai_actions": list(device.ai_actions), "ai_password": device.ai_password,
+            "ai_shell": device.ai_shell, "ai_risk": device.ai_risk,
             "actions": list(device.actions), "updates": devices.updates_pending(device, now),
             "reboot_needed": device.reboot_needed, "checked_at": device.checked_at,
             "sudoers": device_profiles.sudoers(device.os_family, device.ssh_user) if device.os_family else "",
@@ -223,7 +246,7 @@ def device_test(device_id: int, user: users.User = Depends(api_user)):
         devices.log(device_id, user.id, "test", json.loads(answer.body).get("error", "failed"))
         return answer
     devices.set_system(user.id, device_id, answer.get("family", ""), answer.get("name", ""), answer.get("sudo"),
-                       mac=answer.get("mac", ""))
+                       mac=answer.get("mac", ""), ai_risk=answer.get("ai_risk", ""))
     devices.log(device_id, user.id, "test", "ok", answer.get("name", ""))
     _online[device_id] = (time.time(), True)
     return ok(family=answer.get("family", ""), name=answer.get("name", ""), sudo=answer.get("sudo"))

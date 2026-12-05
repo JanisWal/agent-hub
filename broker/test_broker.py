@@ -470,6 +470,17 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         for bad in ("", "  ", "a\x00b", 5):
             self.assertEqual((await run(bad))[0]["error"], "bad", repr(bad))
 
+    async def test_the_test_tells_what_the_user_could_give_the_ai(self):
+        risk = lambda: self.ask("test", self.device())
+        self.assertEqual((await risk())[0]["ai_risk"], "none")
+        SETTINGS["groups"] = "pi docker"
+        self.assertEqual((await risk())[0]["ai_risk"], "wide")
+        SETTINGS["groups"] = "pi"
+        SETTINGS["sudo_all"] = True
+        self.assertEqual((await risk())[0]["ai_risk"], "wide")
+        SETTINGS["uid"] = "0"
+        self.assertEqual((await risk())[0]["ai_risk"], "root")
+
     async def test_the_ai_needs_the_switch_the_ai_route_a_key_and_a_system_that_is_not_windows(self):
         ask = lambda **kw: self.ask("ai_exec", kw.pop("device", self.ai()), command="echo hi", **kw)
         self.assertEqual((await ask(device=self.device(), origin="ai"))[0]["error"], "not_allowed")     # the owner did not switch it on

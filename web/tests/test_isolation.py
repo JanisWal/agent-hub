@@ -104,6 +104,7 @@ class IsolationTest(unittest.TestCase):
                      lambda: device_routes.device_hostkey(mine.id, user=self.b),
                      lambda: device_routes.device_test(mine.id, user=self.b),
                      lambda: device_routes.device_keygen(mine.id, user=self.b),
+                     lambda: device_routes.device_ai_shell(__import__("types").SimpleNamespace(cookies={"session": "x"}, headers={}, client=__import__("types").SimpleNamespace(host="10.0.0.9")), mine.id, "0", "", user=self.b),
                      lambda: device_routes.device_comfort(mine.id, "", user=self.b),
                      lambda: device_routes.device_granted(__import__("types").SimpleNamespace(cookies={"session": "x"}), mine.id, user=self.b),
                      lambda: device_routes.device_setup_key(mine.id, "{}", user=self.b),

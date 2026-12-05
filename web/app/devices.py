@@ -92,6 +92,8 @@ class Device:
     has_password: bool = False  # a password for the human is stored (sealed); `has_key`: a key for the AI
     ts_ip: str = ""             # its address in the owner's Tailscale network, if the hub brought it in
     ts_waiting: bool = False    # a key was given out, the device has not been found yet
+    ai_shell: int = 0           # the AI may work on the device (commands, files): 0 off, 1 on, 2 on with wide rights (set_ai_shell)
+    ai_risk: str = ""           # what the last test found about its user: "" unknown, "none", "wide" (Docker, sudo) or "root"
 
     @property
     def icon(self) -> str:
@@ -136,7 +138,7 @@ def _to_device(row: sqlite3.Row) -> Device:
                   tuple(a for a in row["ai_actions"].split(",") if a in AI_CHOICES), bool(row["ai_password"]),
                   row["updates_found"], row["updates_at"], bool(row["reboot_needed"]), row["checked_at"], row["ip_hint"],
                   row["mac"], row["picture"], row["icon_ai"], bool(row["pass_enc"]), row["ts_ip"],
-                  bool(row["ts_name"]) and not row["ts_ip"])
+                  bool(row["ts_name"]) and not row["ts_ip"], row["ai_shell"], row["ai_risk"])
 
 
 def _clean(name: str, hostname: str, description: str, kind: str = "other", ip: str = "", ssh_user: str = "",
@@ -298,7 +300,8 @@ def payload(user_id: int, device_id: int, origin: str = "human") -> dict | None:
     return {"id": row["id"], "user_id": user_id, "host": row["hostname"], "ip": row["ip"], "port": row["ssh_port"],
             "user": row["ssh_user"], "secret": row["key_enc"], "password": password, "host_key": row["host_key"],
             "pinned_ip": row["pinned_ip"], "lan_ok": bool(row["home"]), "family": row["os_family"],
-            "ai_password": bool(row["ai_password"]), "ts_ip": row["ts_ip"]}
+            "ai_password": bool(row["ai_password"]), "ts_ip": row["ts_ip"],
+            "ai_shell": origin == "ai" and row["ai_shell"] >= 1, "ai_shell_wide": origin == "ai" and row["ai_shell"] == 2}
 
 
 # --- the owner's Tailscale network (tailnet.py): what a device carries of it. Only the hub writes these. --------------
@@ -402,7 +405,7 @@ def forget_host(user_id: int, device_id: int) -> bool:
 
 
 def set_system(user_id: int, device_id: int, family: str, name: str, sudo_ok: bool | None,
-               now: int | None = None, mac: str = "") -> bool:
+               now: int | None = None, mac: str = "", ai_risk: str = "") -> bool:
     """What the connection test found: the system (family '' = unknown, then no buttons), whether sudo works and the
     MAC address (kept only if it looks like one; one the user typed is not overwritten by an empty one)."""
     family = family if family in device_profiles.FAMILIES else ""
@@ -415,6 +418,9 @@ def set_system(user_id: int, device_id: int, family: str, name: str, sudo_ok: bo
                       int(now if now is not None else time.time()), device_id))
         if mac:
             conn.execute("UPDATE devices SET mac = ? WHERE id = ?", (mac, device_id))
+        if ai_risk in ("none", "wide", "root"):   # the AI's switch follows what the user can do: root off, wide needs a new yes
+            conn.execute("UPDATE devices SET ai_risk = ?, ai_shell = CASE WHEN ? = 'root' THEN 0 WHEN ? = 'wide' AND ai_shell = 1 THEN 0"
+                         " ELSE ai_shell END WHERE id = ?", (ai_risk, ai_risk, ai_risk, device_id))
     return True
 
 
@@ -605,6 +611,26 @@ def set_ai(user_id: int, device_id: int, actions, ai_password: bool) -> bool:
         conn.execute("UPDATE devices SET ai_actions = ?, ai_password = ? WHERE id = ?",
                      (chosen, int(bool(ai_password)), device_id))
     return True
+
+
+def set_ai_shell(user_id: int, device_id: int, mode: int) -> str:
+    """Switch the AI's work on the device (commands and files in a programmer run) off (0), on (1) or on although its user
+    has wide rights (2: Docker or an unrestricted sudo). Returns "" when done, else why not: "none" (no such device),
+    "unknown" (the test has not looked at the user yet), "root" (a root user: never), "wide" (needs mode 2), "plain" (mode
+    2 only fits a wide user) or "bad". The AI never works as root."""
+    if mode not in (0, 1, 2):
+        return "bad"
+    with db.connect() as conn:
+        row = _owned(conn, user_id, device_id)
+        if row is None:
+            return "none"
+        if mode:
+            risk = row["ai_risk"]
+            wrong = {"": "unknown", "root": "root"}.get(risk) or ("wide" if risk == "wide" and mode == 1 else "plain" if risk == "none" and mode == 2 else "")
+            if wrong:
+                return wrong
+        conn.execute("UPDATE devices SET ai_shell = ? WHERE id = ?", (mode, device_id))
+    return ""
 
 
 def set_updates(user_id: int, device_id: int, found: int | None = None, reboot: bool | None = None,

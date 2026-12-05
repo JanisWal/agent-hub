@@ -339,13 +339,15 @@ async def op_test(device: dict, args: dict) -> dict:
             _, found = await run(conn, profiles.mac_command(family), "", 20)
             mac = profiles.find_mac(found)
         sudo = None
+        risk = ""
         if family and family != "windows":
             if secret:
                 code, out = await run(conn, "{sudo}true", secret, 20)
             else:
                 code, out = await run(conn, profiles.SUDO_TEST, "", 20)
             sudo = code == 0
-    return {"family": family, "name": name, "sudo": sudo, "mac": mac}
+            risk = await _ai_risk(conn)
+    return {"family": family, "name": name, "sudo": sudo, "mac": mac, "ai_risk": risk}
 
 
 async def _action(device: dict, action: str) -> dict:
@@ -623,17 +625,23 @@ def _ai_device(device: dict) -> dict:
     return dict(device, password="")                  # never the human's password
 
 
+async def _ai_risk(conn) -> str:
+    """What the AI would get as this user: "root" (uid 0: refused), "wide" (Docker or an unrestricted sudo) or "none"."""
+    _, uid = await run(conn, "id -u", "", 20)
+    if uid.strip() == "0":
+        return "root"
+    _, groups = await run(conn, "id -nG", "", 20)
+    code, _ = await run(conn, "sudo -n /usr/bin/true", "", 20)
+    return "wide" if "docker" in groups.split() or code == 0 else "none"
+
+
 async def _ai_guard(conn, device: dict) -> None:
     """The AI works as the device's user and must not be root: uid 0 is refused, Docker or an unrestricted sudo only with
     the owner's yes."""
-    _, uid = await run(conn, "id -u", "", 20)
-    if uid.strip() == "0":
+    risk = await _ai_risk(conn)
+    if risk == "root":
         raise BrokerError("root_user")
-    if device.get("ai_shell_wide") is True:
-        return
-    _, groups = await run(conn, "id -nG", "", 20)
-    code, _ = await run(conn, "sudo -n /usr/bin/true", "", 20)
-    if "docker" in groups.split() or code == 0:
+    if risk == "wide" and device.get("ai_shell_wide") is not True:
         raise BrokerError("root_like")
 
 

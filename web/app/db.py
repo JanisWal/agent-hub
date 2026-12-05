@@ -467,6 +467,9 @@ NEW_COLUMNS = {
                 "pinned_ip": "TEXT NOT NULL DEFAULT ''", "os_family": "TEXT NOT NULL DEFAULT ''",
                 "os_name": "TEXT NOT NULL DEFAULT ''", "sudo_ok": "INTEGER", "lan_ok": "INTEGER NOT NULL DEFAULT 0",
                 "ai_actions": "TEXT NOT NULL DEFAULT ''", "ai_password": "INTEGER NOT NULL DEFAULT 0",
+                # the AI may work on the device (commands, files): 0 off, 1 on, 2 on although the user has wide rights (Docker,
+                # sudo); `ai_risk` what the last test found: '' unknown, none, wide or root (devices.set_ai_shell)
+                "ai_shell": "INTEGER NOT NULL DEFAULT 0", "ai_risk": "TEXT NOT NULL DEFAULT ''",
                 "updates_found": "INTEGER NOT NULL DEFAULT 0", "updates_at": "INTEGER",
                 "reboot_needed": "INTEGER NOT NULL DEFAULT 0", "checked_at": "INTEGER",
                 "ip_hint": "TEXT NOT NULL DEFAULT ''",    # the address the broker found for the hostname (a suggestion)

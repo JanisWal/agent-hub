@@ -78,6 +78,7 @@
     win.querySelectorAll('#dw-ai input[name="actions"]').forEach(function (box) { box.checked = d.ai_actions.indexOf(box.value) >= 0; });
     $("dw-ai-pass").checked = d.ai_password;
     show($("dw-ai-pass-box"), d.has_password);
+    aiShellFill(d);
     tailnetFill();
     // the form (behind the pencil)
     ["name", "hostname", "ip", "description", "ssh_user", "ssh_port", "mac"].forEach(function (k) {
@@ -260,6 +261,31 @@
     body.append("ai_password", $("dw-ai-pass").checked ? "1" : "");
     UI.post(url("/ai"), body).then(function (answer) { status(answer.ok ? t("saved") : err(answer.error)); });
   }
+  // The AI at work on the device (commands and files in a programmer run, never as root). Switching on needs the password; what
+  // the last test found about the user decides: unknown (test first), root (never), wide (Docker or sudo: a plainer yes).
+  function aiShellFill(d) {
+    var box = $("dw-ai-shell"), note = $("dw-ai-shell-note");
+    box.checked = d.ai_shell > 0;
+    box.disabled = d.ai_risk === "root" || (!d.ai_shell && !d.ai_risk);
+    note.textContent = d.ai_risk === "root" ? t("aiShellRoot") : !d.ai_risk ? t("aiShellTest")
+      : d.ai_shell ? t("aiShellOn") : d.ai_risk === "wide" ? t("aiShellWide") : "";
+    note.hidden = !note.textContent;
+  }
+  $("dw-ai-shell").addEventListener("change", function () {
+    var box = this, wide = current.ai_risk === "wide", on = box.checked;
+    function send(password) {
+      var body = new FormData();
+      body.append("mode", on ? (wide ? "2" : "1") : "0");
+      if (password !== undefined) body.append("password", password);
+      return UI.post(url("/ai-shell"), body);
+    }
+    if (!on) { send().then(function (answer) { if (!answer.ok) box.checked = true; status(answer.ok ? t("saved") : err(answer.error)); load(current.id); }); return; }
+    box.checked = false;
+    UI.askPassword(t("passTitle"), t(wide ? "aiShellWideAsk" : "aiShellAsk"), send).then(function (answer) {
+      if (answer && answer.ok) { status(t("saved")); }
+      load(current.id);
+    });
+  });
   $("dw-ai").addEventListener("change", sendAi);
   $("dw-ai-pass").addEventListener("change", sendAi);
   function confirmThen(text, action) {
