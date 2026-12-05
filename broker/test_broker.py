@@ -48,9 +48,32 @@ class FileKeyServer(FakeServer):
         return any(line.split(b" ")[:2] == mine.split(b" ")[:2] for line in lines)
 
 
+async def really(process: asyncssh.SSHServerProcess, command: str) -> None:
+    """Run a command of the AI for real, here, as sshd would: in a session of its own, output as it comes."""
+    proc = await asyncio.create_subprocess_shell(command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+                                                 stdin=asyncio.subprocess.DEVNULL, start_new_session=True)
+
+    async def pump(source, target):
+        while True:
+            data = await source.read(65536)
+            if not data:
+                return
+            target.write(data.decode("utf-8", "replace"))
+            await target.drain()
+
+    try:
+        await asyncio.gather(pump(proc.stdout, process.stdout), pump(proc.stderr, process.stderr))
+        process.exit(await proc.wait())
+    except (OSError, asyncssh.Error):
+        pass
+
+
 async def handle(process: asyncssh.SSHServerProcess):
     command = process.command or ""
     COMMANDS.append(command)
+    if command.startswith("exec sh -c ") or command.startswith("kill -KILL"):   # the AI's commands, and ending them
+        await really(process, command)
+        return
     if command is None or command == "" or command.startswith("sh -c 'if [ -r"):   # the console: the hub's own command is a shell too
         process.stdout.write("$ ")
         data = (await process.stdin.readline()).strip()   # the server's line editor gives whole lines
@@ -518,10 +541,12 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
     async def test_the_ai_runs_commands_as_the_user_with_limits(self):
         run = lambda command, **a: self.ask("ai_exec", self.ai(), origin="ai", command=command, **a)
         self.assertEqual((await run("echo hallo"))[0], {"ok": True, "exit": 0, "output": "hallo\n", "truncated": False})
-        failed = (await run("fail"))[0]
+        failed = (await run("echo boom >&2; exit 3"))[0]
         self.assertEqual((failed["exit"], failed["output"]), (3, "boom\n"))
-        self.assertIn("CWD:'/srv/my project'", (await run("echo x", cwd="/srv/my project"))[0]["output"])   # the folder is quoted
-        big = (await run("big"))[0]
+        folder = os.path.join(self.tmp.name, "my project")
+        os.mkdir(folder)
+        self.assertEqual((await run("pwd", cwd=folder))[0]["output"].strip(), os.path.realpath(folder))   # quoted
+        big = (await run("head -c 30000 /dev/zero | tr '\\0' x; printf END"))[0]
         self.assertEqual((big["truncated"], len(big["output"]), big["output"].endswith("END")), (True, B.AI_OUTPUT, True))
         self.assertEqual((await run("sleep 3", timeout=1))[0].get("error") or "slept", "slept")   # at least 5 seconds: it ends in time
         flood = (await run("flood"))[0]                                                  # 26 MB: only the end is held
@@ -537,6 +562,43 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
             B.AI_EXEC_TIMEOUT, B.AI_STOP_WAIT = saved
         for bad in ("", "  ", "a\x00b", 5):
             self.assertEqual((await run(bad))[0]["error"], "bad", repr(bad))
+
+    async def test_a_command_that_prints_a_lot_is_held_to_its_end(self):
+        """F4 (05.12.2026): 60 MB of output grew the broker by 117 MB. Only the end is kept while it runs."""
+        saved = B.AI_KEEP
+        B.AI_KEEP = 4096
+        try:
+            answer = (await self.ask("ai_exec", self.ai(), origin="ai",
+                                     command="head -c 3000000 /dev/zero | tr '\\0' y; printf END"))[0]
+        finally:
+            B.AI_KEEP = saved
+        self.assertEqual((answer["exit"], answer["truncated"]), (0, True))
+        self.assertTrue(answer["output"].endswith("yyyEND"))
+        self.assertLessEqual(len(answer["output"]), 4096)
+
+    async def test_a_command_past_its_time_is_really_ended_with_what_it_started(self):
+        """F5 (05.12.2026): after the time limit the command went on on the device though the answer said ended."""
+        marker = os.path.join(self.tmp.name, "child.pid")
+        saved = B.AI_EXEC_TIMEOUT
+        B.AI_EXEC_TIMEOUT = (1, 1, 1)
+        try:
+            answer = (await self.ask("ai_exec", self.ai(), origin="ai",
+                                     command=f"sleep 60 & echo $! > {marker}; wait"))[0]
+        finally:
+            B.AI_EXEC_TIMEOUT = saved
+        self.assertEqual(answer["error"], "timeout")
+        child = int(open(marker).read())
+        def running():   # a killed child nobody waited for stays a zombie: that is not running
+            try:
+                return open(f"/proc/{child}/stat").read().rsplit(")", 1)[1].split()[0] != "Z"
+            except (FileNotFoundError, ProcessLookupError):
+                return False
+        for _ in range(50):
+            if not running():
+                break
+            await asyncio.sleep(0.1)
+        else:
+            self.fail("the command's child still runs")
 
     async def test_the_test_tells_what_the_user_could_give_the_ai(self):
         risk = lambda: self.ask("test", self.device())

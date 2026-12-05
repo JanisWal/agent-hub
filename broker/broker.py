@@ -642,6 +642,11 @@ async def op_setup_key(device: dict, args: dict) -> dict:
 # the AI has no more rights than that user.
 AI_EXEC_TIMEOUT = (300, 5, 900)     # default, least, most seconds of one command
 AI_OUTPUT = 20000                   # characters of a command's output that come back (its end)
+AI_KEEP = 256 * 1024                # bytes of a command's output kept while it runs: only its end, whatever it prints
+# Every command runs in the session sshd opened for it, as its leader, and tells its number first (on stderr), so a
+# command past its time is ended with everything it started (kill on the process group), not left running.
+AI_WRAP = 'printf "HUBPID %s\\n" "$$" >&2; exec sh -c "$1"'
+
 AI_READ = 180000                    # bytes of a file one read returns (base64, so the line stays below MAX_LINE)
 AI_ONCE = 180000                    # bytes one write may bring
 AI_WRITE = 2000000                  # bytes a file may have that is changed with edit
@@ -693,42 +698,6 @@ def _ai_path(args: dict) -> str:
     return path[2:] if path.startswith("~/") else ("." if path == "~" else path)   # relative paths start in the home folder
 
 
-async def _ai_run(conn, command: str, seconds: float) -> tuple[int, str, bool]:
-    """(exit status, end of the output, was there more). Both outputs come in one stream and only its end is held here,
-    whatever the command prints. At the time limit the command is ended on the device (TERM, then KILL, to its process
-    group); "timeout_running" when the device does not confirm that, for it may then go on."""
-    process = await conn.create_process(command, stdin=asyncssh.DEVNULL, stderr=asyncssh.STDOUT, encoding=None)
-    keep, tail, total = AI_OUTPUT * 4, bytearray(), 0      # bytes that surely hold AI_OUTPUT characters
-
-    async def read() -> None:
-        nonlocal total
-        while data := await process.stdout.read(65536):
-            total += len(data)
-            tail.extend(data)
-            del tail[:-keep]
-        await process.wait_closed()
-
-    reading = asyncio.ensure_future(read())
-    try:
-        done, _ = await asyncio.wait({reading}, timeout=seconds)
-        if not done:
-            for name in ("TERM", "KILL"):
-                try:
-                    process.send_signal(name)
-                except (asyncssh.Error, OSError):
-                    break
-                done, _ = await asyncio.wait({reading}, timeout=AI_STOP_WAIT)
-                if done:
-                    break
-            raise BrokerError("timeout" if done else "timeout_running")
-        reading.result()
-    finally:
-        reading.cancel()
-    text = bytes(tail).decode("utf-8", "replace")
-    status = process.exit_status
-    return status if status is not None else 255, text[-AI_OUTPUT:], total > len(tail) or len(text) > AI_OUTPUT
-
-
 async def op_ai_exec(device: dict, args: dict) -> dict:
     """One command of the AI: no terminal, nothing on its input, a time limit, the end of the output back."""
     device = _ai_device(device)
@@ -751,10 +720,59 @@ async def op_ai_exec(device: dict, args: dict) -> dict:
         conn, _ = await connect(device)
         async with conn:
             await _ai_guard(conn, device)
-            status, output, truncated = await _ai_run(conn, command, seconds)
+            code, out, total = await _ai_run(conn, command, seconds)
     finally:
         _ai_busy.discard(key)
-    return {"exit": status, "output": output, "truncated": truncated}
+    text = out.decode("utf-8", "replace")
+    return {"exit": code, "output": text[-AI_OUTPUT:], "truncated": total > len(text[-AI_OUTPUT:].encode("utf-8"))}
+
+
+async def _ai_run(conn, command: str, seconds: int) -> tuple[int, bytes, int]:
+    """Run one command of the AI: (exit code, the end of its output, how many bytes it printed in all). Output is read
+    as it comes and only its last AI_KEEP bytes are kept. Past `seconds` its process group is killed on the device and
+    BrokerError("timeout") follows."""
+    process = await conn.create_process("exec sh -c " + shlex.quote(AI_WRAP) + " hub " + shlex.quote(command),
+                                        stdin=asyncssh.DEVNULL, encoding=None)
+    kept, total, leader, first = bytearray(), [0], [0], bytearray()
+
+    def keep(data: bytes) -> None:
+        total[0] += len(data)
+        kept.extend(data)
+        if len(kept) > AI_KEEP:
+            del kept[:len(kept) - AI_KEEP]
+
+    async def pump(stream, errors: bool) -> None:
+        while True:
+            data = await stream.read(8192)
+            if not data:
+                return
+            if errors and not leader[0]:          # the first line on stderr is the number, not output
+                first.extend(data)
+                if b"\n" not in first and len(first) < 64:
+                    continue
+                line, newline, rest = bytes(first).partition(b"\n")
+                number = line.decode("ascii", "replace").removeprefix("HUBPID ").strip()
+                leader[0] = int(number) if newline and number.isdigit() else -1
+                data = rest if leader[0] > 0 else bytes(first)
+                first.clear()
+            keep(data)
+
+    pumps = asyncio.gather(pump(process.stdout, False), pump(process.stderr, True))
+    try:
+        await asyncio.wait_for(asyncio.shield(pumps), seconds)
+        await asyncio.wait_for(process.wait_closed(), 10)
+    except (asyncio.TimeoutError, TimeoutError):
+        pumps.cancel()
+        if leader[0] > 1:
+            try:
+                await asyncio.wait_for(conn.run(f"kill -KILL -- -{leader[0]} 2>/dev/null || kill -KILL {leader[0]}",
+                                                check=False, stdin=asyncssh.DEVNULL), 10)
+            except (asyncio.TimeoutError, TimeoutError, asyncssh.Error, OSError):
+                pass
+        process.close()
+        raise BrokerError("timeout") from None
+    code = process.exit_status
+    return (code if code is not None else 255), bytes(kept), total[0]
 
 
 async def _ai_sftp(device: dict):
@@ -791,11 +809,24 @@ async def _ai_read_text(sftp, path: str, limit: int) -> tuple[str, int]:
 
 async def _ai_write_text(sftp, path: str, text: str) -> int:
     """Write a file whole and in one step (a new file next to it, then renamed over the old one, which keeps its rights).
-    Through a link the file it points to is written and the link stays. The new file goes again if anything fails."""
+    A link stays a link: its target is written. The new file never stays behind when a step fails."""
     data = text.encode("utf-8")
     if len(data) > AI_WRITE:
         raise BrokerError("too_big")
-    mode, fresh = 0o644, ""
+    try:
+        if stat.S_ISLNK((await sftp.lstat(path)).permissions or 0):
+            path = await sftp.realpath(path)
+    except (asyncssh.SFTPNoSuchFile, FileNotFoundError):
+        pass
+    except (asyncssh.Error, OSError) as exc:
+        raise _sftp_error(exc) from None
+    mode = 0o644
+    try:
+        mode = ((await sftp.stat(path)).permissions or mode) & 0o7777
+    except (asyncssh.SFTPNoSuchFile, FileNotFoundError):
+        pass
+    parent = path.rsplit("/", 1)[0] if "/" in path else ""
+    fresh = f"{path}.hub-{secrets.token_hex(4)}"
     try:
         if await sftp.islink(path):
             path = await sftp.realpath(path)
@@ -806,17 +837,15 @@ async def _ai_write_text(sftp, path: str, text: str) -> int:
         parent = path.rsplit("/", 1)[0] if "/" in path else ""
         if parent:
             await sftp.makedirs(parent, exist_ok=True)
-        fresh = f"{path}.hub-{secrets.token_hex(4)}"
         async with sftp.open(fresh, "wb") as handle:
             await handle.write(data)
         await sftp.chmod(fresh, mode)
         await sftp.posix_rename(fresh, path)
     except (asyncssh.Error, OSError) as exc:
-        if fresh:
-            try:
-                await sftp.remove(fresh)
-            except (asyncssh.Error, OSError):
-                pass
+        try:
+            await sftp.remove(fresh)
+        except (asyncssh.Error, OSError):
+            pass
         raise _sftp_error(exc) from None
     return len(data)
 
