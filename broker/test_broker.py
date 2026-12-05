@@ -429,18 +429,17 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(answer["ok"], answer)
         self.assertFalse(any(c.startswith("sudo") for c in COMMANDS))
 
-    async def test_setup_key_makes_the_console_comfortable_in_the_same_go_with_the_password(self):
+    async def test_setup_key_only_sets_the_key_and_the_same_sealed_password_then_makes_the_console(self):
         port = await self.setup_server()
         device = self.device(port=port, secret="", password="")
-        answer = (await self.ask("setup_key", device, wrapped=await self.wrapped("pw"), comfort=True))[0]
+        wrapped = await self.wrapped("pw")
+        done = (await self.ask("setup_key", device, wrapped=wrapped, comfort=True))[0]      # a flag it no longer knows
+        self.assertTrue(done["ok"], done)
+        self.assertNotIn("comfort", done)
+        self.assertFalse(any("apt-get" in c for c in COMMANDS))                                  # the request stays short
+        answer = (await self.ask("comfort", dict(device, secret=done["sealed"]), wrapped=wrapped))[0]
         self.assertTrue(answer["ok"], answer)
-        self.assertTrue(answer["comfort"]["ok"], answer["comfort"])
-        self.assertEqual(len(answer["comfort"]["packages"]), 6)
-        SETTINGS["sudo_s_refuses"] = True                                             # a user that may not use sudo: the key is set up anyway
-        again = (await self.ask("setup_key", device, wrapped=await self.wrapped("pw"), comfort=True))[0]
-        self.assertTrue(again["ok"], again)
-        self.assertEqual(again["comfort"], {"ok": False, "error": "sudo"})
-        self.assertNotIn("comfort", (await self.ask("setup_key", device, wrapped=await self.wrapped("pw")))[0])   # not asked for: not done
+        self.assertEqual(len(answer["packages"]), 6)
 
     async def test_the_console_of_a_debian_device_starts_the_hub_s_zsh_and_others_their_own_shell(self):
         await self.ask("shell", self.device(), size=[80, 24], follow=({"in": base64.b64encode(b"x\r").decode()},))

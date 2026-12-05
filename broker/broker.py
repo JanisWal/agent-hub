@@ -510,8 +510,9 @@ async def _comfort(conn, secret: str) -> dict:
 
 
 async def op_comfort(device: dict, args: dict) -> dict:
-    """The comfortable console on its own (the wizard runs it after a connection that had no password to spare): with the
-    password of the user (sealed in the browser, for this call only) if sudo needs one."""
+    """The comfortable console (the wizard runs it after a connection test; it takes as long as installing packages does,
+    so it is never part of setting up the key): with the password of the user (sealed in the browser, for this call only)
+    if sudo needs one."""
     secret = ""
     if args.get("wrapped") is not None:
         wrapped = args["wrapped"]
@@ -577,7 +578,6 @@ async def op_setup_key(device: dict, args: dict) -> dict:
     private = key.export_private_key("openssh").decode()
     public = key.export_public_key("openssh").decode().strip()
     conn, _ = await connect(dict(device, secret="", password=seal(password)))
-    spare = password if args.get("comfort") is True else ""      # only kept for the comfort run below, in this call
     password = ""
     async with conn:
         try:
@@ -594,14 +594,7 @@ async def op_setup_key(device: dict, args: dict) -> dict:
                 await _remove_key(sftp, public)       # leave the device as it was
                 raise BrokerError("key_rejected") from None
             check.close()
-            comfort = None
-            if args.get("comfort") is True:      # the password is still here: the console is made comfortable in the same go
-                try:
-                    comfort = {"ok": True, **await _comfort(conn, spare)}
-                except BrokerError as exc:
-                    comfort = {"ok": False, "error": exc.code}
-    spare = ""
-    return {"sealed": seal(private), "public": public, **({"comfort": comfort} if comfort is not None else {})}
+    return {"sealed": seal(private), "public": public}
 
 
 # --- the AI at work on a device (04.12.2026, Janis: "richtiges Programmieren am Gerät") ----------------------------------

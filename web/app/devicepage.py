@@ -63,7 +63,7 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
 <dialog class="dialog device-wizard" id="device-wizard" aria-labelledby="wiz-title" %ERRS%
     data-step="%t.dev_wiz_step%" data-next="%t.dev_wiz_next%" data-finish="%t.dev_wiz_finish%"
     data-key-stored="%t.devices_key_stored%" data-connected="%t.dev_wiz_connected%" data-use-new="%t.dev_wiz_use_new%"
-    data-comfort-running="%t.dev_comfort_running%" data-comfort-done="%t.dev_comfort_done%" data-comfort-failed="%t.dev_comfort_failed%" data-comfort-nosudo="%t.dev_comfort_nosudo%"
+    data-comfort-running="%t.dev_comfort_running%" data-comfort-done="%t.dev_comfort_done%" data-comfort-failed="%t.dev_comfort_failed%" data-comfort-later="%t.dev_comfort_later%" data-comfort-nosudo="%t.dev_comfort_nosudo%"
     data-host-auto="%t.dev_wiz_host_auto%" data-host-new="%t.dev_wiz_host_new%" data-host-changed="%t.dev_wiz_host_changed%"
     data-sudo-ok="%t.dev_sudo_ok%" data-sudo-no="%t.dev_sudo_no%"
     data-secure-note="%t.dev_secure_note%" data-plain-note="%t.dev_plain_note%" data-shell-closed="%t.dev_shell_closed%" data-pass-title="%t.dev_pass_title%"

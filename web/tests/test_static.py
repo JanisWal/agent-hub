@@ -86,6 +86,17 @@ class TerminalLookTest(unittest.TestCase):
         self.assertIn("ResizeObserver", script)                       # the terminal follows its box and tells the device
 
 
+class PasteTest(unittest.TestCase):
+    def test_a_long_input_goes_in_pieces_that_fit_the_frames_of_the_relay(self):
+        """devshell.js cuts a paste: even with every character escaped by JSON (six bytes), a piece sealed and in base64
+        stays below what the relay takes, and its UTF-8 below what the broker writes at once."""
+        app = Path(__file__).resolve().parent.parent / "app"
+        piece = int(re.search(r"var PIECE = (\d+);", (app / "static" / "devshell.js").read_text()).group(1))
+        limit = int(re.search(r"len\(frame\) < (\d+)", (app / "routes" / "devices.py").read_text()).group(1))
+        self.assertLess((piece * 6 + 64 + 28) * 4 // 3 + 4, limit)
+        self.assertLess(piece * 3, 65536)
+
+
 class TypingTest(unittest.TestCase):
     def test_typing_is_never_paused_for_and_swap_keeps_typed_fields(self):
         """Typing is the browser's business (CLAUDE.md): a part follows the server while someone types in it, because

@@ -261,7 +261,8 @@
       return needsHost ? ensureHost().then(function (trusted) { return trusted ? work() : null; }) : work();
     });
   }
-  function check() {
+  // `sealed` is the user's password for sudo (sealed for the broker), when the page has just had it.
+  function check(sealed) {
     state("wiz-check-state", "");
     return withLogin(true, function () {
       return UI.post(url("/test")).then(function (answer) {
@@ -271,25 +272,28 @@
           return false;
         }
         state("wiz-check-state", t("connected").replace("{name}", answer.name || ""));
-        if (answer.family === "debian" && !comfortDone) return comfort("").then(function () { return true; });
+        if (answer.family === "debian" && !comfortDone) return comfort(sealed || "").then(function () { return true; });
         return true;
       });
     });
   }
   // The console made comfortable (zsh with suggestions, colours, a menu for Tab) without a question: root or a sudo rule
-  // without a password is enough; if sudo wants the password the page asks once (sealed, used once, not stored).
-  function comfortResult(answer) {
+  // without a password is enough; if sudo wants the password the page asks once (sealed, used once, not stored). A
+  // password sudo does not accept means this user may not use sudo. A request the proxy cut off (524: the installation
+  // took longer than it waits) goes on at the server.
+  function comfortResult(answer, hadPassword) {
     if (answer.ok) { comfortDone = true; $("wiz-comfort-ask").hidden = true; state("wiz-comfort-state", t("comfortDone")); return; }
     if (answer.error === "unsupported") { comfortDone = true; state("wiz-comfort-state", ""); return; }
-    if (answer.error === "sudo") { $("wiz-comfort-ask").hidden = false; state("wiz-comfort-state", ""); return; }
+    if (answer.error === "sudo" && !hadPassword) { $("wiz-comfort-ask").hidden = false; state("wiz-comfort-state", ""); return; }
     comfortDone = true;
-    state("wiz-comfort-state", t("comfortFailed"));
+    $("wiz-comfort-ask").hidden = true;
+    state("wiz-comfort-state", t(answer.error === "sudo" ? "comfortNosudo" : answer.http === 524 ? "comfortLater" : "comfortFailed"));
   }
   function comfort(sealedPassword) {
     state("wiz-comfort-state", t("comfortRunning"));
     var body = new FormData();
     if (sealedPassword) body.append("wrapped", JSON.stringify(sealedPassword));
-    return UI.post(url("/comfort"), body).then(comfortResult);
+    return UI.post(url("/comfort"), body).then(function (answer) { comfortResult(answer, !!sealedPassword); });
   }
   $("wiz-comfort-go").addEventListener("click", function () {
     var button = this, field = $("wiz-comfort-pass");
@@ -318,17 +322,12 @@
         if (!sealed.ok) return { ok: false, error: sealed.error === "secret" ? "secret" : "failed" };
         var body = new FormData();
         body.append("wrapped", JSON.stringify(sealed.wrapped));
-        body.append("comfort", "1");
-        state("wiz-comfort-state", t("comfortRunning"));
-        return UI.post(url("/setup-key"), body);
-      }).then(function (answer) {
-        if (!answer.ok) { state("wiz-comfort-state", ""); fail(answer.error || "failed"); return null; }
-        if (answer.comfort) {   // the password was there: sudo refusing it means this user may not use sudo
-          comfortDone = true;
-          state("wiz-comfort-state", answer.comfort.ok ? t("comfortDone") : answer.comfort.error === "sudo" ? t("comfortNosudo")
-                                      : answer.comfort.error === "unsupported" ? "" : t("comfortFailed"));
-        } else state("wiz-comfort-state", "");
-        return loadDevice().then(function () { return loadGuide($("wiz-family").value); }).then(function () { keyState(); return check(); });
+        return UI.post(url("/setup-key"), body).then(function (answer) {
+          if (!answer.ok) { fail(answer.error || "failed"); return null; }
+          comfortDone = false;
+          return loadDevice().then(function () { return loadGuide($("wiz-family").value); })
+            .then(function () { keyState(); return check(sealed.wrapped); });
+        });
       });
     }).then(function () { button.disabled = false; });
   });

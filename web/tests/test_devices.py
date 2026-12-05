@@ -303,17 +303,6 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual((refused.status_code, refused.body), (400, b'{"ok":false,"error":"sudo"}'))   # the page asks for the password
         self.assertEqual(devices.history(self.user.id, d.id)[0].action, "comfort")
 
-    def test_setup_key_can_ask_for_the_comfort_in_the_same_go(self):
-        d = self.ready()
-        box = '{"k": "a2V5", "iv": "aXY=", "c": "Y2lwaGVy"}'
-        self.answers["setup_key"] = {"sealed": vault.seal("PRIVATE"), "public": "ssh-ed25519 AAAAPUB agent-hub",
-                                     "comfort": {"ok": False, "error": "sudo"}}
-        answer = R.device_setup_key(d.id, box, "1", user=self.user)
-        self.assertEqual(self.calls[-1][2]["comfort"], True)
-        self.assertEqual(answer["comfort"], {"ok": False, "error": "sudo"})                   # the key is there anyway
-        R.device_setup_key(d.id, box, "", user=self.user)
-        self.assertNotIn("comfort", self.calls[-1][2])                                        # only asked for when wanted
-
     def test_the_tips_of_the_console_are_complete_in_both_languages(self):
         for lang in ("de", "en"):
             html = devicepage.dialogs(lang)
