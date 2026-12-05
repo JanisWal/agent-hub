@@ -15,7 +15,7 @@ from . import broker as B
 
 OS_RELEASE = 'Linux\nPRETTY_NAME="Debian GNU/Linux 13"\nID=debian\n'
 ALPINE = 'Linux\nPRETTY_NAME="Alpine Linux"\nID=alpine\n'
-SETTINGS = {"os": OS_RELEASE, "uid": "1000", "sudo_n_refuses": False, "sudo_s_refuses": False}   # what the fake device is like, per test
+SETTINGS = {"os": OS_RELEASE, "uid": "1000", "sudo_n_refuses": False, "sudo_s_refuses": False, "groups": "pi sudo", "sudo_all": False}   # what the fake device is like, per test
 
 
 class FakeServer(asyncssh.SSHServer):
@@ -61,6 +61,25 @@ async def handle(process: asyncssh.SSHServerProcess):
         process.stdout.write(SETTINGS["os"])
     elif command == "id -u":
         process.stdout.write(SETTINGS["uid"] + "\n")
+    elif command == "id -nG":
+        process.stdout.write(SETTINGS["groups"] + "\n")
+    elif command.startswith("sudo -n /usr/bin/true"):
+        if not SETTINGS["sudo_all"]:
+            process.stderr.write("sudo: a password is required\n")
+            process.exit(1)
+            return
+    elif command.startswith("echo "):
+        process.stdout.write(command[5:] + "\n")
+    elif command.startswith("cd "):
+        process.stdout.write("CWD:" + command.split("&&")[0].strip()[3:] + "\n")
+    elif command == "fail":
+        process.stderr.write("boom\n")
+        process.exit(3)
+        return
+    elif command == "big":
+        process.stdout.write("x" * 30000 + "END")
+    elif command.startswith("sleep "):
+        await asyncio.sleep(float(command.split()[1]))
     elif command.startswith("sudo -n") and SETTINGS["sudo_n_refuses"]:
         process.stderr.write("sudo: a password is required\n")
         process.exit(1)
@@ -101,7 +120,8 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         B.allowed = lambda address, lan_ok, networks=None, ts_ip="": True    # the test server is on loopback
         COMMANDS.clear()
         B.JOBS.clear()
-        SETTINGS.update(os=OS_RELEASE, uid="1000", sudo_n_refuses=False, sudo_s_refuses=False)
+        SETTINGS.update(os=OS_RELEASE, uid="1000", sudo_n_refuses=False, sudo_s_refuses=False, groups="pi sudo", sudo_all=False)
+        B._ai_busy.clear()
 
     async def asyncTearDown(self):
         B.allowed = self.saved_allowed
@@ -428,6 +448,92 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         COMMANDS.clear()
         await self.ask("shell", self.device(family="windows"), size=[80, 24], follow=({"in": base64.b64encode(b"x\r").decode()},))
         self.assertFalse(any("zsh" in c for c in COMMANDS))                           # a device that is not Debian-like: the shell as it is
+
+    def ai(self, **kw):
+        return self.device(ai_shell=True, **kw)
+
+    async def test_the_ai_runs_commands_as_the_user_with_limits(self):
+        run = lambda command, **a: self.ask("ai_exec", self.ai(), origin="ai", command=command, **a)
+        self.assertEqual((await run("echo hallo"))[0], {"ok": True, "exit": 0, "output": "hallo\n", "truncated": False})
+        failed = (await run("fail"))[0]
+        self.assertEqual((failed["exit"], failed["output"]), (3, "boom\n"))
+        self.assertIn("CWD:'/srv/my project'", (await run("echo x", cwd="/srv/my project"))[0]["output"])   # the folder is quoted
+        big = (await run("big"))[0]
+        self.assertEqual((big["truncated"], len(big["output"]), big["output"].endswith("END")), (True, B.AI_OUTPUT, True))
+        self.assertEqual((await run("sleep 3", timeout=1))[0].get("error") or "slept", "slept")   # at least 5 seconds: it ends in time
+        saved = B.AI_EXEC_TIMEOUT
+        B.AI_EXEC_TIMEOUT = (1, 1, 1)
+        try:
+            self.assertEqual((await run("sleep 3"))[0]["error"], "timeout")
+        finally:
+            B.AI_EXEC_TIMEOUT = saved
+        for bad in ("", "  ", "a\x00b", 5):
+            self.assertEqual((await run(bad))[0]["error"], "bad", repr(bad))
+
+    async def test_the_ai_needs_the_switch_the_ai_route_a_key_and_a_system_that_is_not_windows(self):
+        ask = lambda **kw: self.ask("ai_exec", kw.pop("device", self.ai()), command="echo hi", **kw)
+        self.assertEqual((await ask(device=self.device(), origin="ai"))[0]["error"], "not_allowed")     # the owner did not switch it on
+        self.assertEqual((await ask(device=self.ai(ai_shell=False), origin="ai"))[0]["error"], "not_allowed")
+        self.assertEqual((await ask(origin="human"))[0]["error"], "not_allowed")                           # only the AI's route
+        self.assertEqual((await ask(device=self.ai(family="windows"), origin="ai"))[0]["error"], "not_allowed")
+        password_only = self.ai(secret="", password=B.seal("pw"), ai_password=True)
+        self.assertEqual((await ask(device=password_only, origin="ai"))[0]["error"], "not_allowed")        # never a password for the AI
+        self.assertTrue((await ask(origin="ai"))[0]["ok"])
+
+    async def test_the_ai_never_works_as_root_and_a_wide_user_only_with_the_owner_s_yes(self):
+        ask = lambda device: self.ask("ai_exec", device, origin="ai", command="echo hi")
+        SETTINGS["uid"] = "0"
+        self.assertEqual((await ask(self.ai()))[0]["error"], "root_user")
+        self.assertEqual((await ask(self.ai(ai_shell_wide=True)))[0]["error"], "root_user")                 # not even with the yes
+        SETTINGS["uid"] = "1000"
+        SETTINGS["groups"] = "pi docker"
+        self.assertEqual((await ask(self.ai()))[0]["error"], "root_like")
+        self.assertTrue((await ask(self.ai(ai_shell_wide=True)))[0]["ok"])
+        SETTINGS["groups"] = "pi"
+        SETTINGS["sudo_all"] = True                                                                         # sudo without a password for anything
+        self.assertEqual((await ask(self.ai()))[0]["error"], "root_like")
+        self.assertTrue((await ask(self.ai(ai_shell_wide=True)))[0]["ok"])
+
+    async def test_the_ai_reads_writes_edits_and_lists_files_like_an_editor(self):
+        go = lambda op, **a: self.ask(op, self.ai(), origin="ai", **a)
+        self.assertEqual((await go("ai_write", path="proj/src/a.txt", text="eins\nzwei\nzwei\n"))[0], {"ok": True, "size": 14})
+        self.assertEqual((await go("ai_read", path="proj/src/a.txt"))[0]["text"], "eins\nzwei\nzwei\n")
+        self.assertEqual((await go("ai_edit", path="proj/src/a.txt", old="eins", new="1"))[0], {"ok": True, "replaced": 1})
+        self.assertEqual((await go("ai_edit", path="proj/src/a.txt", old="zwei", new="2"))[0]["error"], "ambiguous")
+        self.assertEqual((await go("ai_edit", path="proj/src/a.txt", old="zwei", new="2", all=True))[0]["replaced"], 2)
+        self.assertEqual((await go("ai_edit", path="proj/src/a.txt", old="nirgends", new="x"))[0]["error"], "not_found")
+        self.assertEqual((await go("ai_edit", path="proj/src/a.txt", old="1", new="1"))[0]["error"], "bad")
+        self.assertEqual((await go("ai_read", path="proj/src/a.txt"))[0]["text"], "1\n2\n2\n")
+        listing = (await go("ai_ls", path="proj"))[0]["entries"]
+        self.assertEqual([(e["name"], e["kind"]) for e in listing], [("src", "dir")])
+        self.assertEqual([e["name"] for e in (await go("ai_ls", path="proj/src"))[0]["entries"]], ["a.txt"])   # no leftovers of the rename
+        self.assertEqual((await go("ai_read", path="proj/missing.txt"))[0]["error"], "missing")
+        for path in ("", "a\x00b", "x" * 5000):
+            self.assertEqual((await go("ai_read", path=path))[0]["error"], "bad")
+
+    async def test_the_ai_keeps_the_rights_of_a_file_and_refuses_binaries_and_huge_files(self):
+        go = lambda op, **a: self.ask(op, self.ai(), origin="ai", **a)
+        path = os.path.join(self.tmp.name, "run.sh")
+        open(path, "w").write("echo a\n")
+        os.chmod(path, 0o755)
+        await go("ai_edit", path="run.sh", old="echo a", new="echo b")
+        self.assertEqual((oct(os.stat(path).st_mode & 0o777), open(path).read()), ("0o755", "echo b\n"))   # the rights stay
+        open(os.path.join(self.tmp.name, "pic.bin"), "wb").write(b"\x89PNG\x00\x01")
+        self.assertEqual((await go("ai_read", path="pic.bin"))[0]["error"], "binary")
+        saved = B.AI_WRITE
+        B.AI_WRITE = 10
+        try:
+            self.assertEqual((await go("ai_write", path="big.txt", text="x" * 11))[0]["error"], "too_big")
+        finally:
+            B.AI_WRITE = saved
+        self.assertFalse(os.path.exists(os.path.join(self.tmp.name, "big.txt")))
+        open(os.path.join(self.tmp.name, "long.txt"), "w").write("y" * (B.AI_READ + 50))
+        read = (await go("ai_read", path="long.txt"))[0]
+        self.assertEqual((len(read["text"]), read["truncated"]), (B.AI_READ, True))
+        guarded = [(op, a) for op, a in (("ai_read", {"path": "a"}), ("ai_write", {"path": "a", "text": "x"}), ("ai_ls", {}))]
+        SETTINGS["uid"] = "0"
+        for op, a in guarded:
+            self.assertEqual((await go(op, **a))[0]["error"], "root_user", op)                           # files are guarded like commands
 
     async def test_keygen_seals_the_private_part(self):
         answer = (await self.ask("keygen"))[0]
