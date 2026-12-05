@@ -1,8 +1,9 @@
-"""Devices that are reached over the owner's Tailscale network. Standard library only; the broker does the talking
-(broker/tailnet_api.py).
+"""Devices that are reached over the owner's network: Tailscale, or Headscale (the open control server he runs himself,
+same apps on the devices). Standard library only; the broker does the talking (broker/tailnet_api.py).
 
-Only the owner has a Tailscale account. He sets it up once: his access rules (RULES), the server in his network with
-the tag "tag:hub", and an OAuth client for the hub, whose secret is sealed at once. A user then connects a device with
+Only the owner has an account there. He sets it up once: his access rules (RULES or RULES_HEADSCALE), the server in his
+network with the tag "tag:hub", and the hub's access, whose secret is sealed at once: an OAuth client of Tailscale, or
+the address of his Headscale server with an API key. A user then connects a device with
 one command that holds a key for exactly that device: no account of his own, nothing to decide. The rules let such a
 device be reached by the server on SSH and open no connection itself, so no user's device reaches another's or the
 owner's. Which user may address which device is the hub's decision: the address is found by the random name the hub
@@ -11,8 +12,10 @@ chose, stored with the user's device and never taken from him.
 A device that goes leaves the network too: the database queues it however it goes (db.py), `flush` takes it out.
 """
 import secrets
+import shlex
 import threading
 import time
+import urllib.parse
 
 from . import broker, db, devices, vault
 
@@ -35,13 +38,30 @@ RULES = """{
 }"""
 SERVER_COMMAND = "sudo tailscale up --advertise-tags=tag:hub"
 
+# The same rules for Headscale: a tag needs an owner there, the user "hub" (`headscale users create hub`), and its
+# own devices are the ones of its users.
+RULES_HEADSCALE = """{
+  "tagOwners": {
+    "tag:hub": ["hub@"],
+    "tag:hub-device": ["hub@"]
+  },
+  "acls": [],
+  "grants": [
+    {"src": ["tag:hub"], "dst": ["tag:hub-device"], "ip": ["tcp:22"]},
+    {"src": ["autogroup:member"], "dst": ["autogroup:self"], "ip": ["*"]},
+    {"src": ["autogroup:member"], "dst": ["tag:hub"], "ip": ["*"]}
+  ]
+}"""
+SERVER_COMMAND_HEADSCALE = "sudo tailscale up --login-server=https://ADDRESS --auth-key=KEY"
+
 _last_key: dict[int, float] = {}
 _flushing = threading.Lock()
 _flushed = {"at": 0.0}
 
 
 class TailnetError(Exception):
-    """`code`: "off", "limit", "wait", "missing", "exists", "gone", "tailnet_auth", "failed" or one of the broker's."""
+    """`code`: "off", "limit", "wait", "missing", "exists", "gone", "in_use", "tailnet_auth", "failed" or one of the
+    broker's."""
 
     def __init__(self, code: str):
         super().__init__(code)
@@ -54,10 +74,30 @@ def _get(conn, key: str) -> str:
 
 
 def client() -> dict | None:
-    """The owner's client as the broker takes it (the secret sealed), or None when not set up."""
+    """The owner's access as the broker takes it (the secret sealed): {"server", ...} for Headscale, {"client_id", ...}
+    for Tailscale; None when not set up."""
     with db.connect() as conn:
         client_id, secret = _get(conn, "tailnet.client"), _get(conn, "tailnet.secret")
-    return {"client_id": client_id, "client_secret": secret} if client_id and secret else None
+        server = _get(conn, "tailnet.server")
+    if not secret:
+        return None
+    if server:
+        return {"server": server, "client_secret": secret}
+    return {"client_id": client_id, "client_secret": secret} if client_id else None
+
+
+def kind() -> str:
+    """"headscale", "tailscale" or "" (not set up)."""
+    who = client()
+    return "" if who is None else "headscale" if "server" in who else "tailscale"
+
+
+def server_ok(server: str) -> bool:
+    """A plain https address of a host (the broker checks the same before it talks to it)."""
+    parts = urllib.parse.urlsplit(server)
+    return (len(server) <= 200 and server.isascii() and not any(c.isspace() for c in server) and parts.scheme == "https"
+            and bool(parts.hostname) and not parts.username and not parts.password and parts.path in ("", "/")
+            and not parts.query and not parts.fragment)
 
 
 def configured() -> bool:
@@ -71,28 +111,42 @@ def _ask(op: str, who: dict, **args) -> dict:
         raise TailnetError(problem.code) from None
 
 
-def save(client_id: str, secret: str) -> int:
-    """Check the owner's client against Tailscale and keep it, the secret sealed. Returns how many of the hub's devices
-    are in his network. TailnetError if it does not work (nothing is saved then)."""
-    client_id, secret = client_id.strip(), secret.strip()
-    if not client_id or not secret or len(client_id) > 80 or len(secret) > 300:
+def save(client_id: str, secret: str, server: str = "") -> int:
+    """Check the owner's access (Tailscale's client, or with `server` his Headscale) and keep it, the secret sealed.
+    Returns how many of the hub's devices are in his network. TailnetError if it does not work (nothing is saved
+    then)."""
+    client_id, secret, server = client_id.strip(), secret.strip(), server.strip().rstrip("/")
+    if server:
+        client_id = ""
+        if not server_ok(server):
+            raise TailnetError("tailnet_auth")
+    if not (client_id or server) or not secret or len(client_id) > 80 or len(secret) > 300:
         raise TailnetError("tailnet_auth")
     try:
-        who = {"client_id": client_id, "client_secret": vault.seal(secret)}
+        sealed = vault.seal(secret)
     except vault.VaultError:
         raise TailnetError("off") from None
+    who = {"server": server, "client_secret": sealed} if server else {"client_id": client_id, "client_secret": sealed}
+    if kind() not in ("", "headscale" if server else "tailscale") and _in_use():
+        raise TailnetError("in_use")       # devices of the old network would be looked for (and removed) in the new one
     found = _ask("ts_check", who).get("devices", 0)
     with db.connect() as conn:
-        for key, value in (("tailnet.client", client_id), ("tailnet.secret", who["client_secret"])):
+        for key, value in (("tailnet.client", client_id), ("tailnet.secret", sealed), ("tailnet.server", server)):
             conn.execute("INSERT INTO server_settings (key, value) VALUES (?, ?)"
                          " ON CONFLICT(key) DO UPDATE SET value = excluded.value", (key, value))
     return found
 
 
-def forget() -> None:
-    """Remove the owner's client. Devices already connected stay connected until their device is deleted."""
+def _in_use() -> bool:
     with db.connect() as conn:
-        conn.execute("DELETE FROM server_settings WHERE key IN ('tailnet.client', 'tailnet.secret')")
+        found = conn.execute("SELECT 1 FROM devices WHERE ts_name != '' UNION ALL SELECT 1 FROM ts_wipes LIMIT 1")
+        return found.fetchone() is not None
+
+
+def forget() -> None:
+    """Remove the owner's access. Devices already connected stay connected until their device is deleted."""
+    with db.connect() as conn:
+        conn.execute("DELETE FROM server_settings WHERE key IN ('tailnet.client', 'tailnet.secret', 'tailnet.server')")
 
 
 def start(user_id: int, device_id: int, now: float | None = None) -> str:
@@ -112,7 +166,8 @@ def start(user_id: int, device_id: int, now: float | None = None) -> str:
     name = f"hub-{secrets.token_hex(8)}"
     if not devices.ts_begin(user_id, device_id, name, made["id"]):
         raise TailnetError("gone")
-    return f"sudo tailscale up --auth-key={made['key']} --hostname={name}"
+    server = f" --login-server={shlex.quote(who['server'])}" if "server" in who else ""
+    return f"sudo tailscale up{server} --auth-key={shlex.quote(made['key'])} --hostname={name}"
 
 
 def check(user_id: int, device_id: int) -> str:

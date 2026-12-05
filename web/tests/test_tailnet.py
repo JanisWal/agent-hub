@@ -151,6 +151,43 @@ class TailnetTest(unittest.TestCase):
         self.assertTrue(system.tailnet_save(request, "c2", "s2", "Oooo!pass12", user=self.owner)["ok"])
         self.assertEqual(tailnet.client()["client_id"], "c2")
 
+    def test_headscale_gives_the_same_jobs_with_its_server(self):
+        tailnet.forget()
+        request = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"), headers={})
+        for bad in ("http://hs.example.org", "https://hs.example.org/path", "https://u@hs.example.org", "https://a b.org"):
+            answer = system.tailnet_save(request, "", "api-key", "Oooo!pass12", server=bad, user=self.owner)
+            self.assertEqual(answer.status_code, 400, bad)
+        self.assertIsNone(tailnet.client())
+        self.assertTrue(system.tailnet_save(request, "ignored", "api-key", "Oooo!pass12",
+                                            server="https://hs.example.org/", user=self.owner)["ok"])
+        self.assertEqual(tailnet.kind(), "headscale")
+        who = tailnet.client()
+        self.assertEqual((who["server"], "client_id" in who), ("https://hs.example.org", False))
+        self.assertEqual(self.fake.calls[-1][1]["server"], "https://hs.example.org")
+        with db.connect() as conn:
+            self.assertNotIn("api-key", "\n".join(conn.iterdump()))
+        command, name, address = self.connect()
+        self.assertTrue(command.startswith("sudo tailscale up --login-server=https://hs.example.org --auth-key=tskey-auth-1 --hostname=hub-"))
+        self.assertEqual(address, "100.64.0.7")
+        self.assertEqual(self.fake.calls[-1][1]["server"], "https://hs.example.org")   # the broker is told which network
+
+    def test_no_switch_of_network_while_devices_are_in_the_old_one(self):
+        self.connect()
+        with self.assertRaises(tailnet.TailnetError) as caught:
+            tailnet.save("", "api-key", "https://hs.example.org")
+        self.assertEqual(caught.exception.code, "in_use")
+        self.assertEqual(tailnet.kind(), "tailscale")
+        tailnet.save("client2", "other-secret")                       # a new client of the same network is fine
+        devices.delete(self.a.id, self.device.id)
+        with self.assertRaises(tailnet.TailnetError):
+            tailnet.save("", "api-key", "https://hs.example.org")   # its removal is still queued
+        with db.connect() as conn:
+            conn.execute("DELETE FROM ts_wipes")
+        tailnet.save("", "api-key", "https://hs.example.org")
+        self.assertEqual(tailnet.kind(), "headscale")
+        tailnet.forget()
+        self.assertEqual(tailnet.kind(), "")
+
 
 if __name__ == "__main__":
     unittest.main()

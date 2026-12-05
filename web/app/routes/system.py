@@ -112,16 +112,16 @@ def address_remove(entry_id: int, user: users.User = Depends(api_user)):
 
 @router.post("/system/tailnet")
 def tailnet_save(request: Request, client_id: str = Form(""), client_secret: str = Form(""), confirm: str = Form(""),
-                 user: users.User = Depends(api_user)):
-    """The owner's Tailscale client (tailnet.py), tried out before it is kept. His password, like every serious
-    action: with it the hub makes keys for his network."""
+                 server: str = Form(""), user: users.User = Depends(api_user)):
+    """The owner's access to his network (tailnet.py): Tailscale's client, or with `server` his Headscale; tried out
+    before it is kept. His password, like every serious action: with it the hub makes keys for his network."""
     denied = _owner_only(user) or reauth(request, user, confirm)
     if denied:
         return denied
     try:
-        tailnet.save(client_id, client_secret)
+        tailnet.save(client_id, client_secret, server)
     except tailnet.TailnetError as problem:
-        key = "tn_e_" + (problem.code if problem.code in ("tailnet_auth", "off") else "failed")
+        key = "tn_e_" + (problem.code if problem.code in ("tailnet_auth", "off", "in_use") else "failed")
         return error(user.language, key, 400)
     return ok()
 
