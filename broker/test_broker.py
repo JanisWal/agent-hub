@@ -63,8 +63,8 @@ async def handle(process: asyncssh.SSHServerProcess):
         process.stdout.write(SETTINGS["uid"] + "\n")
     elif command == "id -nG":
         process.stdout.write(SETTINGS["groups"] + "\n")
-    elif command.startswith("sudo -n /usr/bin/true"):
-        if not SETTINGS["sudo_all"]:
+    elif command.startswith("sudo -n -l"):
+        if not (SETTINGS["sudo_all"] or SETTINGS.get("sudo_rule")):
             process.stderr.write("sudo: a password is required\n")
             process.exit(1)
             return
@@ -138,7 +138,7 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         B.allowed = lambda address, lan_ok, networks=None, ts_ip="": True    # the test server is on loopback
         COMMANDS.clear()
         B.JOBS.clear()
-        SETTINGS.update(os=OS_RELEASE, uid="1000", sudo_n_refuses=False, sudo_s_refuses=False, groups="pi sudo", sudo_all=False)
+        SETTINGS.update(os=OS_RELEASE, uid="1000", sudo_n_refuses=False, sudo_s_refuses=False, groups="pi sudo", sudo_all=False, sudo_rule=False)
         B._ai_busy.clear()
 
     async def asyncTearDown(self):
@@ -499,6 +499,9 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await risk())[0]["ai_risk"], "wide")
         SETTINGS["groups"] = "pi"
         SETTINGS["sudo_all"] = True
+        self.assertEqual((await risk())[0]["ai_risk"], "wide")
+        SETTINGS["sudo_all"] = False
+        SETTINGS["sudo_rule"] = True              # only the rule of the buttons (reboot, poweroff, updates)
         self.assertEqual((await risk())[0]["ai_risk"], "wide")
         SETTINGS["uid"] = "0"
         self.assertEqual((await risk())[0]["ai_risk"], "root")
