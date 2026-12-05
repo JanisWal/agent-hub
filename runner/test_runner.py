@@ -394,7 +394,7 @@ class WatchTest(unittest.TestCase):
 
     def test_a_silent_job_that_works_goes_on_one_that_idles_ends(self):
         busy = [True]
-        self.r.busy = lambda name: busy[0]
+        self.r.working = lambda name: busy[0]
         self.watch.line("start\n")
         self.assertTrue(self.at(100))                                          # silent, but the processor works
         self.assertTrue(self.at(200))

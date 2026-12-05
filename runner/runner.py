@@ -233,7 +233,7 @@ class Watch:
             quiet = now - self.last_output
         if quiet > self.silence and now - self.last_busy >= BUSY_EVERY:
             self.last_busy = now                   # silent, but its processes still work: not a standstill
-            if self.runner.busy(self.name):
+            if self.runner.working(self.name):
                 with self.lock:
                     self.last_output = now
                 quiet = 0
@@ -279,7 +279,7 @@ class Runner:
     def __init__(self, api, claude_base: str, vault=None, tickets=None, start_session=None,
                  clock=time.time, run_chat=None, run_power=None, keys=None, verifiers=None, work=None,
                  run_agent=None, background: bool = True, views=None, docker=None, ooms=None, networks=None,
-                 busy=None):
+                 working=None):
         self.api = api
         self.box = sealbox.Box()     # AI keys sealed in the browser are opened with this (sealbox.py)
         self._shared = None          # when the public key was last told to the hub
@@ -311,7 +311,7 @@ class Runner:
         self.workers: list[threading.Thread] = []
         self.sessions: dict[int, login.LoginSession] = {}
         self.docker = docker or self._docker      # a docker command (pause, unpause, rm -f) -> exit code
-        self.busy = busy or self._busy            # a container works (uses the processor) although it prints nothing
+        self.working = working or self._working   # a container works (uses the processor) although it prints nothing
         self.greeted = False                      # the hub heard that this runner started (handle_hello)
 
     @contextmanager
@@ -330,7 +330,7 @@ class Runner:
     BUSY_PERCENT = 2.0   # processor use of a silent job that still counts as work (a build, a long test)
 
     @classmethod
-    def _busy(cls, name: str) -> bool:
+    def _working(cls, name: str) -> bool:
         try:
             done = subprocess.run(["docker", "stats", "--no-stream", "--format", "{{.CPUPerc}}", name],
                                   capture_output=True, text=True, timeout=20)
