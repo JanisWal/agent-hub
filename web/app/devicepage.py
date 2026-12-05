@@ -163,13 +163,13 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
 
 <dialog class="dialog device-window" id="device-window" aria-labelledby="dw-name" %ERRS%
     data-saved="%t.dev_saved%" data-key-stored="%t.devices_key_stored%" data-key-own="%t.dev_key_own%" data-key-none="%t.dev_key_none%"
-    data-pass-stored="%t.dev_pass_stored%" data-pass-none="%t.dev_pass_none_short%" data-host-known="%t.dev_host_known_short%" data-host-none="%t.dev_host_none_short%"
+    data-pass-stored="%t.dev_pass_stored%" data-host-known="%t.dev_host_known_short%" data-host-none="%t.dev_host_none_short%"
     data-sudo-ok="%t.dev_sudo_ok_short%" data-sudo-no="%t.dev_sudo_no_short%" data-os-none="%t.dev_os_none_short%"
     data-led-on="%t.dev_led_on%" data-led-off="%t.dev_led_off%" data-led-busy="%t.dev_led_busy%" data-led-unknown="%t.dev_led_unknown%"
     data-updates="%t.dev_updates_waiting%" data-reboot-needed="%t.dev_reboot_needed%" data-found="%t.dev_updates_found%" data-none="%t.dev_updates_none%"
     data-secure-note="%t.dev_secure_note%" data-plain-note="%t.dev_plain_note%" data-shell-closed="%t.dev_shell_closed%"
     data-files-empty="%t.dev_files_empty%" data-files-folder="%t.dev_files_folder%" data-files-rename="%t.dev_files_rename%"
-    data-files-drop="%t.dev_files_drop%" data-files-back="%t.dev_files_up%" data-files-up="%t.dev_files_uploading%" data-files-done="%t.dev_files_uploaded%"
+    data-files-drop="%t.dev_files_drop%" data-files-move-to="%t.dev_files_move_to%" data-files-moved="%t.dev_files_moved%" data-files-copied="%t.dev_files_copied%" data-files-back="%t.dev_files_up%" data-files-up="%t.dev_files_uploading%" data-files-done="%t.dev_files_uploaded%"
     data-ai-shell-test="%t.dev_ai_shell_test%" data-ai-shell-root="%t.dev_ai_shell_root%" data-ai-shell-wide="%t.dev_ai_shell_wide%"
     data-ai-shell-on="%t.dev_ai_shell_on%" data-ai-shell-ask="%t.dev_ai_shell_ask%" data-ai-shell-wide-ask="%t.dev_ai_shell_wide_ask%"
     data-pass-title="%t.dev_pass_title%" data-history-empty="%t.dev_history_empty%" data-origin-ai="%t.dev_origin_ai%" data-picture-saved="%t.dev_picture_saved%"
@@ -220,10 +220,6 @@ DIALOGS = """<dialog class="dialog device-dialog" id="device-dialog" %ERRS%>
         <div class="dw-card">
           <header class="dw-card-head"><h3>%t.dev_access%</h3>%ACCESS_INFO%</header>
           <dl class="dw-facts" id="dw-access"></dl>
-          <div class="dw-public copy-box" id="dw-public" hidden>
-            <code id="dw-public-key" data-copy-text></code>
-            %COPY_BUTTON%
-          </div>
           <div class="dw-links">
             <button type="button" class="link inline" id="dw-test">%t.dev_test%</button>
             <button type="button" class="link inline" id="dw-setup-again">%t.dev_setup_again%</button>

@@ -49,6 +49,7 @@ PORT = int(os.environ.get("HUB_BROKER_PORT", "7000"))
 MAX_LINE = 256 * 1024                # one JSON line (a file chunk is 128 KB before base64)
 CHUNK = 96 * 1024
 MAX_TEXT = 512 * 1024                # a text file opened in the editor
+SUB_FOLDERS = (64, 1.5)              # a listing looks into at most this many folders, for at most this many seconds
 MAX_LOG = 64 * 1024
 CONNECT_TIMEOUT = 8
 ACTION_TIMEOUT = {"reboot": 30, "poweroff": 30, "updates_check": 300, "updates_install": 3600}
@@ -875,6 +876,21 @@ def _kind(attrs) -> str:
     return "dir" if stat.S_ISDIR(mode) else "link" if stat.S_ISLNK(mode) else "file"
 
 
+async def _mark_sub_folders(sftp, path: str, entries: list) -> None:
+    """Whether a folder holds folders ("sub"), so the tree shows an arrow only where there is something to open. Only the
+    first folders within a short time; the others stay without the mark and keep their arrow."""
+    count, seconds = SUB_FOLDERS
+    until = time.monotonic() + seconds
+    for entry in [e for e in entries if e["kind"] == "dir"][:count]:
+        if time.monotonic() > until:
+            return
+        try:
+            inside = await sftp.readdir(path.rstrip("/") + "/" + entry["name"])
+        except (asyncssh.SFTPError, OSError):
+            continue
+        entry["sub"] = any(n.filename not in (".", "..") and _kind(n.attrs) == "dir" for n in inside)
+
+
 async def op_files(op: str, device: dict, args: dict, reader, writer) -> dict | None:
     conn, _ = await connect(device)
     async with conn:
@@ -890,7 +906,9 @@ async def op_files(op: str, device: dict, args: dict, reader, writer) -> dict | 
                         entries.append({"name": name.filename, "kind": _kind(a), "size": a.size or 0,
                                         "mtime": int(a.mtime or 0)})
                     entries.sort(key=lambda e: (e["kind"] != "dir", e["name"].lower()))
-                    return {"path": path, "entries": entries[:2000]}
+                    entries = entries[:2000]
+                    await _mark_sub_folders(sftp, path, entries)
+                    return {"path": path, "entries": entries}
                 path = _clean_path(args.get("path"))
                 if op == "read":
                     attrs = await sftp.stat(path)

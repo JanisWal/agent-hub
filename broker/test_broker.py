@@ -265,6 +265,12 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         put = await self.ask("put", self.device(), path="/up.bin", size=3, follow=({"data": data}, {"end": True}))
         self.assertEqual(put[-1], {"ok": True, "size": 3})
         self.assertTrue((await self.ask("mkdir", self.device(), path="/d"))[0]["ok"])
+        self.assertTrue((await self.ask("mkdir", self.device(), path="/full"))[0]["ok"])
+        self.assertTrue((await self.ask("mkdir", self.device(), path="/full/inner"))[0]["ok"])
+        marks = {e["name"]: e.get("sub") for e in (await self.ask("ls", self.device(), path="/"))[0]["entries"] if e["kind"] == "dir"}
+        self.assertEqual((marks["d"], marks["full"]), (False, True))    # an arrow only where a folder holds folders
+        self.assertTrue((await self.ask("delete", self.device(), path="/full/inner"))[0]["ok"])
+        self.assertTrue((await self.ask("delete", self.device(), path="/full"))[0]["ok"])
         self.assertTrue((await self.ask("delete", self.device(), path="/d"))[0]["ok"])
         self.assertEqual((await self.ask("delete", self.device(), path="/nothing"))[0]["error"], "missing")
         shell = await self.ask("shell", self.device(), size=[80, 24],

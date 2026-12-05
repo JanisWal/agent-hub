@@ -89,17 +89,21 @@ var DeviceShell = (function () {
 
   // Characters per message: even where JSON escapes every one of them, the frame stays below the web service's limit.
   var PIECE = 8000;
+  // A heartbeat in the clear (it carries nothing): proxies cut a connection that was quiet for about 100 seconds, and the
+  // web service keeps the password's grant alive while the shell is open.
+  var BEAT = 25000;
   var MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 
   // options: box (the element for the terminal), urls {xterm, fit, unicode, css}, family() ("windows", "macos", "linux"),
   // notices {secure, plain} (one line, written once at the first connection of this terminal) and closedNote (texts),
-  // visible() (is the terminal on screen, for resizing), denied() (the server wants the password again), failed(code)
-  // (an error to show).
+  // visible() (is the terminal on screen, for resizing), denied() (the server wants the password again), lost(seconds)
+  // (the connection ended after that many seconds; without it the terminal only says so), failed(code) (an error to show).
   function create(options) {
     var term = null, fit = null, socket = null, noticed = false, pending = 0, channel = null, order = Promise.resolve();
     function open() { return !!socket && socket.readyState === 1; }
+    var ended = null;                        // the connection the page closed itself: no note, no new password
     function close() {
-      if (socket) { try { socket.close(); } catch (e) {} socket = null; }
+      if (socket) { ended = socket; try { socket.close(); } catch (e) {} socket = null; }
     }
     // What the page sends: {in: text} or {size: [cols, rows]}. A long input (a paste) goes out in pieces, because the web
     // service and the broker take only frames and writes of a limited size. A piece never splits a surrogate pair.
@@ -121,7 +125,7 @@ var DeviceShell = (function () {
       if (!channel) { mine.send(JSON.stringify(object)); return true; }
       var sealed = channel.seal(new TextEncoder().encode(JSON.stringify(object)));
       order = order.then(function () { return sealed; }).then(function (frame) { if (socket === mine) mine.send(JSON.stringify({ e: frame })); },
-                                                              function () { close(); });
+                                                              function () { mine.close(); });
     }
     // The terminal follows its box (window, font, side by side or not): one place that fits it and tells the device its
     // new size, so long lines wrap where the shell on the device thinks they do.
@@ -161,6 +165,12 @@ var DeviceShell = (function () {
           });
           term.onData(function (text) { send({ in: text }); });
           term.onResize(function (size) { send({ size: [size.cols, size.rows] }); });
+          // The wheel moves the terminal only, never the page behind it, also at the top and the bottom of its history.
+          options.box.addEventListener("wheel", function (e) {
+            var view = options.box.querySelector(".xterm-viewport");
+            var room = view ? (e.deltaY < 0 ? view.scrollTop > 0 : view.scrollTop + view.clientHeight < view.scrollHeight - 1) : false;
+            if (!room) e.preventDefault();
+          }, { passive: false });
           if (window.ResizeObserver) new ResizeObserver(refit).observe(options.box);
           else window.addEventListener("resize", refit);
           if (document.fonts && document.fonts.ready) document.fonts.ready.then(refit);
@@ -176,7 +186,11 @@ var DeviceShell = (function () {
         socket = mine;
         var mineChannel = channel, reading = Promise.resolve();
         mine.binaryType = "arraybuffer";
-        mine.onopen = function () { mine.send(JSON.stringify(made.plain ? { plain: true } : { seal: made.wrapped })); };
+        var beat = 0, since = Date.now();
+        mine.onopen = function () {
+          mine.send(JSON.stringify(made.plain ? { plain: true } : { seal: made.wrapped }));
+          beat = setInterval(function () { if (mine.readyState === 1) mine.send(JSON.stringify({ ping: 1 })); }, BEAT);
+        };
         mine.onmessage = function (event) {
           if (typeof event.data === "string") {
             var m = {};
@@ -187,12 +201,15 @@ var DeviceShell = (function () {
           if (!mineChannel) { term.write(new Uint8Array(event.data)); return; }
           var opened = mineChannel.open(event.data);   // counters are taken in arrival order, the writes follow in it too
           reading = reading.then(function () { return opened; }).then(function (bytes) { term.write(bytes); },
-                                                                      function () { if (socket === mine) close(); });
+                                                                      function () { if (socket === mine) mine.close(); });
         };
         mine.onclose = function (event) {
-          if (socket === mine) socket = null;
+          clearInterval(beat);
+          if (ended === mine || (socket && socket !== mine)) return;   // closed on purpose or replaced: nothing to say
+          socket = null;
           if (event.code === 4403) { if (options.denied) options.denied(); return; }
           if (term) term.writeln("\r\n\x1b[2m" + options.closedNote + "\x1b[0m");
+          if (options.lost) options.lost((Date.now() - since) / 1000);
         };
         term.focus();
       }, function () { if (options.failed) options.failed("failed"); });

@@ -721,10 +721,12 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
   --term-linux-bg: #151515; --term-linux-fg: #d3d7cf; --term-linux-cursor: #d3d7cf; --term-linux-select: #34475f; --term-linux-0: #2e3436; --term-linux-1: #cc0000; --term-linux-2: #4e9a06; --term-linux-3: #c4a000; --term-linux-4: #3465a4; --term-linux-5: #75507b; --term-linux-6: #06989a; --term-linux-7: #d3d7cf; --term-linux-8: #555753; --term-linux-9: #ef2929; --term-linux-10: #8ae234; --term-linux-11: #fce94f; --term-linux-12: #729fcf; --term-linux-13: #ad7fa8; --term-linux-14: #34e2e2; --term-linux-15: #eeeeec; }
 @font-face { font-family: "Hub Mono"; src: url("/static/jetbrains-mono-400.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
 @font-face { font-family: "Hub Mono"; src: url("/static/jetbrains-mono-700.woff2") format("woff2"); font-weight: 700; font-style: normal; font-display: swap; }
-.dw-term { flex: 1; min-height: 360px; padding: 10px; border-radius: calc(14px * var(--round)); background: var(--term-linux-bg); overflow: hidden; box-shadow: inset 0 1px 3px color-mix(in srgb, var(--shade-deep) 30%, transparent); }
+.dw-term { flex: 1; min-height: 360px; display: flex; flex-direction: column; justify-content: flex-end; padding: 10px; border-radius: calc(14px * var(--round)); background: var(--term-linux-bg); overflow: hidden; box-shadow: inset 0 1px 3px color-mix(in srgb, var(--shade-deep) 30%, transparent); }
 .dw-term[data-term="windows"] { background: var(--term-windows-bg); }
 .dw-term[data-term="macos"] { background: var(--term-macos-bg); }
-.dw-term .xterm { height: 100%; }
+/* The terminal is exactly as high as its rows, at the bottom of its box like a real one: the last line is never cut, the
+   space that is left over sits above it. */
+.dw-term .xterm { flex: none; }
 /* Files: the explorer of the file tile (path line, tree, columns, glass rows; rules shared above); the panel is its own
    container, so a narrow window drops the tree and the date like the tile does. */
 .dw-files-head { display: flex; align-items: center; gap: 8px; }

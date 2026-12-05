@@ -5,8 +5,9 @@ Who may what (CLAUDE.md "Geräte und Geheimnisse"): every route checks the user 
 - Without a password: the list, the state (online, job), reading the host key, trusting it, the connection test,
   making a key, searching updates, the settings of the device.
 - Restart, shut down and updates need no password; forgetting the host key does (deps.reauth).
-- Shell, files and the device's logs: after the password once, for GRANT_SECONDS on this device and this login
-  (`grant`); an open shell keeps the grant alive, so a session never asks again. The shell is a WebSocket that checks
+- Shell, files and the device's logs: after the password once, on this device and this login (`grant`), until it was
+  not used for GRANT_SECONDS; every use (an open shell with its heartbeat, a listing, a download) keeps it alive, so a
+  session never asks again. The shell is a WebSocket that checks
   the session, the origin (HUB_BASE_URL) and the grant.
 Nothing here is reachable with the runner's token or a run's ticket: these are browser routes (cookies) only.
 """
@@ -25,7 +26,7 @@ from .. import broker, devices, device_profiles, i18n, tailnet, users
 from ..deps import COOKIE_NAME, api_user, fail, ok, reauth
 
 router = APIRouter()
-GRANT_SECONDS = 15 * 60
+GRANT_SECONDS = 60 * 60     # without any use of shell, files or logs
 ONLINE_CACHE = 45
 PENDING_KEYS = 600          # a read host key may be trusted within this time
 MAX_UPLOAD = 200 * 1024 * 1024
@@ -51,11 +52,13 @@ def _session_key(token: str | None) -> str:
 
 
 def _granted(request_cookies, device_id: int) -> bool:
+    """Has this login the grant for the device? A use of it keeps it alive for another GRANT_SECONDS."""
     key = (_session_key(request_cookies.get(COOKIE_NAME)), device_id)
-    until = _grants.get(key, 0)
-    if until < time.time():
+    now = time.time()
+    if _grants.get(key, 0) < now:
         _grants.pop(key, None)
         return False
+    _grants[key] = now + GRANT_SECONDS
     return True
 
 
@@ -459,7 +462,7 @@ def device_granted(request: Request, device_id: int, user: users.User = Depends(
 
 @router.post("/devices/{device_id}/grant")
 def device_grant(request: Request, device_id: int, password: str = Form(""), user: users.User = Depends(api_user)):
-    """The password once for shell, files and logs of this device, valid GRANT_SECONDS for this login."""
+    """The password once for shell, files and logs of this device, for this login while it is in use (`_granted`)."""
     if devices.get(user.id, device_id) is None:
         return fail(404)
     refused = reauth(request, user, password)
@@ -644,7 +647,9 @@ async def device_shell(websocket: WebSocket, device_id: int):
         while True:
             text = await websocket.receive_text()
             message = json.loads(text)
-            _grants[grant_key] = time.time() + GRANT_SECONDS   # typing keeps the session's grant alive
+            _grants[grant_key] = time.time() + GRANT_SECONDS   # typing and the heartbeat keep the session's grant alive
+            if isinstance(message, dict) and "ping" in message:
+                continue                               # the page's heartbeat: a line in use is not cut as idle
             if box is not None:                        # end to end: pass the frame on as it is, never look inside
                 frame = message.get("e") if isinstance(message, dict) else None
                 if isinstance(frame, str) and len(frame) < 100000:
