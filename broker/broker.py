@@ -57,7 +57,7 @@ SHELL_IDLE = 15 * 60                 # a shell without input is closed after thi
 MAX_SHELLS = 4
 ERRORS = ("token", "bad", "target", "address_changed", "unreachable", "refused", "timeout", "timeout_running", "auth", "host_key_unknown",
           "host_key_changed", "secret", "unsupported", "sudo", "busy", "not_allowed", "failed", "missing", "exists",
-          "too_many", "tailnet_auth", "key_rejected", "root_user", "root_like", "binary", "too_big", "not_found", "ambiguous")
+          "too_many", "tailnet_auth", "key_rejected", "root_user", "root_like", "binary", "too_big", "not_found", "ambiguous", "sudo_password")
 # The hub must not become a tool against other people's servers (the connection leaves from the owner's address):
 BAD_LOGINS = (5, 600)       # failed logins at one address and port in 10 minutes, then it waits, for everybody
 PROBES = (30, 3600)         # new addresses a user may read a host key from in an hour
@@ -269,6 +269,16 @@ async def run(conn, cmd: str, secret: str, timeout: int) -> tuple[int, str]:
 def _sudo_refused(out: str) -> bool:
     lowered = out.lower()
     return "a password is required" in lowered or "not allowed to execute" in lowered or "sudo: a terminal" in lowered
+
+
+def _sudo_check(out: str, secret: str) -> None:
+    """End a job that needs root: "sudo_password" when sudo did not take the given password, "sudo" when it wants one or
+    the user may not use it."""
+    lowered = out.lower()
+    if secret and ("incorrect password" in lowered or "sorry, try again" in lowered):
+        raise BrokerError("sudo_password")
+    if _sudo_refused(out):
+        raise BrokerError("sudo")
 
 
 # --- ops -----------------------------------------------------------------------------------------------------------
@@ -486,13 +496,11 @@ async def _comfort(conn, secret: str) -> dict:
     root = who.strip() == "0"
     prefix = lambda command: command.replace("{sudo}", "") if root else command
     code, out = await run(conn, prefix(profiles.COMFORT_UPDATE), secret, COMFORT_TIMEOUT)
-    if _sudo_refused(out):
-        raise BrokerError("sudo")
+    _sudo_check(out, secret)
     installed = []
     for package, required in [(p, True) for p in profiles.COMFORT_REQUIRED] + [(p, False) for p in profiles.COMFORT_OPTIONAL]:
         code, out = await run(conn, prefix(profiles.COMFORT_APT) + package, secret, COMFORT_TIMEOUT)
-        if _sudo_refused(out):
-            raise BrokerError("sudo")
+        _sudo_check(out, secret)
         if code == 0:
             installed.append(package)
         elif required:

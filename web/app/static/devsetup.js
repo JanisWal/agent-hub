@@ -285,6 +285,12 @@
     if (answer.ok) { comfortDone = true; $("wiz-comfort-ask").hidden = true; state("wiz-comfort-state", t("comfortDone")); return; }
     if (answer.error === "unsupported") { comfortDone = true; state("wiz-comfort-state", ""); return; }
     if (answer.error === "sudo" && !hadPassword) { $("wiz-comfort-ask").hidden = false; state("wiz-comfort-state", ""); return; }
+    if (answer.error === "sudo_password") {   // a typo: ask again, the field stays
+      $("wiz-comfort-ask").hidden = false;
+      state("wiz-comfort-state", t("comfortWrong"));
+      $("wiz-comfort-pass").focus();
+      return;
+    }
     comfortDone = true;
     $("wiz-comfort-ask").hidden = true;
     state("wiz-comfort-state", t(answer.error === "sudo" ? "comfortNosudo" : answer.http === 524 ? "comfortLater" : "comfortFailed"));
@@ -305,6 +311,14 @@
       return comfort(sealed.wrapped);
     }).then(function () { button.disabled = false; });
   });
+  // Enter in a password field of the wizard does what its button does (the fields are not in a form).
+  function enterClicks(field, button) {
+    $(field).addEventListener("keydown", function (event) {
+      if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); if (!$(button).disabled) $(button).click(); }
+    });
+  }
+  enterClicks("wiz-comfort-pass", "wiz-comfort-go");
+  enterClicks("wiz-setup-pass", "wiz-setup-key");
   $("wiz-check").addEventListener("click", function () {
     var button = this;
     button.disabled = true;

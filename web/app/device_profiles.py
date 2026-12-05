@@ -224,8 +224,10 @@ def sudo_rights(family: str, listing: str) -> str:
 # the history (fzf), a clear prompt. Only fixed text, nothing of a user or an AI.
 COMFORT_FAMILIES = ("debian",)
 COMFORT_DIR = ".config/hub-console"
-COMFORT_APT = "{sudo}env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get install -y -qq "
-COMFORT_UPDATE = "{sudo}/usr/bin/apt-get update -qq"
+# A device that was just switched on often updates itself first: apt then waits for that instead of failing at once.
+APT_WAIT = "-o DPkg::Lock::Timeout=240"
+COMFORT_APT = "{sudo}env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get " + APT_WAIT + " install -y -qq "
+COMFORT_UPDATE = "{sudo}/usr/bin/apt-get " + APT_WAIT + " update -qq"
 COMFORT_REQUIRED = ("zsh",)
 COMFORT_OPTIONAL = ("tmux", "zsh-autosuggestions", "zsh-syntax-highlighting", "fzf", "bash-completion")   # each on its own: one missing does not stop the rest
 # The session stays: the console runs inside tmux, so a long command goes on when the browser is closed
@@ -324,6 +326,18 @@ FINGERPRINT_UNIX = 'for f in /etc/ssh/ssh_host_*.pub; do ssh-keygen -lf "$f"; do
 FINGERPRINT_WINDOWS = ('Get-ChildItem "$env:ProgramData\\ssh\\ssh_host_*.pub" | ForEach-Object { ssh-keygen -lf $_.FullName }')
 
 
+def add_user(family: str, user: str) -> str:
+    """The command that makes the device's own user for the hub without a single question: no password (it signs in
+    with the server's key only, the rule for the buttons needs none), no name or room. Empty on macOS (the settings)."""
+    if family == "macos":
+        return ""
+    if family == "alpine":
+        return f"sudo adduser -D {user}"
+    if family in ("fedora", "arch", "suse"):
+        return f"sudo useradd -m {user}"
+    return f'sudo adduser --disabled-password --gecos "" {user}'
+
+
 def guide(family: str, user: str, public_key: str, hostname: str) -> list[tuple[str, str]]:
     """The steps of "set up on the device": (step, command) with the device's values put in; the step's text comes
     from i18n.py ("setup_<step>_<family>" or "setup_<step>"). An empty command means the step is text only."""
@@ -339,7 +353,7 @@ def guide(family: str, user: str, public_key: str, hostname: str) -> list[tuple[
                               "/grant \"Administrators:F\" /grant \"SYSTEM:F\"") if key else ""))
         steps.append(("modules", profile.get("modules", "")))
     else:
-        steps.append(("user", "" if family == "macos" else f"sudo adduser {user}"))
+        steps.append(("user", add_user(family, user)))
         steps.append(("key", (f"sudo -u {user} sh -c 'mkdir -p ~/.ssh && chmod 700 ~/.ssh && "
                               f"echo \"{key}\" >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys'") if key else ""))
         rule = sudoers(family, user)
