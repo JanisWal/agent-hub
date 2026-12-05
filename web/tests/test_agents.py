@@ -238,12 +238,54 @@ class ChainTest(Base):
         agents.set_paused(self.a.id, True)
         self.assertEqual(agents.alive(job.run_id), "pause")                 # frozen, not stopped
         with db.connect() as conn:
-            self.assertTrue(agents.slot_free(conn))                          # the chat may run beside it
+            self.assertTrue(agents.slot_free(conn))                          # the next run may start
         self.assertEqual(agents.where(self.a.id, self.project.id)[1], "paused")
         agents.set_paused(self.a.id, False)
         self.assertEqual(agents.alive(job.run_id), "run")
         self.assertTrue(agents.finish_run(job.run_id, "done", change=CHANGE, committed=True))   # nothing was lost
         self.assertIn("thinking", agents.task_runs(self.a.id, self.task().id)[0].thoughts)
+
+    def test_a_task_over_its_token_budget_waits_for_the_user_and_go_on_gives_a_fresh_one(self):
+        from app import serversettings
+        serversettings.set_choice("budget_task_k", 500, serversettings.CHOICES["budget_task_k"])
+        serversettings.set_choice("budget_day_k", 0, serversettings.CHOICES["budget_day_k"])
+        self.connect(self.a)
+        job = agents.claim_next()
+        self.assertEqual(agents.alive(job.run_id, used=100000), "run")
+        limit = agents.budget.task_limit(job.effort)
+        self.assertEqual(agents.alive(job.run_id, used=limit), "stop")       # live from the stream, before the end
+        self.assertEqual((self.task().hold, self.task().hold_why), ("decision", "budget"))
+        agents.finish_run(job.run_id, "stopped", "ended", tokens_out=limit, change=CHANGE)   # its work stays
+        self.assertEqual(self.task().hold_why, "budget")
+        self.assertTrue(agents.decide(self.a.id, self.task().id, "again"))
+        nxt = agents.claim_next()
+        self.assertEqual(nxt.role, "programmer")
+        self.assertEqual(agents.alive(nxt.run_id, used=100), "run")         # the old tokens do not count any more
+
+    def test_tests_that_stood_still_are_not_red_the_user_decides(self):
+        self.connect(self.a)
+        self.run_stage("done", tests=(agents.TESTS_STALLED, "...\nTimeout: the tests printed nothing for too long."))
+        task = self.task()
+        self.assertEqual((task.stage, task.hold, task.hold_why, task.returns), ("coding", "decision", "tests", 0))
+
+    def test_a_run_that_went_round_in_circles_waits_for_the_user_at_once(self):
+        self.connect(self.a)
+        self.run_stage("stuck", "Ended: the AI made the same step over and over: Bash:{}")
+        task = self.task()
+        self.assertEqual((task.stage, task.hold, task.hold_why), ("coding", "decision", "loop"))
+        self.assertTrue(agents.decide(self.a.id, task.id, "again"))
+        self.assertEqual(agents.claim_next().role, "programmer")
+
+    def test_the_day_budget_pulls_the_brake_once_a_day(self):
+        from app import serversettings
+        serversettings.set_choice("budget_task_k", 0, serversettings.CHOICES["budget_task_k"])
+        serversettings.set_choice("budget_day_k", 2000, serversettings.CHOICES["budget_day_k"])
+        self.connect(self.a)
+        job = agents.claim_next()
+        self.assertEqual(agents.alive(job.run_id, used=1000), "run")
+        self.assertEqual(agents.alive(job.run_id, used=2000000), "pause")    # frozen, not ended
+        agents.set_paused(self.a.id, False)                                  # the user lets it go on today
+        self.assertEqual(agents.alive(job.run_id, used=2500000), "run")
 
     def test_the_next_run_is_told_which_files_are_already_changed(self):
         self.connect(self.a)

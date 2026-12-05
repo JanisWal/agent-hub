@@ -483,6 +483,12 @@ WHY_TEXT = {
     "merge": "The finished change could not be taken into the project's main version: the server's step failed. "
              "again tries the same step once more.",
     "old": "The task is from before the agents' chain was rebuilt (no approvals any more).",
+    "budget": "The task used the token budget the server allows for it; its last run was ended with its work saved. "
+              "again gives it a fresh budget.",
+    "loop": "The hub ended a run because the AI went round in circles: it made the same step again and again, or worked "
+            "a long time without a new step or a changed file. Its work is saved. again lets it go on.",
+    "tests": "The project's own tests printed nothing for too long or ran past the longest time, so the hub could not "
+             "tell whether they pass. again lets the programmer go on.",
 }
 
 

@@ -26,8 +26,14 @@ CHOICES = {
     # AI wrote nothing for this long, or after the longest time, which is only a net against a run that never ends.
     "run_silence_minutes": (10, 15, 30, 60),
     "run_max_hours": (1, 2, 4, 8, 12),
-    "test_minutes": (5, 10, 20, 40),                 # the project's own tests (hub-test.sh, no AI)
-    "chat_minutes": (3, 5, 10, 20),                  # time of one chat answer
+    # The project's own tests (hub-test.sh, no AI) and a chat answer end after this long without output; the tests at
+    # the latest after the longest time of a run, a chat answer after CHAT_LONGEST (runner Watch, 05.12.2026).
+    "test_minutes": (5, 10, 20, 40),
+    "chat_minutes": (3, 5, 10, 20),
+    # Token budget of agent work, output tokens in thousands, 0 = none (budget.py): one task at effort "medium" (scaled
+    # by its level) and one user per day (pulls "pause AIs"). The defaults are a generous guess, not a measurement.
+    "budget_task_k": (0, 500, 1000, 2000, 5000, 10000),
+    "budget_day_k": (0, 2000, 5000, 10000, 20000, 50000),
     "view_mb": (200, 500, 1000, 5000),               # the user's files copied for one job (runner/view.py)
     "agent_browser": (0, 1),                         # the agents' test browser (runner/hub_browser.js)
     "backup_hour": tuple(range(24)),                 # the regular backup, server time (backups.py, 27.11.2026)
@@ -37,6 +43,7 @@ CHOICES = {
 AI_REST, EXPORT_MB = CHOICES["ai_rest"], CHOICES["export_mb"]
 DEFAULTS = {"upload_parallel": 6, "upload_request_mb": 32, "ai_parallel": 1, "ai_rest": 30, "export_mb": 25,
             "run_memory_mb": 480, "run_cpus": 2, "run_pids": 512, "run_silence_minutes": 15, "run_max_hours": 4, "test_minutes": 10, "chat_minutes": 3, "view_mb": 200,
+            "budget_task_k": 2000, "budget_day_k": 20000,
             "agent_browser": 1, "backup_hour": 3, "backup_minute": 0, "backup_days": 127}
 
 
@@ -74,23 +81,29 @@ def export_mb() -> int:
     return get("export_mb")
 
 
+CHAT_LONGEST = 1800   # a chat answer that keeps printing ends after this long at the latest
+SORT_LONGEST = 3000   # a plan for the folders goes through all files; below the hour of a ticket (runner/tokens.TICKET_AGE)
+
+
 def chat_seconds() -> int:
+    """How long a chat answer may print nothing."""
     return get("chat_minutes") * 60
 
 
 def sort_seconds() -> int:
-    """The time of a plan for the folders (autofolders.py): it goes through all files of a project, so three times a
-    chat answer; below the hour a run's ticket counts (runner/tokens.TICKET_AGE)."""
-    return min(chat_seconds() * 3, 3000)
+    """The longest time of a plan for the folders (autofolders.py)."""
+    return SORT_LONGEST
 
 
 def run_limits() -> dict:
     """What every job tells the runner about the container it starts (checked there again, runner/launcher.py): an
     agent run ends after `silence_seconds` without output or after `max_seconds` of work (a paused run's time does
-    not count); a chat answer after `chat_seconds`; the project's tests after `test_seconds`."""
+    not count); a chat answer after `chat_seconds` without output or `chat_max_seconds` in all; the project's tests
+    after `test_seconds` without output or `max_seconds`."""
     return {"memory_mb": get("run_memory_mb"), "cpus": get("run_cpus"), "pids": get("run_pids"),
             "silence_seconds": get("run_silence_minutes") * 60, "max_seconds": get("run_max_hours") * 3600,
-            "chat_seconds": chat_seconds() + 20, "test_seconds": get("test_minutes") * 60,
+            "chat_seconds": chat_seconds() + 20, "chat_max_seconds": CHAT_LONGEST,
+            "test_seconds": get("test_minutes") * 60,
             "view_mb": get("view_mb"), "browser": get("agent_browser")}
 
 

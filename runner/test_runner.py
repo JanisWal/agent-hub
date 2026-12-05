@@ -368,10 +368,22 @@ class WatchTest(unittest.TestCase):
     def test_it_tells_the_hub_keeps_the_ticket_and_hands_over_the_thoughts(self):
         self.watch.line("thinking about it\n")
         self.assertTrue(self.at(1))
-        self.assertEqual(self.posts[0], ("/runner/runs/9/alive", {"thoughts": "thinking about it "}))
+        self.assertEqual(self.posts[0], ("/runner/runs/9/alive", {"thoughts": "thinking about it ", "used": "0"}))
         self.assertEqual(self.touched, ["hubrun-x"])
         self.assertTrue(self.at(5))
         self.assertEqual(len(self.posts), 1)                                  # every ALIVE_EVERY seconds only
+
+    def test_it_tells_the_output_tokens_so_far_each_message_once(self):
+        message = {"type": "assistant", "message": {"id": "m1", "usage": {"output_tokens": 120}}}
+        self.watch.line(json.dumps(message) + "\n")
+        self.watch.line(json.dumps(message) + "\n")                          # the same message again: counted once
+        message["message"] = {"id": "m2", "usage": {"output_tokens": 30}}
+        self.watch.line(json.dumps(message) + "\n")
+        self.at(1)
+        self.assertEqual(self.posts[-1][1]["used"], "150")
+        self.watch.line(json.dumps({"usage_so_far": {"tokens_in": 9, "tokens_out": 400}}) + "\n")   # an entry script
+        self.at(20)
+        self.assertEqual(self.posts[-1][1]["used"], "400")
 
     def test_a_standstill_ends_it_output_keeps_it_going(self):
         for second in range(10, 290, 10):
@@ -379,6 +391,66 @@ class WatchTest(unittest.TestCase):
             self.assertTrue(self.at(second))                                   # long, but it moves on
         self.assertFalse(self.at(400))                                         # then nothing for over a minute
         self.assertEqual(self.watch.reason, "silence")
+
+    def test_a_silent_job_that_works_goes_on_one_that_idles_ends(self):
+        busy = [True]
+        self.r.working = lambda name: busy[0]
+        self.watch.line("start\n")
+        self.assertTrue(self.at(100))                                          # silent, but the processor works
+        self.assertTrue(self.at(200))
+        busy[0] = False
+        self.assertTrue(self.at(250))                                          # one more look in a while
+        self.assertFalse(self.at(300))
+        self.assertEqual(self.watch.reason, "silence")
+
+    @staticmethod
+    def call(n, command="pytest"):
+        return json.dumps({"type": "assistant", "message": {"id": f"m{n}", "content": [
+            {"type": "tool_use", "id": f"t{n}", "name": "Bash", "input": {"command": command}}]}}) + "\n"
+
+    def test_the_same_call_over_and_over_is_a_loop(self):
+        for n in range(4):
+            self.watch.line(self.call(n))
+            self.watch.line(self.call(n))                                       # printed twice: one call
+            self.assertTrue(self.at(n + 1))
+        self.watch.line(self.call(9, "ls"))
+        self.assertTrue(self.at(6))
+        self.watch.line(self.call(10))                                          # the fifth time
+        self.assertFalse(self.at(7))
+        self.assertEqual(self.watch.reason, "loop")
+        self.assertIn("pytest", self.watch.loop)
+
+    def test_working_long_without_anything_new_ends_new_calls_keep_it_going(self):
+        watch = runner.Watch(self.r, 9, "hubrun-x", runner.Lines(), "agent-hub-job-run-9",
+                             {"silence_seconds": 60, "max_seconds": 3000, "progress_seconds": 100},
+                             clock=lambda: self.clock[0])
+        for second in range(10, 200, 10):
+            watch.line(self.call(second, f"step {second}"))                    # a new step each time
+            self.clock[0] = second
+            self.assertTrue(watch.tick())
+        for second in range(200, 400, 10):
+            watch.line("thinking ...\n")                                       # output, tokens, nothing new
+            self.clock[0] = second
+            if not watch.tick():
+                break
+        self.assertEqual(watch.reason, "progress")
+        self.assertLess(second, 320)
+
+    def test_a_changed_file_is_progress(self):
+        with tempfile.TemporaryDirectory() as folder:
+            first = runner.work_print(folder)
+            Path(folder, "a.py").write_text("x")
+            self.assertNotEqual(runner.work_print(folder), first)
+
+    def test_a_job_without_a_run_never_tells_the_hub(self):
+        watch = runner.Watch(self.r, None, "", runner.Lines(), "agent-hub-job-chat-3",
+                             {"silence_seconds": 60, "max_seconds": 300}, clock=lambda: self.clock[0])
+        self.clock[0] = 5
+        self.assertTrue(watch.tick())
+        self.assertEqual((self.posts, self.touched), ([], []))
+        self.clock[0] = 100
+        self.assertFalse(watch.tick())
+        self.assertEqual(watch.reason, "silence")
 
     def test_a_memory_kill_ends_it_at_once(self):
         """23.11.2026: the kernel killed a process of a run (384 MB), the container went on and the run stood still for

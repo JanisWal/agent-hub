@@ -33,14 +33,18 @@ MISTRAL_GATEWAY = "http://egress:3131"   # the same for Mistral (its key put in 
 CUSTOM_GATEWAY = "http://egress:3132"    # the user's own AI (any OpenAI-compatible API; address and key from the ticket)
 CHATGPT_GATEWAY = "http://egress:3133"   # ChatGPT through Codex (the real token and account put in by the proxy)
 CODEX_IMAGE = "agent-hub-codex"           # built from runner/Dockerfile.codex
-CODEX_JOBS = {"chat-all": 180, "chat-apart": 180, "chat-brief": 90, "chat-sort": 3000, "run": 1050, "run-brief": 300, "models": 60}
+# Seconds the entry script gives Codex. Chat answers and runs have no time of their own: the runner's Watch ends them
+# (no output for too long, or the longest time), so these only stand behind the largest choices (05.12.2026).
+CODEX_JOBS = {"chat-all": 3600, "chat-apart": 3600, "chat-brief": 90, "chat-sort": 3600, "run": 172800, "run-brief": 300,
+              "models": 60}
 LOGIN_SECONDS = 900                       # the one-time code of a ChatGPT sign-in lasts 15 minutes
 _REMOTE_MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}")   # a model name at such an API (web/app/ai_link.py)
-# Mistral runs: limits per job (turns, seconds); the proxy follows the same switch as Claude.
+# Mistral and the user's own AI: limits per job (turns, seconds); the proxy follows the same switch as Claude.
 # "run-brief": a run that needs no tools (the reviewer of a small change, the manager's documentation; 20.11.2026).
-# "chat-sort": a plan for the folders; the hub's time for the job ends it (limits chat_seconds), long before 3000.
-VIBE_JOBS = {"chat-all": (12, 180), "chat-apart": (10, 180), "chat-brief": (1, 90), "chat-sort": (60, 3000), "run": (60, 1050),
-             "run-brief": (2, 300)}
+# The seconds of chat answers, plans and runs only stand behind the runner's Watch, which ends them (05.12.2026).
+# Steps: the Watch catches loops in the calls it can read, the budget stops runaway use (05.12.2026: 12/60 before).
+VIBE_JOBS = {"chat-all": (40, 3600), "chat-apart": (40, 3600), "chat-brief": (1, 90), "chat-sort": (60, 3600),
+             "run": (400, 172800), "run-brief": (2, 300)}
 HUB = os.environ.get("HUB_NAME", "agent-hub")   # the hub's name: the prefix of everything it starts next to its own services
 _KINDS = "chat|run|test|login|login-chatgpt"
 _CONTAINER_NAME = re.compile(re.escape(HUB) + rf"-job-({_KINDS})-[0-9]+")
@@ -63,10 +67,10 @@ CHAT_MODES = {
     # network. The user's Claude token is not in the run (only a ticket that works nowhere else and ends with the
     # run), so code can not send it out (14.11.2026; before, code could read the login). The Pi, the hub and the home
     # network stay out of reach.
-    "all": {"tools": ("WebSearch", "WebFetch", "Bash"), "proxy": WEB_PROXY, "turns": 12},
+    "all": {"tools": ("WebSearch", "WebFetch", "Bash"), "proxy": WEB_PROXY, "turns": 40},
     # Web and code apart (switch off): the web search runs on Anthropic's side, the container only reaches
     # Anthropic, so code has no internet and nothing it reads can leave. No WebFetch: it would need the open web.
-    "apart": {"tools": ("WebSearch", "Bash"), "proxy": API_PROXY, "turns": 10},
+    "apart": {"tools": ("WebSearch", "Bash"), "proxy": API_PROXY, "turns": 40},
     # The written status of a project (web/app/statusnote.py, 17.11.2026): no tools at all, one turn, only Anthropic
     # reachable. It reads a short digest on stdin and answers one line; nothing else costs tokens.
     "brief": {"tools": (), "proxy": API_PROXY, "turns": 1},
@@ -245,7 +249,10 @@ def _claude_env(ticket: str, api: bool = False) -> dict:
         raise ValueError("bad ticket")
     return {"HOME": "/home/claude", "CLAUDE_CONFIG_DIR": "/home/claude/.claude",
             "ANTHROPIC_API_KEY" if api else "CLAUDE_CODE_OAUTH_TOKEN": ticket, "ANTHROPIC_BASE_URL": GATEWAY,
-            **_NO_PROXY, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"}
+            **_NO_PROXY, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+            # one shell command may take 10 minutes, up to an hour when the AI asks (builds, big test suites); the
+            # job itself ends by the runner's Watch, never by these
+            "BASH_DEFAULT_TIMEOUT_MS": "600000", "BASH_MAX_TIMEOUT_MS": "3600000"}
 
 
 _CLAUDE_HOME = ("/home/claude", "32m")
@@ -290,7 +297,12 @@ TEST_SECONDS = 300   # the project's tests (hub-test.sh) at most, until the hub 
 LIMITS = {"memory_mb": (480, 256, 65536), "cpus": (CORES, 1, 64), "pids": (PIDS, 64, 65536),
           # an agent run ends after this long without output, or after the longest time of work (22.11.2026)
           "silence_seconds": (900, 60, 86400), "max_seconds": (14400, 600, 172800),
-          "chat_seconds": (200, 60, 86400), "test_seconds": (TEST_SECONDS, 60, 86400),
+          # a run that keeps working without a new tool call and without a changed file ends after this (Watch)
+          "progress_seconds": (2700, 300, 86400),
+          # a chat answer and the project's tests end after this long without output (Watch), a chat at the latest
+          # after chat_max_seconds, the tests after max_seconds
+          "chat_seconds": (200, 60, 86400), "chat_max_seconds": (1800, 60, 86400),
+          "test_seconds": (TEST_SECONDS, 60, 86400),
           "view_mb": (200, 50, 100000), "browser": (1, 0, 1)}
 
 
@@ -448,6 +460,38 @@ def usage_of(stdout: str) -> dict:
     return out
 
 
+class UsageMeter:
+    """Output tokens a job used so far, read line by line from its stream (the hub's budget, web/app/budget.py):
+    Claude Code's finished messages, each counted once, or the last {"usage_so_far": ...} of the entry scripts.
+    Programs that print neither show 0 until their end (then the ledger counts)."""
+
+    def __init__(self):
+        self.messages: dict = {}
+        self.so_far = None
+
+    def feed(self, line: str) -> None:
+        if '"usage' not in line:
+            return
+        try:
+            data = json.loads(line)
+        except ValueError:
+            return
+        if not isinstance(data, dict):
+            return
+        message = data.get("message") if data.get("type") == "assistant" else None
+        try:
+            if isinstance(message, dict) and isinstance(message.get("usage"), dict):
+                self.messages[message.get("id") or len(self.messages)] = int(message["usage"].get("output_tokens") or 0)
+            elif isinstance(data.get("usage_so_far"), dict):
+                self.so_far = int(data["usage_so_far"].get("tokens_out") or 0)
+        except (TypeError, ValueError):
+            return
+
+    @property
+    def tokens_out(self) -> int:
+        return max(0, self.so_far if self.so_far is not None else sum(self.messages.values()))
+
+
 def claude_result(stdout: str) -> dict:
     """The result object of `claude -p`: the whole output (--output-format json, agent runs) or the last line of type
     "result" (stream-json, the chat). ValueError if there is none."""
@@ -501,6 +545,27 @@ def claude_tools(line: str) -> list[str] | None:
         return None
     tools = data.get("tools")
     return [t for t in tools if isinstance(t, str)] if isinstance(tools, list) else None
+
+
+def tool_calls(line: str) -> list[tuple[str, str]]:
+    """The tool calls in one line of a job's stream, as (call id, what was called with which arguments): Claude Code's
+    tool_use blocks and Codex's commands. Other programs print no calls (their loops count steps instead)."""
+    if '"tool_use"' not in line and '"command_execution"' not in line:
+        return []
+    try:
+        data = json.loads(line)
+    except ValueError:
+        return []
+    if not isinstance(data, dict):
+        return []
+    message = data.get("message") if data.get("type") == "assistant" else None
+    if isinstance(message, dict) and isinstance(message.get("content"), list):
+        return [(str(b.get("id") or ""), f'{b.get("name")}:{json.dumps(b.get("input"), sort_keys=True)}')
+                for b in message["content"] if isinstance(b, dict) and b.get("type") == "tool_use"]
+    item = data.get("item")
+    if isinstance(item, dict) and item.get("type") == "command_execution":
+        return [(str(item.get("id") or ""), f'command:{item.get("command")}')]
+    return []
 
 
 def asked_tools(command: list[str]) -> list[str]:

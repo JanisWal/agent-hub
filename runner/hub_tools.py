@@ -35,7 +35,8 @@ MAX_READ = 60000                # characters of a text file per call
 MAX_LIST = 400                  # entries of a listing
 MAX_GREP = 200                  # matching lines of a search
 MAX_RUN = 20000                 # characters of a command's output (its end)
-RUN_SECONDS = 120
+RUN_SECONDS = 120               # a command's time unless the AI asks for more (builds, test suites) ...
+RUN_SECONDS_MAX = 1800          # ... up to this; the job itself ends by the runner's Watch
 MAX_FETCH = 400_000             # bytes of a web page that are read
 MAX_WRITE = 2_000_000           # characters one write may put into a file
 MAX_IMAGE = 10 * 1024 ** 2      # Mistral's limit for one image
@@ -74,8 +75,9 @@ SCHEMAS = {
                           {"path": "string", "text": "string"}, ("path", "text")),
     "edit_file": _schema("edit_file", "Replace the text `old` (it must occur exactly once) with `new` in a file below "
                                       "/work.", {"path": "string", "old": "string", "new": "string"}, ("path", "old", "new")),
-    "run": _schema("run", f"Run a shell command in /work (at most {RUN_SECONDS} s); its exit code and the end of its "
-                          "output come back.", {"command": "string"}, ("command",)),
+    "run": _schema("run", f"Run a shell command in /work ({RUN_SECONDS} s, or `seconds` up to {RUN_SECONDS_MAX} for long "
+                          "builds and tests); its exit code and the end of its output come back.",
+                   {"command": "string", "seconds": "integer"}, ("command",)),
     "fetch": _schema("fetch", "Read a public web page (http or https) as text.", {"url": "string"}, ("url",)),
 }
 TOOLS = tuple(SCHEMAS)
@@ -258,16 +260,20 @@ def edit_file(path: str, old: str, new: str) -> list[dict]:
     return _text(f"Changed {path}.")
 
 
-def run(command: str) -> list[dict]:
+def run(command: str, seconds=None) -> list[dict]:
     if not isinstance(command, str) or not command.strip():
         raise Refused("Give a command.")
+    try:
+        limit = min(max(int(seconds), 1), RUN_SECONDS_MAX) if seconds else RUN_SECONDS
+    except (TypeError, ValueError):
+        limit = RUN_SECONDS
     where = WRITE_ROOT if os.path.isdir(WRITE_ROOT) else tempfile.gettempdir()
     try:
-        done = subprocess.run(["sh", "-c", command], cwd=where, capture_output=True, text=True, timeout=RUN_SECONDS,
+        done = subprocess.run(["sh", "-c", command], cwd=where, capture_output=True, text=True, timeout=limit,
                               stdin=subprocess.DEVNULL)
         output, code = (done.stdout or "") + (done.stderr or ""), done.returncode
     except subprocess.TimeoutExpired:
-        output, code = f"(stopped after {RUN_SECONDS} s)", 124
+        output, code = f"(stopped after {limit} s)", 124
     return _text(f"exit code {code}\n{output[-MAX_RUN:]}")
 
 
@@ -314,7 +320,7 @@ def call(name: str, args: dict, images: bool = True, enabled=None) -> list[dict]
     if name == "edit_file":
         return edit_file(args.get("path"), args.get("old"), args.get("new"))
     if name == "run":
-        return run(args.get("command"))
+        return run(args.get("command"), args.get("seconds"))
     return fetch(args.get("url"))
 
 
