@@ -79,21 +79,19 @@ async def handle(process: asyncssh.SSHServerProcess):
     elif command == "big":
         process.stdout.write("x" * 30000 + "END")
     elif command.startswith("sleep "):                      # ends on a signal, as a real server ends the process group
-        try:
-            await asyncio.wait_for(process.stdin.read(), float(command.split()[1]))
-        except asyncssh.SignalReceived as signal:
-            SIGNALS.append(signal.signal)
-            process.exit_with_signal(signal.signal)
-            return
-        except (asyncio.TimeoutError, asyncssh.BreakReceived):
-            pass
-    elif command == "deaf":                                  # a server that does not pass signals on
-        while True:
+        until = asyncio.get_running_loop().time() + float(command.split()[1])
+        while asyncio.get_running_loop().time() < until:     # a signal shows up on the next read of the input
             try:
-                await asyncio.sleep(4)
-                break
-            except asyncssh.SignalReceived:
-                continue
+                await asyncio.wait_for(process.stdin.read(), 0.1)
+            except asyncssh.SignalReceived as signal:
+                SIGNALS.append(signal.signal)
+                process.exit_with_signal(signal.signal)
+                return
+            except asyncio.TimeoutError:
+                pass
+            await asyncio.sleep(0.05)
+    elif command == "deaf":                                  # a server that does not pass signals on
+        await asyncio.sleep(4)
     elif command == "flood":
         for _ in range(400):
             process.stdout.write("y" * 65536)
