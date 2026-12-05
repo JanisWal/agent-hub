@@ -71,11 +71,13 @@ def decision(stage: str, returns: int, manual_check: bool, why: str) -> Step:
 
 
 def after_run(stage: str, result: str, returns: int, manual_check: bool, *,
-              tests: bool | None = None, changed: bool = True, stuck: bool = False) -> Step:
+              tests: bool | None = None, changed: bool = True, stuck: bool = False, on_device: bool = False) -> Step:
     """The role of `stage` reported `result` (already a valid one, RESULTS). Where does the task go?
 
     `tests` (programmer only): the project's tests the hub ran after him, True passed, False failed, None none.
     `changed`: the task changed something against main. `stuck`: the programmer was sent back and committed nothing.
+    `on_device`: the hub's device protocol shows the programmer changed something on a device of the project. Work only
+    on a device has no diff for tester and reviewer: it is done, to be checked by hand.
     A failed run reaches this only when it failed twice (agents.py tries once more first)."""
     role = STAGE_ROLE.get(stage)
     if role is None:
@@ -93,6 +95,8 @@ def after_run(stage: str, result: str, returns: int, manual_check: bool, *,
     if stage == "coding":
         if stuck:
             return decision(stage, returns, manual_check, "stuck")
+        if not changed and on_device:
+            return Step("done", "", returns, True)
         if not changed:
             return decision(stage, returns, manual_check, "nothing")
         if tests is False:

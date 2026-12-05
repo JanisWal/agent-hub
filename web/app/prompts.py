@@ -79,6 +79,13 @@ DEVICES = (
     "NAME\" action=\"ACTION\">one sentence why</device>; nothing happens until the user says yes. Never claim it was "
     "done. You never get keys or a shell of a device."
 )
+DEVICE_WORK = (
+    "Devices open for programming: work on such a device (install, configure, change files or code) is software work "
+    "for the board like any other, add it with <task>. The programmer has access: he runs the commands and changes the "
+    "files on the device himself, logged for the user, and checks the result there. Write the task so that he does all "
+    "of it; never leave steps for the user that can be done on the device, and never say the programmer has no access. "
+    "You never run anything there yourself."
+)
 AUTONOMY = {
     "auto": "Decide everything yourself with the best option; do not ask the user.",
     "major": "Decide small things yourself; ask the user before big decisions.",
@@ -250,7 +257,7 @@ def manager_chat(conn: sqlite3.Connection, row: sqlite3.Row) -> str:
     regular = conn.execute("SELECT text, cycle, days, last_done FROM checks WHERE project_id = ? ORDER BY id LIMIT ?",
                            (project_id, limit["checks"])).fetchall()
     machines = conn.execute(   # never a secret, host key or login: the manager knows what a device is, not how to get in
-        "SELECT name, kind, hostname, ip, ip_hint, os_name, description, ai_actions FROM devices WHERE project_id = ?"
+        "SELECT name, kind, hostname, ip, ip_hint, os_name, description, ai_actions, ai_shell FROM devices WHERE project_id = ?"
         " ORDER BY id LIMIT ?", (project_id, limit["devices"])).fetchall()
     work = conn.execute("SELECT text, note, done_at FROM todos WHERE project_id = ? AND done_at IS NULL ORDER BY id"
                         " LIMIT ?", (project_id, limit["todos_open"])).fetchall() + conn.execute(
@@ -265,6 +272,8 @@ def manager_chat(conn: sqlite3.Connection, row: sqlite3.Row) -> str:
              FILES_OPEN if can_open else FILES_ASK]
     if any(d["ai_actions"] for d in machines):
         rules.append(DEVICES)
+    if any(d["ai_shell"] for d in machines):
+        rules.append(DEVICE_WORK)
     autonomy = AUTONOMY.get(agents.autonomy_in(conn, user_id), AUTONOMY[agents.DEFAULT_AUTONOMY])
     rules.append(f"How freely you decide: {autonomy} {AUTONOMY_RULE}")
 
@@ -290,6 +299,7 @@ def manager_chat(conn: sqlite3.Connection, row: sqlite3.Row) -> str:
             + (f", IP {address(d)}" if address(d) else "") + (f", runs {d['os_name']}" if d["os_name"] else "")
             + (f"; {_clip(d['description'], NOTE_CUT)}" if d["description"] else "")
             + (f" [you may ask for: {d['ai_actions'].replace(',', ', ')}]" if d["ai_actions"] else "")
+            + (" [open for programming]" if d["ai_shell"] else "")
             for d in machines))
     if work:
         sections.append("For you (work the user does by hand; you advise and keep the state):\n" + "\n".join(
@@ -352,7 +362,8 @@ def _project_block(conn: sqlite3.Connection, job) -> str:
 
 DEVICES_RULE = (
     "Devices: the user opened the devices listed in <devices> for you to work on, as the user of each device and never as "
-    "root. In your shell use the tool `hub-device`: `hub-device list`, `hub-device run <device> \"<command>\" [--cwd DIR] "
+    "root, even where the task says you have no access: do the work there yourself instead of leaving steps for the user. "
+    "In your shell use the tool `hub-device`: `hub-device list`, `hub-device run <device> \"<command>\" [--cwd DIR] "
     "[--timeout SECONDS]` (no terminal, nothing on its input, at most 900 seconds: start a long job in the background and look "
     "again), `hub-device read <device> <path>`, `hub-device write <device> <path> < file` (the file whole), "
     "`hub-device edit <device> <path> --old TEXT --new TEXT [--all]` (the text must occur once unless --all) and `hub-device ls "

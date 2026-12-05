@@ -405,6 +405,24 @@ class ChainTest(Base):
         self.assertTrue(self.task().manual_check)
         self.assertIn("Relais einschalten", todos.list_todos(self.a.id, self.project.id)[0].text)
 
+    def test_work_only_on_a_device_is_done_from_the_protocol(self):
+        from app import devices
+        self.connect(self.a)
+        device = devices.create(self.a.id, self.project.id, "Pi", "pi.local")
+        other = devices.create(self.b.id, projects.create_project(self.b.id, "Project of B").id, "Pi", "pi.local")
+        job = agents.claim_next()
+        devices.log(other.id, self.b.id, "ai_exec", "exit 0", "apt install x", origin="ai")   # another account's device
+        devices.log(device.id, self.a.id, "ai_exec", "unreachable", "apt install x", origin="ai")   # never ran
+        devices.log(device.id, self.a.id, "ai_file", "ok", "write /etc/x", origin="human")
+        agents.finish_run(job.run_id, "done", "")
+        self.assertEqual(self.task().hold_why, "nothing")
+        agents.decide(self.a.id, self.task().id, "again")
+        job = agents.claim_next()
+        devices.log(device.id, self.a.id, "ai_exec", "exit 0", "apt install x", origin="ai")
+        agents.finish_run(job.run_id, "done", "Installed x on Pi.")
+        task = self.task()
+        self.assertEqual((task.stage, task.hold, task.manual_check), ("done", "", True))   # no diff: checked by hand
+
     def test_unchanged_or_stuck_work(self):
         self.connect(self.a)
         self.run_stage("done", change=False)

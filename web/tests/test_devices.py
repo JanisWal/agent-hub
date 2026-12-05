@@ -674,6 +674,23 @@ class ShellRelayTest(unittest.TestCase):
             self.assertEqual((opened, lines), ([], []), first)               # the broker is never asked
             self.assertEqual(sock.sent[0][0], "text", first)                  # the page is told
 
+    def test_the_heartbeat_keeps_the_grant_and_goes_nowhere(self):
+        key = (R._session_key(self.token), self.device.id)
+        R._grants[key] = time.time() + 5
+        box = {"k": "a2V5", "iv": "aXY=", "c": "Y2lwaGVy"}
+        sock, opened, lines = self.run_shell([json.dumps({"seal": box}), json.dumps({"ping": 1}), json.dumps({"e": "AAAA"})])
+        self.assertEqual(lines, [{"e": "AAAA"}])                              # the heartbeat never reaches the device
+        self.assertGreater(R._grants[key], time.time() + R.GRANT_SECONDS - 60)
+
+    def test_a_grant_lives_while_it_is_used(self):
+        key = (R._session_key(self.token), self.device.id)
+        cookies = {COOKIE_NAME: self.token}
+        R._grants[key] = time.time() + 5
+        self.assertTrue(R._granted(cookies, self.device.id))
+        self.assertGreater(R._grants[key], time.time() + R.GRANT_SECONDS - 60)   # a use renews it
+        R._grants[key] = time.time() - 1
+        self.assertFalse(R._granted(cookies, self.device.id))                    # unused too long: the password again
+
     def test_without_the_grant_there_is_no_shell(self):
         R._grants.clear()
         sock, opened, lines = self.run_shell([json.dumps({"plain": True})])
