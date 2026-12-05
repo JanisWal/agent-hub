@@ -750,7 +750,7 @@ body[data-open-view]:not([data-open-view="board"]) .drawer-extra[aria-controls="
 @media (pointer: coarse) { .dw-side input, .dw-connect input, .dw-editor textarea, .dw-inline, .wiz-step input { font-size: 16px; } }
 @media (max-width: 900px) {
   .dw-body { display: flex; flex-direction: column; overflow-y: auto; }
-  .dw-side { overflow: visible; margin: 0; padding: 0; }
+  .dw-side { flex: none; overflow: visible; margin: 0; padding: 0; }
   .dw-work { min-height: 75dvh; }
 }
 
