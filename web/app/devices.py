@@ -682,6 +682,16 @@ def ai_devices(conn, user_id: int, project_id: int) -> list:
         " ORDER BY d.name COLLATE NOCASE", (project_id, user_id)).fetchall()
 
 
+def ai_worked(conn, user_id: int, project_id: int, since: int, until: int) -> bool:
+    """Did the AI change something on a device of the user's project in this time (a command that ran, a file written or
+    edited)? Read from the protocol the hub writes itself (devgate.py), never from what the AI reports."""
+    return conn.execute(
+        "SELECT 1 FROM device_log l JOIN devices d ON d.id = l.device_id JOIN projects p ON p.id = d.project_id"
+        " WHERE p.id = ? AND p.user_id = ? AND l.origin = 'ai' AND l.created_at BETWEEN ? AND ?"
+        " AND ((l.action = 'ai_exec' AND l.result LIKE 'exit %') OR (l.action = 'ai_file' AND l.result = 'ok')) LIMIT 1",
+        (project_id, user_id, since, until)).fetchone() is not None
+
+
 def set_ai_shell(user_id: int, device_id: int, mode: int) -> str:
     """Switch the AI's work on the device (commands and files in a programmer run) off (0), on (1) or on although its user
     has wide rights (2: Docker or a sudo rule without a password). Returns "" when done, else why not: "none" (no such device),

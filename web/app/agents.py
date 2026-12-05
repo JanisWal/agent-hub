@@ -23,8 +23,8 @@ import sqlite3
 import time
 from dataclasses import dataclass, field
 
-from . import (ai_link, aichoice, board, catalog, credentials, db, devgate, failures, files, memory, models, prompts, questions,
-               reply, serversettings, todos, toolcheck, workflow)
+from . import (ai_link, aichoice, board, catalog, credentials, db, devgate, devices, failures, files, memory, models, prompts,
+               questions, reply, serversettings, todos, toolcheck, workflow)
 from . import budget
 from . import usage as ledger   # the module; usage() below is this module's view for the roles' tabs
 
@@ -797,16 +797,23 @@ def _apply(conn: sqlite3.Connection, role: str, task: sqlite3.Row, user_id: int,
     elif blocking and task["asks"] + 1 > workflow.MAX_ASKS:
         step = workflow.decision(task["stage"], task["returns"], bool(task["manual_check"]), "asks")
     else:
-        diff = conn.execute("SELECT diff FROM agent_tasks WHERE id = ?", (task["id"],)).fetchone()["diff"]
+        changed = bool(conn.execute("SELECT diff FROM agent_tasks WHERE id = ?", (task["id"],)).fetchone()["diff"].strip())
         step = workflow.after_run(task["stage"], result, task["returns"], bool(task["manual_check"]),
-                                  tests=None if tests_exit is None else tests_exit == 0,
-                                  changed=bool(diff.strip()),
-                                  stuck=role == "programmer" and task["returns"] > 0 and committed is False)
+                                  tests=None if tests_exit is None else tests_exit == 0, changed=changed,
+                                  stuck=role == "programmer" and task["returns"] > 0 and committed is False,
+                                  on_device=not changed and role == "programmer" and _device_work(conn, user_id, task, run_id, now))
     if blocking and step.hold == "question":
         conn.execute("UPDATE agent_tasks SET asks = asks + 1 WHERE id = ?", (task["id"],))
     _enter(conn, user_id, task["id"], step, now)
     for question_id in asked:                         # the manager answers or asks the user (prompts.decide)
         _to_manager(conn, user_id, task["id"], question_id, now)
+
+
+def _device_work(conn: sqlite3.Connection, user_id: int, task: sqlite3.Row, run_id: int | None, now: int) -> bool:
+    """Did the run change something on a device of the task's project (one task per project runs at a time)?"""
+    run = conn.execute("SELECT started_at, created_at FROM agent_runs WHERE id = ?", (run_id,)).fetchone() if run_id else None
+    return run is not None and devices.ai_worked(conn, user_id, task["project_id"],
+                                                 run["started_at"] or run["created_at"], now)
 
 
 def _to_manager(conn: sqlite3.Connection, user_id: int, task_id: int, question_id: int, now: int) -> None:

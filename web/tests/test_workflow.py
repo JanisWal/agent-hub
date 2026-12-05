@@ -34,6 +34,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertEqual(workflow.after_run("coding", "failed", 0, False).why, "failed")
         self.assertEqual(workflow.after_run("coding", "done", 1, False, stuck=True).why, "stuck")
         self.assertEqual(workflow.after_run("coding", "done", 0, False, changed=False).why, "nothing")
+        self.assertEqual(workflow.after_run("coding", "done", 0, False, changed=False, on_device=True), Step("done", "", 0, True))
+        self.assertEqual(workflow.after_run("coding", "done", 0, False, on_device=True).stage, "testing")   # code goes the whole way
         with self.assertRaises(ValueError):
             workflow.decision("coding", 0, False, "bored")
 
