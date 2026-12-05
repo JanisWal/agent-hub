@@ -1,6 +1,6 @@
 # Agent-Hub – Übergabe an einen neuen Chat
 
-Stand: 04.12.2026 spätabends (Geräte-Einrichtung umgebaut, siehe den ersten Abschnitt „04.12.2026, abends“); davor 30.11.2026 (Backup endgültig: zwei Arten, Speicherort mit NAS, neues Fenster; Merkliste 3y Anmelden mit Google, Apple, GitHub; davor HTTPS im gate, Assistent überarbeitet); davor 28.11.2026 (gate und Update-Knopf); davor 22.11.2026 abends (die Kette der Agenten neu gebaut); davor 21.11.2026 (ChatGPT, API-Schlüssel neben dem Abo, weitere KIs; davor 20.11.2026: Durchsicht des ganzen Systems und Umbau der KI-Pakete) · Zweck: Einstieg in einen neuen Chat. Quelle der Wahrheit: `PROJEKT.md` („Auf einen Blick“, Fahrplan in 11a), `PROTOKOLL.md` (alle Änderungen, neueste zuerst), `KONZEPT-AGENTEN.md` (9.2a Werkzeuge je KI, 9.3a Pakete je Rolle), `DESIGN.md`, `CLAUDE.md`. Die vorige Übergabe (bis 19.11.2026) liegt in `archiv/CHAT-ZUSAMMENFASSUNG-2026-11-19.md`.
+Stand: 05.12.2026 (Übergabe: KI-Konsole in Arbeit, siehe den ersten Abschnitt); davor 04.12.2026 spätabends (Geräte-Einrichtung umgebaut, siehe den ersten Abschnitt „04.12.2026, abends“); davor 30.11.2026 (Backup endgültig: zwei Arten, Speicherort mit NAS, neues Fenster; Merkliste 3y Anmelden mit Google, Apple, GitHub; davor HTTPS im gate, Assistent überarbeitet); davor 28.11.2026 (gate und Update-Knopf); davor 22.11.2026 abends (die Kette der Agenten neu gebaut); davor 21.11.2026 (ChatGPT, API-Schlüssel neben dem Abo, weitere KIs; davor 20.11.2026: Durchsicht des ganzen Systems und Umbau der KI-Pakete) · Zweck: Einstieg in einen neuen Chat. Quelle der Wahrheit: `PROJEKT.md` („Auf einen Blick“, Fahrplan in 11a), `PROTOKOLL.md` (alle Änderungen, neueste zuerst), `KONZEPT-AGENTEN.md` (9.2a Werkzeuge je KI, 9.3a Pakete je Rolle), `DESIGN.md`, `CLAUDE.md`. Die vorige Übergabe (bis 19.11.2026) liegt in `archiv/CHAT-ZUSAMMENFASSUNG-2026-11-19.md`.
 
 **Schalter „Wünsche aus dem Chat“ (30.11.2026, Janis' Lösung, Branch `chat-start-switch`):** Kontoseite, „Sofort starten“ (Standard) | „Erst bestätigen“, `users.chat_autostart`. Der Manager erfährt nichts davon und markiert wie bisher; nur der Hub entscheidet. Bei „Erst bestätigen“ wartet jeder Punkt aus dem Chat; was nur wegen des Schalters wartet, ist `board_items.held` und startet beim Zurückschalten von selbst. Eigene Ideen warten weiter; Fehlerfunde der Rollen und offenes Internet bleiben unverändert (Janis). Gegen Umgehen: ein geänderter freigegebener Punkt wartet wieder, Wartendes ergänzt keinen freigegebenen Punkt. 166 betroffene Tests grün, im Browser (1440 und 375 px) geprüft.
 
@@ -34,6 +34,43 @@ Stand: 04.12.2026 spätabends (Geräte-Einrichtung umgebaut, siehe den ersten Ab
 6. Altlasten: Spalte `devices.lan_ok` ungenutzt, Übergangscode in `db.py` und `deploy/steps/50-build.sh`, altes Stick-Backup (3 Skripte, nach dem Pi-Umzug).
 
 **Janis' Testliste: `TESTLISTE-JANIS.md`** (Installation, Projekt-Rundlauf, Geräte, VPN, Ticket für die KI-Shell). Janis hat am 01.12. erlaubt, alles Wartende auszurollen (Zweig `all-in-one` = `next` + `broker-limits` + `session-lifetime`); Sitzungen: ein Tag ohne Nutzung, höchstens eine Woche. Die Kurzadresse für die Installation bleibt die GitHub-Adresse (keine Domain).
+
+## 05.12.2026, ÜBERGABE: KI-Konsole in Arbeit (zuerst lesen)
+
+### Wo wir stehen
+- **Live (`main` 2e9a08a, danach nur Doku-Merges):** alles bis einschließlich Konsole mit Sitzung, Tipps-Ansicht und Strg+C. Seit dem letzten Prüfdurchlauf (`653bb08`) weit über 10 Merges und 1500 Zeilen.
+- **KI-Konsole: Zweig `ai-console` auf dem Server und GitHub-Klon, NICHT ausgerollt, NICHT in `main`.** Alles committet und gepusht.
+
+### KI-Konsole: Vorgaben von Janis
+- 18.11. (alt): im Programmierer-Kontext Shell auf freigegebenen Geräten über den Vermittler per Ticket.
+- 05.12.: Die KI bekommt **kein Root**, nur was sie darf. Sie soll am Gerät **richtig programmieren** können, also Befehle ausführen und Dateien lesen, schreiben, ändern, so wie Claude Code per SSH in diesem Projekt (auch den Hub selbst bearbeiten).
+- 05.12.: Entwurf angenommen: Werkzeug `hub-device` im Lauf statt eines SSH-Servers im Vermittler.
+
+### KI-Konsole: gebaut (Zweig `ai-console`)
+- **Vermittler:** `ai_exec`, `ai_read`, `ai_write`, `ai_edit`, `ai_ls` (nur Herkunft `ai`, nur mit Schalter `ai_shell`, nur mit Schlüssel, nie Passwort, kein Windows). `_ai_risk`: uid 0 = `root` (immer abgelehnt), Gruppe `docker` oder `sudo -n true` = `wide` (nur mit ausdrücklichem Ja). Grenzen: Befehl 300 s Standard, höchstens 900 s, Ausgabe 20 000 Zeichen, ein Befehl je Gerät, Datei lesen und schreiben 180 000 Bytes (base64 auf der Leitung), Ändern bis 2 MB, atomar (Umbenennen), Dateirechte bleiben. `op_test` meldet `ai_risk`.
+- **Datenbank:** `devices.ai_shell` (0 aus, 1 an, 2 an trotz weiter Rechte), `devices.ai_risk` (''/none/wide/root); Auslöser `devices_ai_off`: anderer Host, IP, Benutzer, Port, Schlüssel oder Hostschlüssel schaltet die KI ab. `devices.set_ai_shell`, `devices.ai_devices`.
+- **Oberfläche:** Schalter „KI darf hier programmieren“ in „Was darf die KI“ des Gerätefensters; Einschalten mit Passwort (`POST /devices/{id}/ai-shell`, mode 0/1/2); Protokoll-Arten `ai_shell`, `ai_exec`, `ai_file`.
+- **Hub:** `web/app/devgate.py` (Ticket `hubdev-…` im Arbeitsspeicher, nur Programmierer-Arbeitslauf mit Werkzeugen und freigegebenem Gerät im Projekt, gilt nur solange der Lauf läuft), `routes/gateway.py` (`POST /gateway/device/{op}`, 404 für alles, was durch das gate kam: Kopf `X-Hub-Peer`), `agents.Job.devices`, Prompt-Block `prompts.DEVICES_RULE`. Jeder Befehl und jede Dateiänderung ins Geräteprotokoll (Herkunft KI), nie Inhalte oder Ausgaben.
+- **Weg:** `runner/devgate.py` (eigener Dienst, Compose `devgate`, internes Netz `devgate` nur mit `web`; feste Pfade, Anfrage neu gebaut, genau eine je Verbindung), `jobnet.py` hängt ihn nur an Aufträge mit `HUB_DEVICE_TICKET` an, `runner.py` und `launcher.with_env` geben dem Lauf `HUB_DEVICE_URL=http://devgate:3134` und das Ticket, `runner/hub_device.py` ist das Werkzeug `hub-device` im Basis-Image (`Dockerfile.base`), `hubctl.SERVICES` enthält `devgate`.
+- **Tests bisher:** Vermittler 37 grün, Runner 268 grün (mit `runner/test_devgate.py`), Web `test_devgate`, `test_agent_flow`, `test_prompts`, `test_devices` (50) grün.
+
+### KI-Konsole: nächste Schritte, genau in dieser Reihenfolge
+1. Ergebnis der **vollen Web-Suite** prüfen (Server: `~/ai-full.log`, gestartet auf dem Stand vor dem Auslöser `devices_ai_off`). Danach `bash ~/wtib.sh ai-console tests.test_devices tests.test_db_upgrade tests.test_isolation tests.test_devgate`.
+2. **Echter Durchstich** (Wegwerf, ohne echte Daten): `bash ~/aiproof/run.sh` auf dem Server (auch im Repo unter `tools/ai-proof/`). Lauf-Container, devgate, Web, Vermittler, echter Debian-SSH-Server. Erwartet: list, Befehl als `pi`, Datei schreiben, Test rot, Datei ändern, Test grün, `sudo` abgelehnt, anderes Gerät abgelehnt, web/broker/sshd/egress aus dem Lauf nicht erreichbar, Protokoll im Hub.
+3. **Migration an einer Kopie der echten Datenbank proben** (zwei Spalten, ein Auslöser), Muster `~/rehearse-*.sh`.
+4. **Ausrollen:** `main` in `ai-console` mergen (Doku-Merges liegen auf `main`). Backup. KI-Images neu bauen (Basis hat `hub-device`: `agent-hub-base`, dann `-agent`, `-vibe`, `-codex` mit `--pull=false`, alte als `:before-ai` behalten, Versionen prüfen: claude 2.1.319, vibe 3.1.2, codex 0.167; Muster `~/deploy-browser.sh`), dann `docker compose build web broker runner` und `up -d web broker runner egress devgate`. Prüfen: `/health`, https, `devgate` läuft und erreicht `web`, `POST https://hub.janis-home.de/gateway/device/list` gibt 404, Logs ohne Fehler (Muster `~/deploy-ctp.sh` mit Rückfall).
+5. Doku: PROTOKOLL-Eintrag auf „live“ stellen, CLAUDE.md-Regel zum Vermittler (Ausnahme steht schon drin), NORMEN N-45, TESTLISTE.
+6. Beim Bericht an Janis erwähnen: ist die sudo-Regel für die Knöpfe auf einem Gerät eingerichtet, kann die KI in ihrer Shell genau diese Befehle nutzen (Neustart, Herunterfahren, Updates), auch ohne Haken bei den Knöpfen. Und: der Hub-Benutzer `admin` mit Docker gilt als weite Rechte, braucht also das ausdrückliche Ja.
+
+### Danach (Reihenfolge von Janis)
+1. Headscale und Tailscale-Einrichtung per Skript. 2. Prüfdurchlauf der Prüfliste. Weiter offen: HTTPS überall (**Janis erinnern**: Cloudflare-API-Token „Zone, DNS, bearbeiten“ nur für die Domain und ein Name fürs Heimnetz), Komfort-Konsole für Mac und Windows (Testgerät), Assistent mit echtem Gerät durch Janis (TESTLISTE), Texte feiner (Janis: später), ChatGPT-Test mit Florians Konto, signierte Updates (Schlüssel auf dem Server), Skins nach der Beta, Terminal für den Owner, Systemeinstellungen aufräumen, Produktname, Handyversion, neues öffentliches Repo, Cloudflare TLS 1.2 und „immer HTTPS“.
+
+### Arbeitsweise und Fallen (für einen neuen Chat)
+- Klon: im Scratchpad neu anlegen, `export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/id_agenthub -o BatchMode=yes"`, `git clone admin@home.local:/opt/agent-hub/workspaces/agent-hub repo`. **Der Scratchpad wird bei Pause oder Neustart gelöscht: nach jeder fertigen Datei committen und pushen.** Vor jedem Commit nur geänderte Dateien hinzufügen, `git status --short | grep -c '^ D'` muss 0 sein.
+- Mac hat Python 3.9: nur `python3 -m py_compile`, Tests laufen auf dem Server: `~/wtib.sh <Zweig> [Module]` (Web, ganze Suite etwa 45 Minuten, im Hintergrund), `~/rtib.sh` (Runner, ohne die neuen Module), `~/btsec.sh <Zweig>` (Vermittler). Nie zwei Web-Läufe zugleich.
+- Oberfläche prüfen: `bash ~/prevui.sh <Zweig> 8014 de` auf dem Server, Tunnel `ssh -N -f -L 127.0.0.1:8770:127.0.0.1:8014`, Anmeldung mit dem Wegwerf-Konto aus `login.txt`, danach Container und Datenordner entfernen.
+- Ausrollen: Skripte `~/deploy-*.sh` (Backup, Merge, Build, Live-Check mit Rückfall, dann Push). Doku: im iCloud-Projektordner bearbeiten, ins Repo kopieren (Zweig `docs-syncN`), auf dem Server in `main` mergen.
+- Janis will: Deutsch, kurze Zwischenstände, alles dokumentiert, Entscheidungen bei Design und Sicherheit, keine Semikolons in Oberflächentexten.
 
 ## 05.12.2026: Sitzung bleibt, Tipps-Ansicht (live, `main` f51b18c) und was noch aussteht
 
