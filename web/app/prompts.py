@@ -79,6 +79,11 @@ DEVICES = (
     "NAME\" action=\"ACTION\">one sentence why</device>; nothing happens until the user says yes. Never claim it was "
     "done. You never get keys or a shell of a device."
 )
+DEVICE_WORK = (
+    "Devices open for programming: work on such a device (install, configure, change files or code) is software work "
+    "for the board like any other, add it with <task>; the programmer does it on the device itself, logged for the "
+    "user. You never run anything there yourself."
+)
 AUTONOMY = {
     "auto": "Decide everything yourself with the best option; do not ask the user.",
     "major": "Decide small things yourself; ask the user before big decisions.",
@@ -250,7 +255,7 @@ def manager_chat(conn: sqlite3.Connection, row: sqlite3.Row) -> str:
     regular = conn.execute("SELECT text, cycle, days, last_done FROM checks WHERE project_id = ? ORDER BY id LIMIT ?",
                            (project_id, limit["checks"])).fetchall()
     machines = conn.execute(   # never a secret, host key or login: the manager knows what a device is, not how to get in
-        "SELECT name, kind, hostname, ip, ip_hint, os_name, description, ai_actions FROM devices WHERE project_id = ?"
+        "SELECT name, kind, hostname, ip, ip_hint, os_name, description, ai_actions, ai_shell FROM devices WHERE project_id = ?"
         " ORDER BY id LIMIT ?", (project_id, limit["devices"])).fetchall()
     work = conn.execute("SELECT text, note, done_at FROM todos WHERE project_id = ? AND done_at IS NULL ORDER BY id"
                         " LIMIT ?", (project_id, limit["todos_open"])).fetchall() + conn.execute(
@@ -265,6 +270,8 @@ def manager_chat(conn: sqlite3.Connection, row: sqlite3.Row) -> str:
              FILES_OPEN if can_open else FILES_ASK]
     if any(d["ai_actions"] for d in machines):
         rules.append(DEVICES)
+    if any(d["ai_shell"] for d in machines):
+        rules.append(DEVICE_WORK)
     autonomy = AUTONOMY.get(agents.autonomy_in(conn, user_id), AUTONOMY[agents.DEFAULT_AUTONOMY])
     rules.append(f"How freely you decide: {autonomy} {AUTONOMY_RULE}")
 
@@ -290,6 +297,7 @@ def manager_chat(conn: sqlite3.Connection, row: sqlite3.Row) -> str:
             + (f", IP {address(d)}" if address(d) else "") + (f", runs {d['os_name']}" if d["os_name"] else "")
             + (f"; {_clip(d['description'], NOTE_CUT)}" if d["description"] else "")
             + (f" [you may ask for: {d['ai_actions'].replace(',', ', ')}]" if d["ai_actions"] else "")
+            + (" [open for programming]" if d["ai_shell"] else "")
             for d in machines))
     if work:
         sections.append("For you (work the user does by hand; you advise and keep the state):\n" + "\n".join(

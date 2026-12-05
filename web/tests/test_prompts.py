@@ -98,6 +98,14 @@ class PromptTest(unittest.TestCase):
         text = chat.claim_next().prompt
         self.assertIn(prompts.DEVICES, text)
         self.assertIn("[you may ask for: reboot]", text)
+        self.assertNotIn(prompts.DEVICE_WORK, text)
+        with db.connect() as conn:
+            conn.execute("UPDATE chat_messages SET status = 'done'")
+            conn.execute("UPDATE devices SET ai_shell = 1 WHERE id = ?", (d.id,))
+        chat.send(self.a.id, self.pa.id, "Installier mir nginx")
+        text = chat.claim_next().prompt
+        self.assertIn(prompts.DEVICE_WORK, text)                             # work there goes to the board, the programmer does it
+        self.assertIn("[open for programming]", text)
 
     def test_the_tools_sentence_names_only_what_there_is(self):
         everything = catalog.tools_of("claude")
