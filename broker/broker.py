@@ -757,12 +757,10 @@ async def _ai_run(conn, command: str, seconds: int) -> tuple[int, bytes, int]:
                 first.clear()
             keep(data)
 
-    pumps = asyncio.gather(pump(process.stdout, False), pump(process.stderr, True))
-    try:
-        await asyncio.wait_for(asyncio.shield(pumps), seconds)
+    try:            # on timeout wait_for cancels the readers and waits for them
+        await asyncio.wait_for(asyncio.gather(pump(process.stdout, False), pump(process.stderr, True)), seconds)
         await asyncio.wait_for(process.wait_closed(), 10)
     except (asyncio.TimeoutError, TimeoutError):
-        pumps.cancel()
         if leader[0] > 1:
             try:
                 await asyncio.wait_for(conn.run(f"kill -KILL -{leader[0]} 2>/dev/null || kill -KILL {leader[0]}",
