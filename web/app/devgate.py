@@ -1,4 +1,4 @@
-"""The AI's way to a device (04.12.2026): a programmer run may run commands and read, write and change files on a device
+"""The AI's way to a device: a programmer run may run commands and read, write and change files on a device
 of its project, through the hub's tool `hub-device` in the run (runner/hub_device.py).
 
 The run reaches the hub through a small forwarder on its own network (runner/devgate.py, "devgate"), which passes the

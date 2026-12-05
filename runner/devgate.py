@@ -1,4 +1,4 @@
-"""The AI's way from a run to the hub's devices (04.12.2026): a small forwarder of its own. Standard library only.
+"""The AI's way from a run to the hub's devices: a small forwarder of its own. Standard library only.
 
 A run has no way to the hub. A programmer run whose project has a device the owner opened for the AI gets this
 forwarder on its network too (runner/jobnet.py, as "devgate"), next to the egress proxy. It knows nothing and decides
