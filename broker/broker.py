@@ -765,7 +765,7 @@ async def _ai_run(conn, command: str, seconds: int) -> tuple[int, bytes, int]:
         pumps.cancel()
         if leader[0] > 1:
             try:
-                await asyncio.wait_for(conn.run(f"kill -KILL -- -{leader[0]} 2>/dev/null || kill -KILL {leader[0]}",
+                await asyncio.wait_for(conn.run(f"kill -KILL -{leader[0]} 2>/dev/null || kill -KILL {leader[0]}",
                                                 check=False, stdin=asyncssh.DEVNULL), 10)
             except (asyncio.TimeoutError, TimeoutError, asyncssh.Error, OSError):
                 pass
