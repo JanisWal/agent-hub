@@ -610,6 +610,7 @@ AI_READ = 180000                    # bytes of a file one read returns (base64, 
 AI_ONCE = 180000                    # bytes one write may bring
 AI_WRITE = 2000000                  # bytes a file may have that is changed with edit
 AI_LIST = 400
+AI_STOP_WAIT = 5                    # seconds a command has to end after each signal at its time limit
 _ai_busy: set[int] = set()          # devices on which a command runs now: one at a time
 
 
@@ -646,6 +647,42 @@ def _ai_path(args: dict) -> str:
     return path[2:] if path.startswith("~/") else ("." if path == "~" else path)   # relative paths start in the home folder
 
 
+async def _ai_run(conn, command: str, seconds: float) -> tuple[int, str, bool]:
+    """(exit status, end of the output, was there more). Both outputs come in one stream and only its end is held here,
+    whatever the command prints. At the time limit the command is ended on the device (TERM, then KILL, to its process
+    group); "timeout_running" when the device does not confirm that, for it may then go on."""
+    process = await conn.create_process(command, stdin=asyncssh.DEVNULL, stderr=asyncssh.STDOUT, encoding=None)
+    keep, tail, total = AI_OUTPUT * 4, bytearray(), 0      # bytes that surely hold AI_OUTPUT characters
+
+    async def read() -> None:
+        nonlocal total
+        while data := await process.stdout.read(65536):
+            total += len(data)
+            tail.extend(data)
+            del tail[:-keep]
+        await process.wait_closed()
+
+    reading = asyncio.ensure_future(read())
+    try:
+        done, _ = await asyncio.wait({reading}, timeout=seconds)
+        if not done:
+            for name in ("TERM", "KILL"):
+                try:
+                    process.send_signal(name)
+                except (asyncssh.Error, OSError):
+                    break
+                done, _ = await asyncio.wait({reading}, timeout=AI_STOP_WAIT)
+                if done:
+                    break
+            raise BrokerError("timeout" if done else "timeout_running")
+        reading.result()
+    finally:
+        reading.cancel()
+    text = bytes(tail).decode("utf-8", "replace")
+    status = process.exit_status
+    return status if status is not None else 255, text[-AI_OUTPUT:], total > len(tail) or len(text) > AI_OUTPUT
+
+
 async def op_ai_exec(device: dict, args: dict) -> dict:
     """One command of the AI: no terminal, nothing on its input, a time limit, the end of the output back."""
     device = _ai_device(device)
@@ -668,16 +705,10 @@ async def op_ai_exec(device: dict, args: dict) -> dict:
         conn, _ = await connect(device)
         async with conn:
             await _ai_guard(conn, device)
-            try:
-                done = await asyncio.wait_for(conn.run(command, check=False, stdin=asyncssh.DEVNULL), seconds)
-            except (asyncio.TimeoutError, TimeoutError):
-                raise BrokerError("timeout") from None
+            status, output, truncated = await _ai_run(conn, command, seconds)
     finally:
         _ai_busy.discard(key)
-    out = (done.stdout or "") + (done.stderr or "")
-    if isinstance(out, bytes):
-        out = out.decode("utf-8", "replace")
-    return {"exit": done.exit_status if done.exit_status is not None else 255, "output": out[-AI_OUTPUT:], "truncated": len(out) > AI_OUTPUT}
+    return {"exit": status, "output": output, "truncated": truncated}
 
 
 async def _ai_sftp(device: dict):
@@ -713,17 +744,20 @@ async def _ai_read_text(sftp, path: str, limit: int) -> tuple[str, int]:
 
 
 async def _ai_write_text(sftp, path: str, text: str) -> int:
-    """Write a file whole and in one step (a new file next to it, then renamed over the old one, which keeps its rights)."""
+    """Write a file whole and in one step (a new file next to it, then renamed over the old one, which keeps its rights).
+    Through a link the file it points to is written and the link stays. The new file goes again if anything fails."""
     data = text.encode("utf-8")
     if len(data) > AI_WRITE:
         raise BrokerError("too_big")
-    mode = 0o644
+    mode, fresh = 0o644, ""
     try:
-        mode = ((await sftp.stat(path)).permissions or mode) & 0o7777
-    except (asyncssh.SFTPNoSuchFile, FileNotFoundError):
-        pass
-    parent = path.rsplit("/", 1)[0] if "/" in path else ""
-    try:
+        if await sftp.islink(path):
+            path = await sftp.realpath(path)
+        try:
+            mode = ((await sftp.stat(path)).permissions or mode) & 0o7777
+        except (asyncssh.SFTPNoSuchFile, FileNotFoundError):
+            pass
+        parent = path.rsplit("/", 1)[0] if "/" in path else ""
         if parent:
             await sftp.makedirs(parent, exist_ok=True)
         fresh = f"{path}.hub-{secrets.token_hex(4)}"
@@ -732,6 +766,11 @@ async def _ai_write_text(sftp, path: str, text: str) -> int:
         await sftp.chmod(fresh, mode)
         await sftp.posix_rename(fresh, path)
     except (asyncssh.Error, OSError) as exc:
+        if fresh:
+            try:
+                await sftp.remove(fresh)
+            except (asyncssh.Error, OSError):
+                pass
         raise _sftp_error(exc) from None
     return len(data)
 

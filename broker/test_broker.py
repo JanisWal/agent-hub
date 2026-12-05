@@ -78,8 +78,27 @@ async def handle(process: asyncssh.SSHServerProcess):
         return
     elif command == "big":
         process.stdout.write("x" * 30000 + "END")
-    elif command.startswith("sleep "):
-        await asyncio.sleep(float(command.split()[1]))
+    elif command.startswith("sleep "):                      # ends on a signal, as a real server ends the process group
+        try:
+            await asyncio.wait_for(process.stdin.read(), float(command.split()[1]))
+        except asyncssh.SignalReceived as signal:
+            SIGNALS.append(signal.signal)
+            process.exit_with_signal(signal.signal)
+            return
+        except (asyncio.TimeoutError, asyncssh.BreakReceived):
+            pass
+    elif command == "deaf":                                  # a server that does not pass signals on
+        while True:
+            try:
+                await asyncio.sleep(4)
+                break
+            except asyncssh.SignalReceived:
+                continue
+    elif command == "flood":
+        for _ in range(400):
+            process.stdout.write("y" * 65536)
+            await process.stdout.drain()
+        process.stdout.write("END")
     elif command.startswith("sudo -n") and SETTINGS["sudo_n_refuses"]:
         process.stderr.write("sudo: a password is required\n")
         process.exit(1)
@@ -100,6 +119,7 @@ async def handle(process: asyncssh.SSHServerProcess):
 
 
 COMMANDS: list[str] = []
+SIGNALS: list[str] = []
 
 
 class BrokerTest(unittest.IsolatedAsyncioTestCase):
@@ -460,12 +480,17 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         big = (await run("big"))[0]
         self.assertEqual((big["truncated"], len(big["output"]), big["output"].endswith("END")), (True, B.AI_OUTPUT, True))
         self.assertEqual((await run("sleep 3", timeout=1))[0].get("error") or "slept", "slept")   # at least 5 seconds: it ends in time
-        saved = B.AI_EXEC_TIMEOUT
-        B.AI_EXEC_TIMEOUT = (1, 1, 1)
+        flood = (await run("flood"))[0]                                                  # 26 MB: only the end is held
+        self.assertEqual((flood["exit"], flood["truncated"], len(flood["output"]), flood["output"][-3:]), (0, True, B.AI_OUTPUT, "END"))
+        saved = B.AI_EXEC_TIMEOUT, B.AI_STOP_WAIT
+        B.AI_EXEC_TIMEOUT, B.AI_STOP_WAIT = (1, 1, 1), 0.5
         try:
+            SIGNALS.clear()
             self.assertEqual((await run("sleep 3"))[0]["error"], "timeout")
+            self.assertEqual(SIGNALS, ["TERM"])                                          # ended on the device
+            self.assertEqual((await run("deaf"))[0]["error"], "timeout_running")         # no confirmation: said so
         finally:
-            B.AI_EXEC_TIMEOUT = saved
+            B.AI_EXEC_TIMEOUT, B.AI_STOP_WAIT = saved
         for bad in ("", "  ", "a\x00b", 5):
             self.assertEqual((await run(bad))[0]["error"], "bad", repr(bad))
 
@@ -529,6 +554,18 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await go("ai_read", path="proj/missing.txt"))[0]["error"], "missing")
         for path in ("", "a\x00b", "x" * 5000):
             self.assertEqual((await go("ai_read", path=path))[0]["error"], "bad")
+
+    async def test_the_ai_writes_through_a_link_and_leaves_nothing_behind_when_a_write_fails(self):
+        root = self.tmp.name
+        open(os.path.join(root, "real.conf"), "w").write("old\n")
+        os.symlink("real.conf", os.path.join(root, "link.conf"))
+        os.mkdir(os.path.join(root, "folder"))
+        write = lambda path: self.ask("ai_write", self.ai(), origin="ai", path=path, data=base64.b64encode(b"new\n").decode())
+        self.assertTrue((await write("link.conf"))[0]["ok"])
+        self.assertTrue(os.path.islink(os.path.join(root, "link.conf")))
+        self.assertEqual(open(os.path.join(root, "real.conf")).read(), "new\n")
+        self.assertFalse((await write("folder"))[0]["ok"])
+        self.assertEqual([n for n in os.listdir(root) if ".hub-" in n], [])
 
     async def test_the_ai_keeps_the_rights_of_a_file_and_refuses_binaries_and_huge_files(self):
         go = self.ai_file
