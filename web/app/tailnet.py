@@ -36,7 +36,7 @@ RULES = """{
     {"src": ["autogroup:admin"], "dst": ["tag:hub"], "ip": ["*"]}
   ]
 }"""
-SERVER_COMMAND = "sudo tailscale up --advertise-tags=tag:hub"
+SERVER_COMMAND = "sudo bash app/deploy/tailnet.sh"
 
 # The same rules for Headscale: a tag needs an owner there, the user "hub" (`headscale users create hub`), and its
 # own devices are the ones of its users.
@@ -52,7 +52,7 @@ RULES_HEADSCALE = """{
     {"src": ["autogroup:member"], "dst": ["tag:hub"], "ip": ["*"]}
   ]
 }"""
-SERVER_COMMAND_HEADSCALE = "sudo tailscale up --login-server=https://ADDRESS --auth-key=KEY"
+SERVER_COMMAND_HEADSCALE = "sudo bash app/deploy/tailnet.sh --login-server https://ADDRESS --auth-key KEY"
 
 _last_key: dict[int, float] = {}
 _flushing = threading.Lock()
