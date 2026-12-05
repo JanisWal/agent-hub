@@ -618,8 +618,8 @@ _ai_busy: set[int] = set()          # devices on which a command runs now: one a
 
 
 def _ai_device(device: dict) -> dict:
-    if device.get("ai_shell") is not True or device.get("family") == "windows":
-        raise BrokerError("not_allowed")
+    if device.get("ai_shell") is not True or device.get("family") == "windows" or not device.get("secret"):
+        raise BrokerError("not_allowed")                 # no switch, no Windows, and no key: a password never counts for the AI
     return dict(device, password="")                  # never the human's password
 
 
