@@ -50,6 +50,17 @@ CREATE TABLE IF NOT EXISTS password_resets (
     created_at INTEGER NOT NULL,
     expires_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS recovery_codes (
+    user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    PRIMARY KEY (user_id, code_hash)
+);
+CREATE TABLE IF NOT EXISTS login_pending (
+    token_hash TEXT PRIMARY KEY,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at INTEGER NOT NULL,
+    tries      INTEGER NOT NULL DEFAULT 0
+);
 CREATE TABLE IF NOT EXISTS login_attempts (
     ip           TEXT PRIMARY KEY,
     failures     INTEGER NOT NULL,
@@ -397,6 +408,10 @@ NEW_COLUMNS = {
         "files_confirm": "INTEGER NOT NULL DEFAULT 1",    # does deleting a file ask first? (the trash circle of the file tile)
         "deleted_at": "INTEGER",                          # when the account was deleted; gone for good DELETED_DAYS later (users.py)
         "chat_autostart": "INTEGER NOT NULL DEFAULT 1",   # do pieces from the manager chat start without a yes? (account page)
+        # the second factor (totp.py): the key of the app once it is on, the key of a setup not yet confirmed, and the
+        # step of the last code taken (each code counts once)
+        "totp_secret": "TEXT NOT NULL DEFAULT ''", "totp_pending": "TEXT NOT NULL DEFAULT ''",
+        "totp_step": "INTEGER NOT NULL DEFAULT 0",
     },
     # The context behind a short board item and whether it starts on its own (manager-board):
     # items the manager put on the board from the chat, and accepted suggestions, go to the programmer by themselves.

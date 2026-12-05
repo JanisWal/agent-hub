@@ -242,6 +242,26 @@ def login_page(failed: bool = False, locked_minutes: int = 0, lang: str = "de") 
     return page(i18n.t(lang, "login"), fill(LOGIN, lang, ERROR=error), lang)
 
 
+CODE = """<section class="glass">
+  <h1>%t.login_code_title%</h1>
+  <p class="subtitle">%t.login_code_text%</p>
+  %ERROR%
+  <form method="post" action="/login/code" novalidate data-msg-required="%t.msg_required%" data-msg-email="%t.msg_email%">
+    <label>%t.login_code_label%<input name="code" required autofocus autocomplete="one-time-code" maxlength="32"
+           autocapitalize="off" spellcheck="false"></label>
+    <button class="primary" type="submit">%t.login%</button>
+  </form>
+  <a class="link" href="/login">%t.login_code_back%</a>
+</section>"""
+
+
+def code_page(failed: bool = False, locked_minutes: int = 0, lang: str = "de") -> str:
+    """The second step of a login with the factor on (totp.py): the code of the app or a recovery code."""
+    text = i18n.t(lang, "login_locked", minutes=locked_minutes) if locked_minutes else i18n.t(lang, "login_code_failed")
+    error = f'<p class="error" role="alert">{esc(text)}</p>' if failed or locked_minutes else ""
+    return page(i18n.t(lang, "login_code_title"), fill(CODE, lang, ERROR=error), lang)
+
+
 # Closed: only the gear and the arrow show at the top right. Open: the box slides out of
 # the corner and the handle rides along on its left edge (see app.css).
 SETTINGS = """<div class="drawer" id="settings">
