@@ -23,7 +23,7 @@ import sqlite3
 import time
 from dataclasses import dataclass, field
 
-from . import (ai_link, aichoice, board, catalog, credentials, db, failures, files, memory, models, prompts, questions,
+from . import (ai_link, aichoice, board, catalog, credentials, db, devgate, failures, files, memory, models, prompts, questions,
                reply, serversettings, todos, toolcheck, workflow)
 from . import usage as ledger   # the module; usage() below is this module's view for the roles' tabs
 
@@ -108,6 +108,7 @@ class Job:
     route: dict = field(default_factory=dict)   # a further AI: its address and model name (ai_link.route_in)
     hub_tools: list = field(default_factory=list)   # the hub's tools this AI gets (toolcheck.hub_tools)
     credential: str = "plan"        # the user's plan or his API key (credentials.py)
+    devices: dict = field(default_factory=dict)   # the ticket and the devices a programmer run may work on (devgate.issue)
     limits: dict = field(default_factory=lambda: serversettings.run_limits())   # the container (serversettings.py)
     files: list = field(default_factory=list)   # the user's files for /files (files.for_agents): id, name, area, size
     links: list = field(default_factory=list)   # and the links: name, address
@@ -519,6 +520,7 @@ def claim_next(now: int | None = None) -> Job | None:
             if run["purpose"] == "work":
                 brief = prompts.brief_run(conn, job)
                 job.mode = "brief" if brief else ""
+                job.devices = devgate.issue(conn, job)
                 job.prompt = prompts.run(conn, job, brief=brief)
             else:
                 job.mode = "brief"

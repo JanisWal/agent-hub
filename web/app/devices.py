@@ -613,6 +613,15 @@ def set_ai(user_id: int, device_id: int, actions, ai_password: bool) -> bool:
     return True
 
 
+def ai_devices(conn, user_id: int, project_id: int) -> list:
+    """The devices of the user's project the AI may work on in a programmer run: switched on by the owner, with a key and a
+    system that is known and not Windows (rows with id, name, os_family, os_name)."""
+    return conn.execute(
+        "SELECT d.id, d.name, d.os_family, d.os_name FROM devices d JOIN projects p ON p.id = d.project_id"
+        " WHERE p.id = ? AND p.user_id = ? AND d.ai_shell >= 1 AND d.key_enc != '' AND d.os_family NOT IN ('', 'windows')"
+        " ORDER BY d.name COLLATE NOCASE", (project_id, user_id)).fetchall()
+
+
 def set_ai_shell(user_id: int, device_id: int, mode: int) -> str:
     """Switch the AI's work on the device (commands and files in a programmer run) off (0), on (1) or on although its user
     has wide rights (2: Docker or an unrestricted sudo). Returns "" when done, else why not: "none" (no such device),
