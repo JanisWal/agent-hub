@@ -298,6 +298,10 @@
 
   function show(input, text) {
     var label = input.closest("label");
+    if (!label) {   // a field without its own label (a placeholder only): marked, the form's own error line speaks
+      if (text) input.setAttribute("aria-invalid", "true"); else input.removeAttribute("aria-invalid");
+      return;
+    }
     var msg = label.querySelector(".field-msg");
     if (!text) {
       if (msg) msg.remove();
