@@ -389,11 +389,12 @@ async def _action(device: dict, action: str) -> dict:
     return {"done": code == 0, "reboot": profiles.REBOOT_MARK in out, "tail": out[-2000:]}
 
 
-async def _job(key: str, device: dict, action: str) -> None:
+async def _job(key: str, device: dict, action: str, work=None) -> None:
+    """One job: a fixed action, or `work` (a coroutine giving the result)."""
     job = JOBS[key]
     try:
         async with _ssh_slots:
-            job["result"] = await _action(device, action)
+            job["result"] = await (work if work is not None else _action(device, action))
         job["state"] = "done"
     except BrokerError as exc:
         job["state"], job["error"] = "failed", exc.code
@@ -402,19 +403,29 @@ async def _job(key: str, device: dict, action: str) -> None:
     job["finished"] = int(time.time())
 
 
-async def op_start(device: dict, args: dict) -> dict:
-    """Start an action as a job (it may take long: updates); the web reads it with `job`."""
-    action, key = args.get("action"), str(args.get("key", ""))
-    if action not in profiles.ACTIONS or not key or len(key) > 40:
+def _start(key: str, action: str, work) -> dict:
+    """Run `work` (a coroutine) as the job `key` in the background: everything that may take longer than a request
+    stays open behind the tunnel (about 100 s) goes this way; the web reads it with `job`."""
+    if not key or len(key) > 40:
+        work.close()
         raise BrokerError("bad")
     now = int(time.time())
     for old in [k for k, j in JOBS.items() if j.get("finished") and now - j["finished"] > JOB_KEEP]:
         JOBS.pop(old, None)
     if JOBS.get(key, {}).get("state") == "running":
+        work.close()
         raise BrokerError("busy")
     JOBS[key] = {"action": action, "state": "running", "started": now}
-    asyncio.get_running_loop().create_task(_job(key, device, action))
+    asyncio.get_running_loop().create_task(work)
     return {"state": "running"}
+
+
+async def op_start(device: dict, args: dict) -> dict:
+    """Start an action as a job (it may take long: updates); the web reads it with `job`."""
+    action, key = args.get("action"), str(args.get("key", ""))
+    if action not in profiles.ACTIONS:
+        raise BrokerError("bad")
+    return _start(key, action, _job(key, device, action))
 
 
 async def op_job(device: dict, args: dict) -> dict:
@@ -520,10 +531,16 @@ async def _comfort(conn, secret: str) -> dict:
     return {"packages": installed}
 
 
+async def _comfort_on(device: dict, secret: str) -> dict:
+    conn, _ = await connect(dict(device, password=""))
+    async with conn:
+        return await _comfort(conn, secret)
+
+
 async def op_comfort(device: dict, args: dict) -> dict:
-    """The comfortable console (the wizard runs it after a connection test; it takes as long as installing packages does,
-    so it is never part of setting up the key): with the password of the user (sealed in the browser, for this call only)
-    if sudo needs one."""
+    """The comfortable console on its own (the wizard runs it after a connection that had no password to spare): with the
+    password of the user (sealed in the browser, for this job only) if sudo needs one. A package install takes long:
+    it runs as the job `key`."""
     secret = ""
     if args.get("wrapped") is not None:
         wrapped = args["wrapped"]
@@ -532,9 +549,8 @@ async def op_comfort(device: dict, args: dict) -> dict:
         secret = open_from_browser(wrapped)
         if not secret or len(secret) > 256 or any(c in secret for c in "\x00\r\n"):
             raise BrokerError("bad")
-    conn, _ = await connect(dict(device, password=""))
-    async with conn:
-        return await _comfort(conn, secret)
+    key = str(args.get("key", ""))
+    return _start(key, "comfort", _job(key, device, "comfort", _comfort_on(device, secret)))
 
 
 AUTHORIZED_KEYS = ".ssh/authorized_keys"      # relative to the home directory the SFTP session starts in
@@ -605,7 +621,16 @@ async def op_setup_key(device: dict, args: dict) -> dict:
                 await _remove_key(sftp, public)       # leave the device as it was
                 raise BrokerError("key_rejected") from None
             check.close()
-    return {"sealed": seal(private), "public": public}
+    comfort = None
+    if args.get("comfort") is True:      # the password is still here: the console is made comfortable in the same go,
+        key = str(args.get("key", ""))   # as a job with the new key (it may take longer than the request may stay open)
+        login = dict(device, secret=seal(private), password="")
+        try:
+            comfort = _start(key, "comfort", _job(key, login, "comfort", _comfort_on(login, spare)))["state"]
+        except BrokerError as exc:
+            comfort = exc.code
+    spare = ""
+    return {"sealed": seal(private), "public": public, **({"comfort": comfort} if comfort is not None else {})}
 
 
 # --- the AI at work on a device ---------------------------------------------------------------------------------------

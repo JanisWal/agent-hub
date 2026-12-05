@@ -325,21 +325,25 @@ def device_setup_key(device_id: int, wrapped: str = Form(""), user: users.User =
     box = _box(wrapped)
     if box is None:
         return _bad("bad")
-    answer = _broker("setup_key", payload, wrapped=box)
+    wants_comfort = _given(comfort, "") == "1"      # the console made comfortable in the same go, while the password is there
+    answer = _broker("setup_key", payload, wrapped=box,
+                     **({"comfort": True, "key": _job_key(device_id)} if wants_comfort else {}))
     if isinstance(answer, JSONResponse):
         devices.log(device_id, user.id, "setup_key", json.loads(answer.body).get("error", "failed"))
         return answer
     if not devices.set_generated_key(user.id, device_id, answer.get("sealed", ""), answer.get("public", "")):
         return _bad("failed")
     devices.log(device_id, user.id, "setup_key", "ok")
-    return ok(public=answer["public"])
+    result = answer.get("comfort")   # "running": the device's job (state), else why it could not start
+    return ok(public=answer["public"], **({"comfort": str(result)} if result is not None else {}))
 
 
 @router.post("/devices/{device_id}/comfort")
 def device_comfort(device_id: int, wrapped: str = Form(""), user: users.User = Depends(api_user)):
     """Make the console of the device comfortable (zsh with suggestions, colours, a menu for Tab; device_profiles.COMFORT_*).
     Rights come from root, a sudo rule without a password or `wrapped`: the user's password sealed in the browser for this
-    one call (the broker uses it and keeps nothing). "sudo" in the answer means the page should ask for it."""
+    one job (the broker uses it and keeps nothing). It runs as the device's job: the page follows it in `state`, where
+    "sudo" as its error means the page should ask for the password."""
     device, payload = _device(user, device_id)
     if device is None:
         return fail(404)
@@ -347,12 +351,11 @@ def device_comfort(device_id: int, wrapped: str = Form(""), user: users.User = D
     box = _box(given) if given else None
     if given and box is None:
         return _bad("bad")
-    answer = _broker("comfort", payload, **({"wrapped": box} if box else {}))
+    answer = _broker("comfort", payload, key=_job_key(device_id), **({"wrapped": box} if box else {}))
     if isinstance(answer, JSONResponse):
         devices.log(device_id, user.id, "comfort", json.loads(answer.body).get("error", "failed"))
         return answer
-    devices.log(device_id, user.id, "comfort", "ok", ",".join(answer.get("packages", []))[:200])
-    return ok(packages=answer.get("packages", []))
+    return ok(state="running")
 
 
 @router.post("/devices/{device_id}/picture")

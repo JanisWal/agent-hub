@@ -436,8 +436,26 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
     def zshrc(self):
         return open(os.path.join(self.tmp.name, ".config", "hub-console", ".zshrc")).read()
 
+    async def finished(self, key="d1"):
+        """The device's job once it is no longer running, as the answer of a call: ok, error and its result."""
+        for _ in range(400):
+            job = (await self.ask("job", None, key=key))[0]
+            if job.get("state") != "running":
+                break
+            await asyncio.sleep(0.05)
+        return {"ok": job.get("state") == "done", "error": job.get("error", ""), **(job.get("result") or {})}
+
+    async def comfort(self, device, **args):
+        """The comfortable console runs as a job (it can take minutes): started, then followed to its end."""
+        B.JOBS.clear()
+        started = (await self.ask("comfort", device, key="d1", **args))[0]
+        if not started.get("ok"):
+            return started
+        self.assertEqual(started["state"], "running")
+        return await self.finished()
+
     async def test_comfort_installs_the_helpers_and_writes_the_hub_s_own_zsh_folder(self):
-        answer = (await self.ask("comfort", self.device(), wrapped=await self.wrapped("pw")))[0]
+        answer = await self.comfort(self.device(), wrapped=await self.wrapped("pw"))
         self.assertTrue(answer["ok"], answer)
         self.assertEqual(answer["packages"], ["zsh", "tmux", "zsh-autosuggestions", "zsh-syntax-highlighting", "fzf", "bash-completion"])
         installs = [c for c in COMMANDS if "apt-get " in c and " install " in c]
@@ -454,34 +472,38 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_comfort_needs_the_right_rights_and_a_debian_family_device(self):
         SETTINGS["sudo_n_refuses"] = True                                             # no password, and sudo wants one
-        self.assertEqual((await self.ask("comfort", self.device()))[0]["error"], "sudo")
-        self.assertEqual((await self.ask("comfort", self.device(), wrapped=await self.wrapped("typo")))[0]["error"],
+        self.assertEqual((await self.comfort(self.device()))["error"], "sudo")
+        self.assertEqual((await self.comfort(self.device(), wrapped=await self.wrapped("typo")))["error"],
                          "sudo_password")                                             # a typo: the page asks again
         SETTINGS["sudo_s_refuses"] = True                                             # the right password, but no sudo
-        self.assertEqual((await self.ask("comfort", self.device(), wrapped=await self.wrapped("pw")))[0]["error"], "sudo")
+        self.assertEqual((await self.comfort(self.device(), wrapped=await self.wrapped("pw")))["error"], "sudo")
         SETTINGS["sudo_s_refuses"] = False
         SETTINGS["os"] = ALPINE
-        self.assertEqual((await self.ask("comfort", self.device(), wrapped=await self.wrapped("pw")))[0]["error"], "unsupported")
-        self.assertEqual((await self.ask("comfort", self.device(), origin="ai"))[0]["error"], "not_allowed")
+        self.assertEqual((await self.comfort(self.device(), wrapped=await self.wrapped("pw")))["error"], "unsupported")
+        self.assertEqual((await self.comfort(self.device(), origin="ai"))["error"], "not_allowed")
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, ".config")))      # nothing written without rights
 
     async def test_comfort_as_root_uses_no_sudo(self):
         SETTINGS["uid"] = "0"
-        answer = (await self.ask("comfort", self.device()))[0]
+        answer = await self.comfort(self.device())
         self.assertTrue(answer["ok"], answer)
         self.assertFalse(any(c.startswith("sudo") for c in COMMANDS))
 
     async def test_setup_key_only_sets_the_key_and_the_same_sealed_password_then_makes_the_console(self):
         port = await self.setup_server()
         device = self.device(port=port, secret="", password="")
-        wrapped = await self.wrapped("pw")
-        done = (await self.ask("setup_key", device, wrapped=wrapped, comfort=True))[0]      # a flag it no longer knows
-        self.assertTrue(done["ok"], done)
-        self.assertNotIn("comfort", done)
-        self.assertFalse(any("apt-get" in c for c in COMMANDS))                                  # the request stays short
-        answer = (await self.ask("comfort", dict(device, secret=done["sealed"]), wrapped=wrapped))[0]
+        B.JOBS.clear()
+        answer = (await self.ask("setup_key", device, wrapped=await self.wrapped("pw"), comfort=True, key="d1"))[0]
         self.assertTrue(answer["ok"], answer)
-        self.assertEqual(len(answer["packages"]), 6)
+        self.assertEqual(answer["comfort"], "running")                                # the key is back at once, the packages follow
+        done = await self.finished()
+        self.assertTrue(done["ok"], done)
+        self.assertEqual(len(done["packages"]), 6)
+        SETTINGS["sudo_s_refuses"] = True                                             # a user that may not use sudo: the key is set up anyway
+        again = (await self.ask("setup_key", device, wrapped=await self.wrapped("pw"), comfort=True, key="d1"))[0]
+        self.assertTrue(again["ok"], again)
+        self.assertEqual((await self.finished())["error"], "sudo")
+        self.assertNotIn("comfort", (await self.ask("setup_key", device, wrapped=await self.wrapped("pw")))[0])   # not asked for: not done
 
     async def test_the_console_of_a_debian_device_starts_the_hub_s_zsh_and_others_their_own_shell(self):
         await self.ask("shell", self.device(), size=[80, 24], follow=({"in": base64.b64encode(b"x\r").decode()},))

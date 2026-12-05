@@ -10,7 +10,7 @@ import json
 import os
 import socket
 
-TIMEOUTS = {"ts_setup": 60, "ts_key": 45, "ts_find": 45, "ts_remove": 60, "hostkey": 15, "resolve": 8, "online": 6, "test": 45, "start": 10, "job": 5, "logs": 45, "keygen": 10, "setup_key": 60, "comfort": 400,
+TIMEOUTS = {"ts_setup": 60, "ts_key": 45, "ts_find": 45, "ts_remove": 60, "hostkey": 15, "resolve": 8, "online": 6, "test": 45, "start": 10, "job": 5, "logs": 45, "keygen": 10, "setup_key": 90, "comfort": 15,
             "ai_exec": 960, "ai_read": 60, "ai_write": 90, "ai_edit": 90, "ai_ls": 60,
             "ls": 30, "read": 30, "write": 30, "rename": 20, "delete": 20, "mkdir": 20}
 MAX_LINE = 256 * 1024
