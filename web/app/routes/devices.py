@@ -119,10 +119,11 @@ def delete_device(device_id: int, user: users.User = Depends(api_user)):
 
 
 @router.post("/devices/{device_id}/ai")
-def device_ai(device_id: int, actions: list[str] = Form([]), ai_password: str = Form(""),
+def device_ai(device_id: int, actions: list[str] = Form([]), ai_password: str = Form(""), direct: str = Form(""),
               user: users.User = Depends(api_user)):
-    """What the AI may trigger on the device (default nothing), and whether it may use a stored password."""
-    return ok() if devices.set_ai(user.id, device_id, actions, ai_password == "1") else fail(404)
+    """What the AI may trigger on the device (default nothing), whether it may use a stored password, and whether its
+    requests run without asking."""
+    return ok() if devices.set_ai(user.id, device_id, actions, ai_password == "1", direct == "1") else fail(404)
 
 
 @router.post("/devices/{device_id}/ai-shell")
@@ -156,7 +157,7 @@ def _info(device: devices.Device, lang: str) -> dict:
             "host_fp": device.host_fp, "pinned_ip": device.pinned_ip, "os_family": device.os_family,
             "os_name": device.os_name, "sudo_ok": device.sudo_ok, "lan_ok": device.lan_ok,
             "ai_actions": list(device.ai_actions), "ai_password": device.ai_password,
-            "ai_shell": device.ai_shell, "ai_risk": device.ai_risk,
+            "ai_shell": device.ai_shell, "ai_risk": device.risk, "ai_direct": device.ai_direct,
             "actions": list(device.actions), "updates": devices.updates_pending(device, now),
             "reboot_needed": device.reboot_needed, "checked_at": device.checked_at,
             "sudoers": device_profiles.sudoers(device.os_family, device.ssh_user) if device.os_family else "",
@@ -369,14 +370,10 @@ def device_keygen(device_id: int, user: users.User = Depends(api_user)):
     return ok(public=answer["public"])
 
 
-def _job_key(device_id: int) -> str:
-    return f"d{device_id}"
-
-
 def _read_job(user: users.User, device: devices.Device) -> dict:
     """The broker's job of this device; a finished one is taken over once (updates, log)."""
     try:
-        job = broker.call("job", None, key=_job_key(device.id))
+        job = broker.call("job", None, key=devices.job_key(device.id))
     except broker.BrokerError:
         return {"state": "none"}
     started = int(job.get("started") or 0)
@@ -444,7 +441,7 @@ def device_action(request: Request, device_id: int, button: str = Form(""), pass
         refused = reauth(request, user, password)
         if refused is not None:
             return refused
-    answer = _broker("start", payload, action=action, key=_job_key(device_id))
+    answer = _broker("start", payload, action=action, key=devices.job_key(device_id))
     if isinstance(answer, JSONResponse):
         return answer
     devices.log(device_id, user.id, action, "started")
@@ -717,13 +714,5 @@ def device_request(request_id: int, answer: str = Form(""), user: users.User = D
     if not yes:
         devices.log(request.device_id, user.id, request.action, "refused", request.reason, origin="ai")
         return ok(started=False)
-    payload = devices.payload(user.id, request.device_id, "ai")
-    if payload is None or not devices.ai_may(user.id, request.device_id, request.action):
-        return _bad("not_allowed")
-    try:
-        broker.call("start", payload, origin="ai", action=request.action, key=_job_key(request.device_id))
-    except broker.BrokerError as exc:
-        devices.log(request.device_id, user.id, request.action, exc.code, request.reason, origin="ai")
-        return _bad(exc.code)
-    devices.log(request.device_id, user.id, request.action, "started", request.reason, origin="ai")
-    return ok(started=True)
+    problem = devices.start_request(user.id, request)
+    return _bad(problem) if problem else ok(started=True)

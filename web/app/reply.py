@@ -210,7 +210,7 @@ def similar(a: str, b: str, threshold: float = 0.6) -> bool:
 
 def device_asks(answer: str) -> tuple[str, list[tuple[str, str, str]]]:
     """The manager's requests for actions on devices, <device name="NAME" action="ACTION">why</device> (17.11.2026;
-    they only ever wait for the user's yes, devices.request_action): (text without them, [(name, action, reason)])."""
+    they wait for the user's yes unless the device lets them run without, devices.request_action): (text without them, [(name, action, reason)])."""
     asks = []
     for raw, inner in _DEVICE.findall(answer):
         attrs = _attrs(raw)

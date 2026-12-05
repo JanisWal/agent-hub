@@ -346,7 +346,7 @@ async def op_test(device: dict, args: dict) -> dict:
             else:
                 code, out = await run(conn, profiles.SUDO_TEST, "", 20)
             sudo = code == 0
-            risk = await _ai_risk(conn)
+            risk = await _ai_risk(conn, family)
     return {"family": family, "name": name, "sudo": sudo, "mac": mac, "ai_risk": risk}
 
 
@@ -620,25 +620,33 @@ def _ai_device(device: dict) -> dict:
     return dict(device, password="")                  # never the human's password
 
 
-async def _ai_risk(conn) -> str:
-    """What the AI would get as this user: "root" (uid 0: refused), "wide" (Docker, or any sudo rule without a password,
-    also the one the setup writes for the buttons: with it the AI could switch the device off or install updates) or
-    "none". `sudo -n -l` succeeds only when some rule needs no password."""
+async def _ai_risk(conn, family: str) -> str:
+    """What the AI would get as this user: "root" (uid 0: refused), "wide" (Docker, a sudo without a password for
+    everything, or any other rule without a password), "buttons" (only the rule the setup writes for the buttons: with it
+    the AI could restart or switch off the device and install updates) or "none". `sudo -n -l` succeeds only when some
+    rule needs no password."""
     _, uid = await run(conn, "id -u", "", 20)
     if uid.strip() == "0":
         return "root"
     _, groups = await run(conn, "id -nG", "", 20)
-    code, _ = await run(conn, "sudo -n -l", "", 20)
-    return "wide" if "docker" in groups.split() or code == 0 else "none"
+    if "docker" in groups.split():
+        return "wide"
+    code, listing = await run(conn, "LC_ALL=C sudo -n -l", "", 20)
+    if code != 0:
+        return "none"
+    code, _ = await run(conn, "sudo -n /usr/bin/true", "", 20)
+    return "wide" if code == 0 else profiles.sudo_rights(family, listing)
 
 
 async def _ai_guard(conn, device: dict) -> None:
-    """The AI works as the device's user and must not be root: uid 0 is refused, Docker or a sudo rule without a password only with
-    the owner's yes."""
-    risk = await _ai_risk(conn)
+    """The AI works as the device's user and must not be root: uid 0 is refused, Docker or a sudo rule without a password
+    only with the owner's yes; the buttons' rule also when the owner lets the AI use the buttons without asking."""
+    risk = await _ai_risk(conn, device.get("family", ""))
     if risk == "root":
         raise BrokerError("root_user")
     if risk == "wide" and device.get("ai_shell_wide") is not True:
+        raise BrokerError("root_like")
+    if risk == "buttons" and device.get("ai_shell_wide") is not True and device.get("ai_direct") is not True:
         raise BrokerError("root_like")
 
 

@@ -77,6 +77,7 @@
     show($("dw-setup-card"), !d.host_fp || !d.os_family);
     win.querySelectorAll('#dw-ai input[name="actions"]').forEach(function (box) { box.checked = d.ai_actions.indexOf(box.value) >= 0; });
     $("dw-ai-pass").checked = d.ai_password;
+    $("dw-ai-direct").checked = d.ai_direct;
     show($("dw-ai-pass-box"), d.has_password);
     aiShellFill(d);
     tailnetFill();
@@ -259,7 +260,9 @@
     var body = new FormData();
     win.querySelectorAll('#dw-ai input[name="actions"]:checked').forEach(function (box) { body.append("actions", box.value); });
     body.append("ai_password", $("dw-ai-pass").checked ? "1" : "");
-    UI.post(url("/ai"), body).then(function (answer) { status(answer.ok ? t("saved") : err(answer.error)); });
+    body.append("direct", $("dw-ai-direct").checked ? "1" : "");
+    // without asking, the buttons' sudo rule no longer counts as wide rights for the AI (and the other way round)
+    UI.post(url("/ai"), body).then(function (answer) { status(answer.ok ? t("saved") : err(answer.error)); load(current.id); });
   }
   // The AI at work on the device (commands and files in a programmer run, never as root). Switching on needs the password; what
   // the last test found about the user decides: unknown (test first), root (never), wide (Docker or sudo: a plainer yes).
@@ -288,6 +291,7 @@
   });
   $("dw-ai").addEventListener("change", sendAi);
   $("dw-ai-pass").addEventListener("change", sendAi);
+  $("dw-ai-direct").addEventListener("change", sendAi);
   function confirmThen(text, action) {
     confirmDialog.querySelector("h2").textContent = text;
     confirmAction = action;

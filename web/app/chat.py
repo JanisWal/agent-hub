@@ -329,6 +329,7 @@ def finish(chat_id: int, ok: bool, answer: str, tokens_in: int = 0, tokens_out: 
     saved = False
     text = answer
     asks = []
+    asked: list = []   # numbers of the device requests made from this answer
     tasks: list = []
     edits: list = []
     if parsed is not None:
@@ -358,7 +359,7 @@ def finish(chat_id: int, ok: bool, answer: str, tokens_in: int = 0, tokens_out: 
                  row["model"], row["effort"], row["created_at"], int(time.time())),
             )
             for name, action, reason in asks:   # they wait for the user's yes in "waiting for you" (devices.py)
-                devices.request_action(conn, row["user_id"], row["project_id"], name, action, reason)
+                asked.append(devices.request_action(conn, row["user_id"], row["project_id"], name, action, reason))
             # Which piece is the user's wish and which a bug is the AI's own word, nothing the hub can check. The AI
             # marks them the same either way; the user decides whether the hub believes it (account page). With "start
             # at once" those start and the AI's ideas wait. With "confirm first" they wait too ("held": they start when
@@ -380,6 +381,7 @@ def finish(chat_id: int, ok: bool, answer: str, tokens_in: int = 0, tokens_out: 
                 note = "".join("\n\n" + i18n.t(lang, key, n=n) for key, n in notes)
                 conn.execute("UPDATE chat_messages SET answer = substr(answer || ?, 1, ?) WHERE id = ?",
                              (note, MAX_ANSWER, chat_id))
+    devices.run_direct(row["user_id"], [n for n in asked if n])   # after the answer is stored: the broker call takes a moment
     return cur.rowcount == 1
 
 
