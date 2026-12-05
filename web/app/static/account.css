@@ -11,3 +11,5 @@
 .acc-chat .acc-seg { flex: 0 1 260px; }
 .acc-chat .seg-thumb { transition: none; }          /* moved by segment.js */
 .acc-chat .error { flex-basis: 100%; margin: 0; }
+/* The QR code of the second factor: centred, the picture keeps its own light background for the phone's camera. */
+#totp-dialog .totp-qr { display: block; margin: 0 auto; border-radius: var(--round); image-rendering: pixelated; }

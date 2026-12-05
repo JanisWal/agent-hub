@@ -62,6 +62,7 @@
       if (!data.ok) { window.location.reload(); return; }
       form.querySelector("[data-totp-key]").textContent = data.key;
       form.querySelector("[data-totp-link]").href = data.uri;
+      form.querySelector("[data-totp-qr]").src = data.qr;
       totpDialog.showModal();
       form.querySelector('input[name="code"]').focus();
     }).catch(function () { totpError(form, ""); totpDialog.showModal(); });

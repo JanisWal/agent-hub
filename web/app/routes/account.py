@@ -30,7 +30,8 @@ def totp_start(user: users.User = Depends(api_user)):
     if user.totp_on:
         return fail(409)
     secret = totp.begin(user.id)
-    return ok(key=" ".join(secret[i:i + 4] for i in range(0, len(secret), 4)), uri=totp.uri(secret, user.email))
+    link = totp.uri(secret, user.email)
+    return ok(key=" ".join(secret[i:i + 4] for i in range(0, len(secret), 4)), uri=link, qr=totp.qr(link))
 
 
 @router.post("/account/totp/confirm")
