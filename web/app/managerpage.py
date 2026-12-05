@@ -85,7 +85,7 @@ def _when(lang: str, moment: int | None, now: int) -> str:
 
 
 def status_tile(lang: str, a: statusmod.Assessment | None, now: int, note: statusnote.Note | None = None,
-                writing: bool = False, project_id: int = 0) -> str:
+                writing: bool = False) -> str:
     """The state of the project: the written status of the AI (statusnote.py) as headline and one or two sentences,
     else the counted wording (status.py); the lamp (the AI's level, never below what the hub counted), the progress,
     the numbers and what explains an amber or red lamp. The round arrow asks for a new written status; while one is on
@@ -665,7 +665,7 @@ def render(lang: str, settings: dict, regular_checks: list | None = None, now: i
            ais: tuple[str, ...] = ("claude",), waiting: list | None = None, versions: list | None = None,
            assessment: statusmod.Assessment | None = None, device_list: list | None = None,
            note: statusnote.Note | None = None, asks: list | None = None, open_questions: list | None = None,
-           writing: bool = False) -> str:
+           writing: bool = False, project_id: int = 0) -> str:
     """`settings` is agents.settings(user_id): the manager is the role "chef". `regular_checks` are the
     project's checks (checks.list_checks). `ais`: the providers the user has connected (their models are offered).
     `waiting`: (task, last report) of agents.decisions, the tasks that wait for the user's decision."""
