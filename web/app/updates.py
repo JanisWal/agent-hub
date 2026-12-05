@@ -21,6 +21,7 @@ VERSION_FILE = Path(__file__).parent / "VERSION"
 CHECK_SECONDS = 24 * 3600
 _GITHUB = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?")
 _COMMIT = re.compile(r"[0-9a-f]{40}")
+_NUMBER = re.compile(r"\d{1,4}(?:\.\d{1,6}){2}")
 _KEY = "update.latest"
 
 
@@ -35,12 +36,14 @@ def allowed() -> bool:
 
 
 def installed() -> dict | None:
-    """{"commit", "date"} of the running code, or None (installed without Git)."""
+    """{"commit", "date", "number"} of the running code, or None (installed without Git). The number comes from the
+    file VERSION; it names the release the code belongs to and plays no part in finding updates."""
     try:
-        commit, date = VERSION_FILE.read_text().split()[:2]
+        commit, date, *rest = VERSION_FILE.read_text().split()
     except (OSError, ValueError):
         return None
-    return {"commit": commit, "date": date} if _COMMIT.fullmatch(commit) else None
+    number = rest[0] if rest and _NUMBER.fullmatch(rest[0]) else ""
+    return {"commit": commit, "date": date, "number": number} if _COMMIT.fullmatch(commit) else None
 
 
 def _ask(url: str, timeout: float) -> dict:

@@ -16,7 +16,8 @@ def _date(lang: str, day: str) -> str:
 def _version(lang: str, found: dict | None) -> str:
     if not found:
         return i18n.t(lang, "upd_unknown")
-    return f'{_date(lang, found["date"])} ({found["commit"][:7]})'
+    stand = f'{_date(lang, found["date"])} ({found["commit"][:7]})'
+    return f'{found["number"]} · {stand}' if found.get("number") else stand
 
 
 def view(lang: str, force: bool = False) -> dict:

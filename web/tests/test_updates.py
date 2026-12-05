@@ -45,7 +45,11 @@ class UpdatesTest(unittest.TestCase):
         return types.SimpleNamespace(headers={}, client=types.SimpleNamespace(host="203.0.113.7"))
 
     def test_the_running_version_comes_from_the_version_file(self):
-        self.assertEqual(updates.installed(), {"commit": OLD, "date": "2026-11-28"})
+        self.assertEqual(updates.installed(), {"commit": OLD, "date": "2026-11-28", "number": ""})
+        self.version.write_text(f"{OLD} 2026-11-28 0.1.1000\n")
+        self.assertEqual(updates.installed()["number"], "0.1.1000")
+        self.version.write_text(f"{OLD} 2026-11-28 <b>\n")              # anything else is no number
+        self.assertEqual(updates.installed()["number"], "")
         self.version.write_text("not a commit\n")
         self.assertIsNone(updates.installed())
         self.version.unlink()
@@ -96,6 +100,8 @@ class UpdatesTest(unittest.TestCase):
         self.version.write_text(f"{NEW} 2026-11-29\n")
         seen = routes.check(self.owner)
         self.assertEqual((seen["available"], seen["text"]), (False, "29.11.2026 (bbbbbbb) · aktuell"))
+        self.version.write_text(f"{NEW} 2026-11-29 0.1.1000\n")      # the number stays while commits move on
+        self.assertEqual(routes.check(self.owner)["text"], "0.1.1000 · 29.11.2026 (bbbbbbb) · aktuell")
         self.assertIn('id="sys-update"', systempage.render(self.owner))
         self.assertIn('id="update-dialog"', systempage.render(self.owner))
 
