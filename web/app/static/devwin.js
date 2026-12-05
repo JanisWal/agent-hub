@@ -413,8 +413,6 @@
   function remember(d) { dirs[d.path] = d.entries.filter(function (e) { return e.kind === "dir"; }).map(function (e) { return e.name; }); }
   function tree() {
     var box = $("dw-tree"), keep = box.scrollTop;
-    var acc = "";                       // the folders above the open one are open
-    path.split("/").filter(Boolean).forEach(function (part) { acc += "/" + part; opened[parent(acc)] = true; });
     var top = document.createElement("ul");
     (function add(where, name, depth, into) {
       if (depth > 32) return;
@@ -510,6 +508,8 @@
       if (!guarded(d)) return;
       path = d.path;
       remember(d);
+      var acc = "";                     // a folder opened elsewhere opens its way in the tree
+      path.split("/").filter(Boolean).forEach(function (part) { acc += "/" + part; opened[parent(acc)] = true; });
       crumbs();
       tree();
       var list = $("dw-files");
