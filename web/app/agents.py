@@ -643,8 +643,8 @@ def finish_run(run_id: int, result: str, report: str = "", tokens_in: int = 0, t
                tests: tuple[int, str] | None = None, committed: bool | None = None,
                cache: tuple[int, int] = (0, 0), partial: bool = False) -> bool:
     """Runner: a run is over. `result`: the value of its RESULT line, "none" (the answer had none), "failed" (the AI or
-    its program failed; the report says why) or "stopped" (the runner ended it: no output for too long, or the longest
-    time). `change` (stat, diff): what the task changed so far, after a run that commits; `committed`: that run's commit
+    its program failed; the report says why), "stopped" (the runner ended it: no output for too long, or the longest
+    time) or "stuck" (the runner ended it: the same call over and over, or nothing new for long). `change` (stat, diff): what the task changed so far, after a run that commits; `committed`: that run's commit
     changed something; `tests` (exit code, output): the project's tests the hub ran after the programmer. `cache` (read, written): the part of the input from the provider's cache;
     `partial`: the runner ended the run and counted what it saw. Every run goes into the usage ledger (usage.py), also a
     failed one before the next try. False if the run is not running any more (cancelled, given up)."""
@@ -741,6 +741,13 @@ def _finish_work(conn: sqlite3.Connection, run: sqlite3.Row, task: sqlite3.Row, 
             _enter(conn, user_id, task["id"], workflow.decision(task["stage"], task["returns"],
                                                                 bool(task["manual_check"]), "tests"), now)
             return
+    if result == "stuck":                             # it went round in circles: the user decides at once
+        stat = change[0] if change is not None else task["diff_stat"]
+        conn.execute("UPDATE agent_tasks SET resume = ? WHERE id = ?",
+                     (prompts.resume_note("was ended", report, stat)[:2000], task["id"]))
+        _enter(conn, user_id, task["id"], workflow.decision(task["stage"], task["returns"], bool(task["manual_check"]),
+                                                            "loop"), now)
+        return
     if result in ("stopped", "failed"):               # the stage runs once more, told what is already changed
         stat = change[0] if change is not None else task["diff_stat"]
         _again_or_decide(conn, task, user_id, "failed",

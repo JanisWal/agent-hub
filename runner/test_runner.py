@@ -403,6 +403,45 @@ class WatchTest(unittest.TestCase):
         self.assertFalse(self.at(300))
         self.assertEqual(self.watch.reason, "silence")
 
+    @staticmethod
+    def call(n, command="pytest"):
+        return json.dumps({"type": "assistant", "message": {"id": f"m{n}", "content": [
+            {"type": "tool_use", "id": f"t{n}", "name": "Bash", "input": {"command": command}}]}}) + "\n"
+
+    def test_the_same_call_over_and_over_is_a_loop(self):
+        for n in range(4):
+            self.watch.line(self.call(n))
+            self.watch.line(self.call(n))                                       # printed twice: one call
+            self.assertTrue(self.at(n + 1))
+        self.watch.line(self.call(9, "ls"))
+        self.assertTrue(self.at(6))
+        self.watch.line(self.call(10))                                          # the fifth time
+        self.assertFalse(self.at(7))
+        self.assertEqual(self.watch.reason, "loop")
+        self.assertIn("pytest", self.watch.loop)
+
+    def test_working_long_without_anything_new_ends_new_calls_keep_it_going(self):
+        watch = runner.Watch(self.r, 9, "hubrun-x", runner.Lines(), "agent-hub-job-run-9",
+                             {"silence_seconds": 60, "max_seconds": 3000, "progress_seconds": 100},
+                             clock=lambda: self.clock[0])
+        for second in range(10, 200, 10):
+            watch.line(self.call(second, f"step {second}"))                    # a new step each time
+            self.clock[0] = second
+            self.assertTrue(watch.tick())
+        for second in range(200, 400, 10):
+            watch.line("thinking ...\n")                                       # output, tokens, nothing new
+            self.clock[0] = second
+            if not watch.tick():
+                break
+        self.assertEqual(watch.reason, "progress")
+        self.assertLess(second, 320)
+
+    def test_a_changed_file_is_progress(self):
+        with tempfile.TemporaryDirectory() as folder:
+            first = runner.work_print(folder)
+            Path(folder, "a.py").write_text("x")
+            self.assertNotEqual(runner.work_print(folder), first)
+
     def test_a_job_without_a_run_never_tells_the_hub(self):
         watch = runner.Watch(self.r, None, "", runner.Lines(), "agent-hub-job-chat-3",
                              {"silence_seconds": 60, "max_seconds": 300}, clock=lambda: self.clock[0])

@@ -52,10 +52,17 @@ LATER = "Server: the AI's sign-in service could not be reached to renew the sign
 DEVICE_LOGIN_SECONDS = launcher.LOGIN_SECONDS + 60   # a ChatGPT sign-in waits this long for the user at most
 ALIVE_EVERY = 10        # seconds between two signs of life of a run to the hub (agents.DEAD_SECONDS is much more)
 BUSY_EVERY = 30         # seconds between two looks at the processor use of a silent job (Watch)
+LOOP_LOOK, LOOP_REPEAT = 20, 5   # the same tool call this often among the last calls is a loop (Watch)
+WORK_EVERY = 300        # seconds between two looks at a run's work folder: did any file change? (Watch)
+WORK_FILES = 20000      # entries looked at, at most
 STOPPED = {"silence": "Ended: the AI wrote nothing for {minutes} minutes.",
            "limit": "Ended: the run reached the longest time of a run ({minutes} minutes of work).",
            "memory": "Ended: the run used more memory than its limit ({mb} MB); the limit can be raised in the "
-                     "administration."}
+                     "administration.",
+           "loop": "Ended: the AI made the same step over and over: {what}",
+           "progress": "Ended: the AI kept working for {minutes} minutes without a new step or a changed file."}
+# Why the runner ended a run that went round in circles: the hub lets the user decide at once (agents.py, "stuck").
+STUCK = ("loop", "progress")
 # Containers of jobs; after a restart none of them is ours. The second group is the naming before 02.12.2026
 # (transitional: remove with 0.1.1000, when no hub can still have such a job running).
 LEFTOVERS = (f"{launcher.HUB}-job-", "agent-run-", "agent-test-", "agent-chat-")
@@ -175,7 +182,8 @@ class Watch:
     ticket; it follows the hub's answer: "pause" freezes the container (`docker pause`), "run" lets it go on, "stop"
     ends it. `reason`: "" while it may go on, else silence, limit, memory or stop."""
 
-    def __init__(self, runner, run_id: int, ticket: str, adapter, name: str, limits: dict, clock=time.monotonic):
+    def __init__(self, runner, run_id: int, ticket: str, adapter, name: str, limits: dict, clock=time.monotonic,
+                 work=None):
         self.runner, self.ticket, self.adapter, self.name = runner, ticket, adapter, name
         self.run_id = None if run_id is None else int(run_id)
         self.silence, self.longest = limits["silence_seconds"], limits["max_seconds"]
@@ -188,6 +196,15 @@ class Watch:
         self.reason = ""
         self.waiting = ""
         self.meter = launcher.UsageMeter()   # output tokens so far, for the hub's budget
+        # Loop and progress (05.12.2026): the AI works (prints, uses tokens) but repeats a call or brings nothing new.
+        # Measured from its calls and its work folder, never from what it says about itself.
+        self.progress = limits.get("progress_seconds", 0)
+        self.work, self.work_print, self.last_work = work, None, now - WORK_EVERY
+        self.calls: list[str] = []
+        self.call_ids: set = set()
+        self.known: set = set()
+        self.loop = ""
+        self.new_at = 0.0          # the work time of the last new call or changed file
         self.lock = threading.Lock()
 
     def line(self, line: str) -> None:
@@ -195,6 +212,16 @@ class Watch:
             self.last_output = self.clock()
             self.waiting += self.adapter.thought(line)
             self.meter.feed(line)
+            for call_id, call in launcher.tool_calls(line):
+                if call_id and call_id in self.call_ids:
+                    continue                       # the same call printed again (a partial and the whole message)
+                self.call_ids.add(call_id)
+                self.calls = (self.calls + [call])[-LOOP_LOOK:]
+                if self.calls.count(call) >= LOOP_REPEAT:
+                    self.loop = call
+                if call not in self.known:
+                    self.known.add(call)
+                    self.new_at = self.worked
 
     def _docker(self, *args: str) -> bool:
         return self.runner.docker([*args, self.name]) == 0
@@ -229,6 +256,17 @@ class Watch:
             return False
         if self.paused:
             return True
+        if self.loop:
+            self.reason = "loop"
+            return False
+        if self.work is not None and now - self.last_work >= WORK_EVERY:
+            self.last_work = now
+            seen = work_print(self.work)
+            if seen != self.work_print:
+                self.work_print, self.new_at = seen, self.worked
+        if self.progress and self.known and self.worked - self.new_at > self.progress:
+            self.reason = "progress"               # only for programs whose calls we can read
+            return False
         with self.lock:
             quiet = now - self.last_output
         if quiet > self.silence and now - self.last_busy >= BUSY_EVERY:
@@ -244,6 +282,25 @@ class Watch:
             self.reason = "limit"
             return False
         return True
+
+
+def work_print(folder) -> int:
+    """A cheap print of a work folder: names, sizes and change times of its entries, never following a link (the
+    folder is the run's and may hold anything)."""
+    seen = []
+    try:
+        for root, dirs, files in os.walk(folder, followlinks=False):
+            for name in dirs + files:
+                try:
+                    st = os.lstat(os.path.join(root, name))
+                except OSError:
+                    continue
+                seen.append((root, name, st.st_size, st.st_mtime_ns))
+                if len(seen) >= WORK_FILES:
+                    return hash(tuple(seen))
+    except OSError:
+        pass
+    return hash(tuple(seen))
 
 
 class Lines:
@@ -772,10 +829,12 @@ class Runner:
         return {"tokens_in": used["tokens_in"], "tokens_out": used["tokens_out"], "cache_read": used["cache_read"],
                 "cache_write": used["cache_write"], "partial": "1" if used["partial"] else ""}
 
-    def _stopped(self, reason: str) -> str:
+    def _stopped(self, reason: str, watch: Watch | None = None) -> str:
         limits = self._limits()
-        seconds = limits["silence_seconds"] if reason == "silence" else limits["max_seconds"]
-        return STOPPED[reason].format(minutes=seconds // 60, mb=limits["memory_mb"])
+        seconds = {"silence": limits["silence_seconds"], "progress": limits["progress_seconds"]}.get(
+            reason, limits["max_seconds"])
+        return STOPPED[reason].format(minutes=seconds // 60, mb=limits["memory_mb"],
+                                      what=(watch.loop if watch is not None else "")[:300])
 
     def do_run(self, job: dict) -> None:
         try:
@@ -819,7 +878,7 @@ class Runner:
             devices = job.get("devices") or {}
             if role == "programmer" and DEVICE_TICKET.fullmatch(str(devices.get("ticket", ""))):   # devices opened for the AI
                 command = launcher.with_env(command, {"HUB_DEVICE_TICKET": devices["ticket"], "HUB_DEVICE_URL": DEVICE_URL})
-            watch = Watch(self, run_id, ticket, adapter, launcher.job_name("run", run_id), limits)
+            watch = Watch(self, run_id, ticket, adapter, launcher.job_name("run", run_id), limits, work=folder)
             with self._networked(command) as command:
                 output, code, stopped = self.run_agent(command, prompt, watch)
             ok, text, tokens_in, tokens_out, login_problem = adapter.parse_run(output)
@@ -834,7 +893,7 @@ class Runner:
             self._expired(user_id, provider, way, job)
         self._plan_check(user_id, provider, ok, text)
         if stopped:
-            result, report = "stopped", self._stopped(stopped)
+            result, report = "stuck" if stopped in STUCK else "stopped", self._stopped(stopped, watch)
         else:
             result, report = launcher.result_of(text, failed=not ok)
         extra = {}

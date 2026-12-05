@@ -268,6 +268,14 @@ class ChainTest(Base):
         task = self.task()
         self.assertEqual((task.stage, task.hold, task.hold_why, task.returns), ("coding", "decision", "tests", 0))
 
+    def test_a_run_that_went_round_in_circles_waits_for_the_user_at_once(self):
+        self.connect(self.a)
+        self.run_stage("stuck", "Ended: the AI made the same step over and over: Bash:{}")
+        task = self.task()
+        self.assertEqual((task.stage, task.hold, task.hold_why), ("coding", "decision", "loop"))
+        self.assertTrue(agents.decide(self.a.id, task.id, "again"))
+        self.assertEqual(agents.claim_next().role, "programmer")
+
     def test_the_day_budget_pulls_the_brake_once_a_day(self):
         from app import serversettings
         serversettings.set_choice("budget_task_k", 0, serversettings.CHOICES["budget_task_k"])
