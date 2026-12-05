@@ -223,6 +223,11 @@ class DevicesTest(unittest.TestCase):
         steps = dict(device_profiles.guide("debian", "pi", "ssh-ed25519 AAAAC3Nz agent-hub", "pi.local"))
         self.assertIn("ssh-ed25519 AAAAC3Nz agent-hub", steps["key"])
         self.assertIn("visudo -c", steps["sudoers"])
+        self.assertEqual(steps["user"], 'sudo adduser --disabled-password --gecos "" pi')   # no question on the device
+        self.assertEqual(dict(device_profiles.guide("fedora", "pi", "", "x"))["user"], "sudo useradd -m pi")
+        self.assertEqual(dict(device_profiles.guide("alpine", "pi", "", "x"))["user"], "sudo adduser -D pi")
+        self.assertEqual(dict(device_profiles.guide("macos", "pi", "", "x"))["user"], "")
+        self.assertIn("DPkg::Lock::Timeout", device_profiles.COMFORT_APT)          # waits for a device updating itself
         self.assertEqual(dict(device_profiles.guide("debian", "pi", "ssh-ed25519 AA; rm -rf /", "x"))["key"], "")   # no odd keys
         for family in device_profiles.FAMILIES:   # the command that shows the fingerprint to compare, for every system
             shown = dict(device_profiles.guide(family, "pi", "", "x"))["fingerprint"]
