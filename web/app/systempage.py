@@ -4,7 +4,7 @@ from html import escape as esc
 from . import backuppage, db, i18n, netaddresses, serversettings, sysstats, tailnet, updates, users
 from .icons import icon
 from .layout import fill
-from .ui import copy_button, fold, info_dot
+from .ui import copy_button, fold, info_dot, segment
 from .users import User
 
 
@@ -247,10 +247,19 @@ UPDATE_DIALOG = """<dialog class="dialog" id="update-dialog">
 TAILNET_DIALOG = """<dialog class="dialog wide" id="tailnet-dialog" tabindex="-1">
   <form novalidate data-failed="%t.err_network%" data-msg-required="%t.msg_required%" data-msg-email="%t.msg_email%">
     <h2>%t.tn_title%</h2>
-    <p class="muted">%t.tn_text%</p>
-    %GUIDE%
-    <label>%t.tn_client%<input name="client_id" maxlength="80" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-    <label>%t.tn_secret%<input type="password" name="client_secret" maxlength="300" required autocomplete="off" placeholder="%SECRET_HINT%"></label>
+    %KIND%
+    <div data-kind="tailscale">
+      <p class="muted">%t.tn_text%</p>
+      %GUIDE%
+      <label>%t.tn_client%<input name="client_id" maxlength="80" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+      <label>%t.tn_secret%<input type="password" name="client_secret" maxlength="300" required autocomplete="off" placeholder="%SECRET_HINT%"></label>
+    </div>
+    <div data-kind="headscale">
+      <p class="muted">%t.hs_text%</p>
+      %GUIDE_HS%
+      <label>%t.hs_server%<input name="server" maxlength="200" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://"></label>
+      <label>%t.hs_key%<input type="password" name="client_secret" maxlength="300" required autocomplete="off" placeholder="%SECRET_HINT_HS%"></label>
+    </div>
     <label>%t.your_password%<input type="password" name="confirm" required autocomplete="current-password"></label>
     <p class="error" role="alert" data-error hidden></p>
     <div class="actions">
@@ -263,7 +272,7 @@ TAILNET_DIALOG = """<dialog class="dialog wide" id="tailnet-dialog" tabindex="-1
 
 
 def _tailnet(user: User) -> tuple[str, str]:
-    """Row and dialog of the owner's Tailscale network (tailnet.py): only the owner, it is his."""
+    """Row and dialog of the owner's network, Tailscale or his Headscale (tailnet.py): only the owner, it is his."""
     if user.role != "owner":
         return "", ""
     lang = user.language
@@ -275,11 +284,24 @@ def _tailnet(user: User) -> tuple[str, str]:
     steps = (f'<ol><li>{esc(t("tn_step_rules"))}{copy(tailnet.RULES)}</li>'
              f'<li>{esc(t("tn_step_server"))}{copy(tailnet.SERVER_COMMAND)}</li>'
              f'<li>{esc(t("tn_step_client"))}</li></ol>')
-    done = tailnet.client() is not None
+    steps_hs = (f'<ol><li>{esc(t("hs_step_user"))}{copy("headscale users create hub")}</li>'
+                f'<li>{esc(t("hs_step_rules"))}{copy(tailnet.RULES_HEADSCALE)}</li>'
+                f'<li>{esc(t("hs_step_server"))}{copy("headscale preauthkeys create --tags tag:hub")}'
+                f'{copy(tailnet.SERVER_COMMAND_HEADSCALE)}</li>'
+                f'<li>{esc(t("hs_step_key"))}{copy("headscale apikeys create --expiration 365d")}</li></ol>')
+    kind = tailnet.kind()
+    done = bool(kind)
+    shown = kind or "tailscale"
     remove = f'<button type="button" class="danger-btn" data-tailnet-remove>{esc(t("tn_remove"))}</button>' if done else ""
-    dialog = fill(TAILNET_DIALOG, lang, GUIDE=fold(t("tn_guide"), steps, "setup-guide", open_wide=not done),
-                  SECRET_HINT=esc(t("tn_saved")) if done else "", REMOVE=remove)
-    return _action(lang, "tn_row_on" if done else "tn_row", "data-tailnet", info=False), dialog
+    switch = segment("tn-kind", "data-value", [("tailscale", "Tailscale", shown == "tailscale"),
+                                               ("headscale", "Headscale", shown == "headscale")], t("tn_title"))
+    dialog = fill(TAILNET_DIALOG, lang, KIND=switch,
+                  GUIDE=fold(t("tn_guide"), steps, "setup-guide", open_wide=not done),
+                  GUIDE_HS=fold(t("tn_guide"), steps_hs, "setup-guide", open_wide=not done),
+                  SECRET_HINT=esc(t("tn_saved")) if kind == "tailscale" else "",
+                  SECRET_HINT_HS=esc(t("tn_saved")) if kind == "headscale" else "", REMOVE=remove)
+    row = {"tailscale": "tn_row_on", "headscale": "hs_row_on"}.get(kind, "tn_row")
+    return _action(lang, row, "data-tailnet", info=False), dialog
 
 
 def _update(user: User) -> tuple[str, str, str]:

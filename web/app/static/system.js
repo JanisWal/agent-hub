@@ -125,7 +125,7 @@
     });
   }
 
-  // The owner's Tailscale network (tailnet.py, only the owner): the client is tried out before it is kept.
+  // The owner's network, Tailscale or his Headscale (tailnet.py, only the owner): the access is tried out before it is kept.
   var tnDialog = document.getElementById("tailnet-dialog");
   var tnOpen = root.querySelector("[data-tailnet]");
   if (tnDialog && tnOpen) {
@@ -141,7 +141,29 @@
         })
         .catch(function () { tnError.textContent = tnForm.dataset.failed; tnError.hidden = false; });
     };
-    tnOpen.addEventListener("click", function () { tnDialog.showModal(); tnDialog.focus({ focusVisible: false }); });
+    // Tailscale or Headscale: the switch shows the fields of one, the other's are off (not checked, not sent).
+    var tnBox = tnDialog.querySelector(".tn-kind");
+    var tnTabs = Array.prototype.slice.call(tnBox.querySelectorAll("[role=tab]"));
+    var tnChosen = function () { return tnTabs.filter(function (t) { return t.getAttribute("aria-selected") === "true"; })[0]; };
+    var tnShow = function (tab) {
+      tnTabs.forEach(function (t) { t.setAttribute("aria-selected", t === tab ? "true" : "false"); });
+      Array.prototype.forEach.call(tnForm.querySelectorAll("[data-kind]"), function (part) {
+        var on = part.dataset.kind === tab.dataset.value;
+        part.hidden = !on;
+        Array.prototype.forEach.call(part.querySelectorAll("input"), function (input) { input.disabled = !on; });
+      });
+      tnSlider.place();
+    };
+    var tnSlider = Segment.attach(tnBox, {
+      thumb: tnBox.querySelector(".seg-thumb"), items: function () { return tnTabs; }, current: tnChosen, pick: tnShow
+    });
+    tnTabs.forEach(function (tab) { tab.addEventListener("click", function () { tnShow(tab); }); });
+    tnShow(tnChosen());
+    tnOpen.addEventListener("click", function () {
+      tnDialog.showModal();
+      tnDialog.focus({ focusVisible: false });
+      tnSlider.place(true);
+    });
     tnDialog.addEventListener("close", function () { tnForm.reset(); AgentHub.clear(tnForm); tnError.hidden = true; });
     tnForm.addEventListener("submit", function (event) {
       event.preventDefault();

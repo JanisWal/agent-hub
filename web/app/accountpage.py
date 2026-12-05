@@ -33,11 +33,7 @@ ACCOUNT = """<div class="admin-wrap one acc-wrap">
       </form>
       <div class="sys-row acc-chat" data-url="/account/chat-start">
         <span class="sys-name">%t.account_chat_start%</span>
-        <div class="seg acc-seg" role="tablist" aria-label="%t.account_chat_start%" style="--seg-n:2">
-          <span class="seg-thumb" aria-hidden="true"></span>
-          <button type="button" role="tab" data-seg data-value="1" aria-selected="%CHAT_NOW%">%t.account_chat_now%</button>
-          <button type="button" role="tab" data-seg data-value="0" aria-selected="%CHAT_ASK%">%t.account_chat_ask%</button>
-        </div>
+        %CHAT_SEG%
         <p class="error" role="alert" hidden>%t.err_network%</p>
       </div>
       <form class="sys-row sys-action" method="get" action="/password">
@@ -116,7 +112,9 @@ def render(user: User) -> str:
         NAME_VALUE=esc(user.display_name or ""), NAME_SHOWN=esc(user.name),
         DE="selected" if lang == "de" else "", EN="selected" if lang == "en" else "",
         CHEVRON=icon("chevron_down"),
-        CHAT_NOW="true" if user.chat_autostart else "false", CHAT_ASK="false" if user.chat_autostart else "true",
+        CHAT_SEG=ui.segment("acc-seg", "data-value", [("1", t("account_chat_now"), user.chat_autostart),
+                                                     ("0", t("account_chat_ask"), not user.chat_autostart)],
+                            t("account_chat_start")),
         DELETE="" if owner else DELETE_ROW.replace("%LABEL%", esc(t("account_delete"))),
         TOTP_STATE="on" if user.totp_on else "off", TOTP_LABEL=esc(t("totp_off" if user.totp_on else "totp_on")),
         COPY=ui.copy_button(lang),

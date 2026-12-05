@@ -1041,12 +1041,12 @@ async def op_shell(device: dict, args: dict, reader, writer) -> None:
         _shells["open"] -= 1
 
 
-# --- the owner's Tailscale network (tailnet_api.py) ----------------------------------------------------------------
+# --- the owner's network, Tailscale or Headscale (tailnet_api.py) -----------------------------------------------------
 async def _tailnet(args: dict, job):
     """Open the sealed client secret for this one request and run `job(client)` outside the event loop."""
     secret = unseal(str(args.get("client_secret") or ""))
     try:
-        return await asyncio.to_thread(lambda: job(tailnet_api.Client(str(args.get("client_id") or ""), secret)))
+        return await asyncio.to_thread(lambda: job(tailnet_api.client(args, secret)))
     except tailnet_api.TailnetError as problem:
         raise BrokerError("tailnet_auth" if problem.code == "auth" else problem.code) from None
 
