@@ -369,8 +369,8 @@ dialog.archive-day[open] { display: flex; flex-direction: column; width: min(760
 .m-files .file-area { --fade: calc(1 - var(--dl, 0)); -webkit-mask-image: linear-gradient(to left, rgb(0 0 0 / var(--fade)) 0, rgb(0 0 0 / var(--fade)) 34px, #000 70px); mask-image: linear-gradient(to left, rgb(0 0 0 / var(--fade)) 0, rgb(0 0 0 / var(--fade)) 34px, #000 70px); }
 /* The trash circle is a switch: pressed it glows red and deleting does not ask first. The enlarge circle makes the tile
    take the whole Manager area (the other tiles step aside). */
-.m-files .file-trash-mode.armed { color: var(--on-danger); background: var(--danger); border-color: color-mix(in srgb, var(--danger) 70%, white); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 32%, transparent), 0 0 20px color-mix(in srgb, var(--danger) 65%, transparent); }
-.m-files .file-trash-mode.armed:hover { color: var(--on-danger); }
+.m-files .file-trash-mode.armed, .dw-root[aria-pressed="true"] { color: var(--on-danger); background: var(--danger); border-color: color-mix(in srgb, var(--danger) 70%, white); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 32%, transparent), 0 0 20px color-mix(in srgb, var(--danger) 65%, transparent); }
+.m-files .file-trash-mode.armed:hover, .dw-root[aria-pressed="true"]:hover { color: var(--on-danger); }
 /* A shift click marks files: the row is lit in green, and the trash circle changes its job from the
    switch "do not ask" (red) to "delete everything marked" (green, with a label that says how many). */
 .file-row.selected { border-color: var(--go); background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 16%, transparent), transparent 60%), color-mix(in srgb, var(--go) 16%, var(--glass)); box-shadow: inset 0 1px 0 var(--highlight), 0 0 0 1px var(--go), 0 6px 16px color-mix(in srgb, var(--go) 22%, transparent); }
