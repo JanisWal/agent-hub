@@ -78,7 +78,7 @@ class AutoFoldersTest(unittest.TestCase):
         self.assertEqual(autofolders.request(self.a.id, self.pa.id, contents=True), "queued")
         job = chat.claim_next(NOW)
         self.assertEqual((job.mode, job.project_id), ("sort", self.pa.id))
-        self.assertEqual(job.limits["chat_seconds"], serversettings.sort_seconds() + 20)
+        self.assertEqual(job.limits["chat_max_seconds"], serversettings.sort_seconds() + 20)
         self.assertIn("manual.txt", [f["name"] for f in job.files])
         self.assertIn("/files", job.prompt)
 
