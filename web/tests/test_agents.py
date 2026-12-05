@@ -262,6 +262,12 @@ class ChainTest(Base):
         self.assertEqual(nxt.role, "programmer")
         self.assertEqual(agents.alive(nxt.run_id, used=100), "run")         # the old tokens do not count any more
 
+    def test_tests_that_stood_still_are_not_red_the_user_decides(self):
+        self.connect(self.a)
+        self.run_stage("done", tests=(agents.TESTS_STALLED, "...\nTimeout: the tests printed nothing for too long."))
+        task = self.task()
+        self.assertEqual((task.stage, task.hold, task.hold_why, task.returns), ("coding", "decision", "tests", 0))
+
     def test_the_day_budget_pulls_the_brake_once_a_day(self):
         from app import serversettings
         serversettings.set_choice("budget_task_k", 0, serversettings.CHOICES["budget_task_k"])
