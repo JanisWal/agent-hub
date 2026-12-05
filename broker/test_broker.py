@@ -450,7 +450,7 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any("zsh" in c for c in COMMANDS))                           # a device that is not Debian-like: the shell as it is
 
     def ai(self, **kw):
-        return self.device(ai_shell=True, **kw)
+        return self.device(**{"ai_shell": True, **kw})
 
     async def test_the_ai_runs_commands_as_the_user_with_limits(self):
         run = lambda command, **a: self.ask("ai_exec", self.ai(), origin="ai", command=command, **a)
@@ -496,7 +496,7 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_the_ai_reads_writes_edits_and_lists_files_like_an_editor(self):
         go = lambda op, **a: self.ask(op, self.ai(), origin="ai", **a)
-        self.assertEqual((await go("ai_write", path="proj/src/a.txt", text="eins\nzwei\nzwei\n"))[0], {"ok": True, "size": 14})
+        self.assertEqual((await go("ai_write", path="proj/src/a.txt", text="eins\nzwei\nzwei\n"))[0], {"ok": True, "size": 15})
         self.assertEqual((await go("ai_read", path="proj/src/a.txt"))[0]["text"], "eins\nzwei\nzwei\n")
         self.assertEqual((await go("ai_edit", path="proj/src/a.txt", old="eins", new="1"))[0], {"ok": True, "replaced": 1})
         self.assertEqual((await go("ai_edit", path="proj/src/a.txt", old="zwei", new="2"))[0]["error"], "ambiguous")
