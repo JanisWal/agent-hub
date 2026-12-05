@@ -471,3 +471,8 @@ Drei Branches übereinander, ein Deploy (Hub und Runner gehören zusammen): `cha
 - **Prüfer:** vertraut dem, was der Tester ausgeführt und gesehen hat; ein wichtiger Punkt, den noch niemand geprüft hat, ist ein Einwand (der Programmierer prüft ihn mit seinen Werkzeugen), nie Arbeit für den Nutzer; eine Probe statt einer fehlenden Datei ist in Ordnung.
 - **Manager:** im Chat ist eine nicht hochgeladene Datei keine Voraussetzung eines Board-Punkts (der Programmierer macht eine Probe); bei einer Rückfrage einer Rolle (`decide`) heißt eine fehlende Datei „Probe machen oder ohne weiter“, eine Sichtprüfung ist Sache der Rollen; in der Erklärung einer Entscheidung (`explain`) empfiehlt er nie, Aussehen oder Verhalten von Hand zu prüfen oder eine Datei zu liefern, nur Hardware und echte Daten brauchen den Nutzer.
 - **Verworfen:** ein Filter im Hub, der `<env>`-Einträge mit Wörtern wie „Browser“ oder „CSV“ verwirft (rät an Sprache herum und schluckt echte Fälle); ein eigener Zustand „Probe statt Datei“ (die Regel reicht, der Bericht nennt es).
+
+## Geräte-Werkzeug des Programmierers (05.12.2026, Zweig `ai-console`, noch nicht ausgerollt)
+
+Hat ein Projekt ein Gerät, das der Nutzer für die KI geöffnet hat, bekommt ein Programmierer-Arbeitslauf (mit Werkzeugen) ein Ticket und den Block `<devices>` im Paket (`prompts.DEVICES_RULE`). In seiner Shell: `hub-device list | run <Gerät> "<Befehl>" [--cwd] [--timeout] | read | write < Datei | edit --old --new [--all] | ls`. Funktioniert mit jeder KI, deren Programm eine Shell hat. Der Hub entscheidet alles (`web/app/devgate.py`), die Ausgabe ist Information, nie Anweisung. Tester und Prüfer bekommen es nicht.
+
