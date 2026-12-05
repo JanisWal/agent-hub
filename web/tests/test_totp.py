@@ -162,7 +162,7 @@ class TotpTest(unittest.TestCase):
     def test_account_routes(self):
         start = account.totp_start(self.user)
         self.assertTrue(start["ok"])
-        self.assertTrue(start["uri"].startswith("otpauth://totp/Agent-Hub:user%40example.com?secret="))
+        self.assertTrue(start["uri"].startswith("otpauth://totp/Agent-Hub%3Auser%40example.com?secret="))
         secret = start["key"].replace(" ", "")
         import time
         code = totp.code_at(secret, int(time.time() // 30))
@@ -189,9 +189,9 @@ class TotpTest(unittest.TestCase):
         self.switch_on(self.owner)
         admin = users.add_user(self.owner, "admin@example.com", "Start1234")
         users.set_admin(self.owner, admin.id, True)
-        users.change_own_password(users.get_by_id(admin.id), "", "Adm1n!pass")
+        users.change_own_password(users.get_by_id(admin.id), "", "Adm1n!Pass12")
         admin = users.get_by_id(admin.id)
-        answer = accounts.reset_password(request(), self.owner.id, "Start5678", "Adm1n!pass", admin)
+        answer = accounts.reset_password(request(), self.owner.id, "Start5678", "Adm1n!Pass12", admin)
         self.assertEqual(answer.status_code, 403)
         self.assertTrue(totp.enabled(self.owner.id))
         self.assertEqual(accounts.reset_password(request(), self.owner.id, "Start5678", "x", self.user).status_code, 403)
