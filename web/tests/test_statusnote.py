@@ -6,12 +6,14 @@ import unittest
 
 from app import board, chat, claude_link, db, managerpage, projects, status, statusnote, users
 
-NOW = int(time.time())
+NOW = int(time.time())   # taken again before every test (setUp)
 DAY = 86400
 
 
 class StatusNoteTest(unittest.TestCase):
     def setUp(self):
+        global NOW
+        NOW = int(time.time())   # the hub stamps with the real time: a start from the import goes stale in a long run
         self.tmp = tempfile.TemporaryDirectory()
         db.DB_PATH = os.path.join(self.tmp.name, "test.db")
         self.a = users.create_user("a@example.com", "Aaaa!pass12")
@@ -28,9 +30,9 @@ class StatusNoteTest(unittest.TestCase):
         claude_link.begin(user.id)
         claude_link.complete(user.id, True)
 
-    def scan(self, now=NOW):
+    def scan(self, now=None):
         with db.connect() as conn:
-            return statusnote.scan(conn, now, force=True)
+            return statusnote.scan(conn, NOW if now is None else now, force=True)
 
     def queued(self):
         with db.connect() as conn:
