@@ -374,7 +374,7 @@ def _keep_cut(user_id: int, project_id: int, name: str, new: str) -> bool:
         row = _find(conn, user_id, project_id, name)
         found = conn.execute("SELECT u.language FROM users u JOIN projects p ON p.user_id = u.id WHERE p.id = ?",
                              (project_id,)).fetchone()
-    old = _NOTE.sub("", _read(user_id, row)) if row is not None else ""
+    old = _split(_NOTE.sub("", _read(user_id, row)), MAX_MEMORY - NOTE_ROOM)[0] if row is not None else ""   # what he saw
     lang = found["language"] if found and found["language"] in CUT_NOTES else "de"
     moved = "\n".join(_read(user_id, r) for r in _parts(user_id, project_id, _stem(name)[0]).values())
     now = {_key(title): body for title, body in _sections(new)}
