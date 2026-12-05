@@ -44,7 +44,7 @@ CHAT = """<section class="mtile glass m-chat" id="chat" data-you="%t.chat_you%" 
              data-fail-auth="%t.chat_fail_auth%" data-fail-timeout="%t.chat_fail_timeout%"
              data-fail-steps="%t.chat_fail_steps%" data-fail-limit="%t.chat_fail_limit%" data-fail-server="%t.chat_fail_server%" data-fail-plan="%t.chat_fail_plan%" data-fail-other="%t.chat_fail_other%"
              data-fallback="%FALLBACK%">
-      <header><h2>%t.manager_chat%</h2>%INFO%<span class="m-chat-tools">%NET%%MODEL%</span></header>
+      <header><h2>%t.manager_chat%</h2>%INFO%<span class="m-chat-tools">%TRACE%%NET%%MODEL%</span></header>
       <ol class="chat-log" id="chat-log" aria-live="polite"></ol>
       <p class="error" id="chat-error" role="alert" hidden></p>
       <form class="chat-form" id="chat-form" novalidate data-msg-required="%t.msg_required%" data-msg-email="%t.msg_email%">
@@ -85,7 +85,7 @@ def _when(lang: str, moment: int | None, now: int) -> str:
 
 
 def status_tile(lang: str, a: statusmod.Assessment | None, now: int, note: statusnote.Note | None = None,
-                writing: bool = False) -> str:
+                writing: bool = False, project_id: int = 0) -> str:
     """The state of the project: the written status of the AI (statusnote.py) as headline and one or two sentences,
     else the counted wording (status.py); the lamp (the AI's level, never below what the hub counted), the progress,
     the numbers and what explains an amber or red lamp. The round arrow asks for a new written status; while one is on
@@ -651,6 +651,15 @@ def _waiting_tile(lang: str, autonomy: str, waiting: list[tuple[agents.Task, str
             f'<p class="error" role="alert" id="waiting-error" hidden></p></section>')
 
 
+def _trace_link(lang: str, project_id: int) -> str:
+    """The run report of the project as a download (routes/chat.py run_report)."""
+    if not project_id:
+        return ""
+    tip = esc(i18n.t(lang, "chat_trace"))
+    return (f'<a class="icon-button m-add m-trace" href="/projects/{int(project_id)}/trace" download '
+            f'aria-label="{tip}" data-tip="{tip}">{icon("download")}</a>')
+
+
 def render(lang: str, settings: dict, regular_checks: list | None = None, now: int | None = None,
            stored_files: list | None = None, files_confirm: bool = True, trashed_files: list | None = None,
            ais: tuple[str, ...] = ("claude",), waiting: list | None = None, versions: list | None = None,
@@ -676,7 +685,8 @@ def render(lang: str, settings: dict, regular_checks: list | None = None, now: i
         # puts in the AI of the chosen model (data-ai of the option), so "{name}" stays in the text here
         CHAT=fill(CHAT, lang, MODEL=model, SEND=icon("arrow_up"),
                   WAITING=esc(i18n.t(lang, "chat_waiting", name="{name}")), FALLBACK=esc(i18n.t(lang, "chat_fallback", name="{name}", other="{other}")), AI=esc(ui.ai_name(lang, catalog.provider_of(chef["model"]))), NET=_net_switch(lang, settings["roles"]["chef"]["net"]),
-                  INFO=ui.info_dot(i18n.t(lang, "manager_chat"), i18n.t(lang, "manager_chat_hint"))),
+                  INFO=ui.info_dot(i18n.t(lang, "manager_chat"), i18n.t(lang, "manager_chat_hint")),
+                  TRACE=_trace_link(lang, project_id)),
         WAITING_TILE=_waiting_tile(lang, autonomy, waiting or [], asks, open_questions),
         MVAULT=fill(MVAULT, lang, TRASH_LIST=_trash_list(lang, trashed_files or []),
                     TRASH_INFO=ui.info_dot(i18n.t(lang, "trash"), i18n.t(lang, "files_trash_hint", n=filestore.TRASH_DAYS)),

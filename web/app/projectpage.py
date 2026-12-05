@@ -256,7 +256,7 @@ def render(user: User, project: Project, items: list[Item], regular_checks: list
         lang,
         PID=str(project.id),
         STATIONS=_stations(lang, sum(1 for t in entries if not t.done)),
-        MANAGER=managerpage.render(lang, settings, regular_checks or [], stored_files=stored_files or [],
+        MANAGER=managerpage.render(lang, settings, regular_checks or [], stored_files=stored_files or [], project_id=project.id,
                                     files_confirm=user.files_confirm, trashed_files=trashed_files or [],
                                     ais=ais, waiting=waiting, versions=memory.versions(user.id, project.id),
                                     assessment=status.assess(user.id, project.id),

@@ -50,6 +50,12 @@ class IsolationTest(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_b_gets_no_run_report_of_a(self):
+        from app import trace
+        from app.routes import chat as chat_routes
+        self.assertIsNone(trace.report(self.b.id, self.project.id))
+        self.assertEqual(chat_routes.run_report(self.project.id, self.b).status_code, 404)
+
     def test_b_cannot_touch_the_tailscale_side_of_a_device_of_a(self):
         mine = devices.create(self.a.id, self.project.id, "Server", "server.local")
         self.assertTrue(devices.ts_begin(self.a.id, mine.id, "hub-0123456789abcdef", "k1"))
