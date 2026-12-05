@@ -54,6 +54,7 @@ ACCOUNT = """<div class="admin-wrap one acc-wrap">
         data-msg-required="%t.msg_required%" data-msg-email="%t.msg_email%" hidden>
     <h2>%t.totp_on%</h2>
     <p class="muted">%t.totp_setup_text%</p>
+    <img class="totp-qr" data-totp-qr alt="%t.totp_qr%" width="200" height="200">
     <a class="primary" data-totp-link href="#">%t.totp_open_app%</a>
     <div class="copy-box"><code data-totp-key data-copy-text></code>%COPY%</div>
     <label>%t.login_code_label%<input name="code" required autocomplete="one-time-code" maxlength="8" inputmode="numeric"></label>

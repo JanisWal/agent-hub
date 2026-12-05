@@ -2,6 +2,7 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from app import agents, board, claude_link, db, projects, users
@@ -246,9 +247,7 @@ class ChainTest(Base):
         self.assertIn("thinking", agents.task_runs(self.a.id, self.task().id)[0].thoughts)
 
     def test_a_task_over_its_token_budget_waits_for_the_user_and_go_on_gives_a_fresh_one(self):
-        from app import serversettings
-        serversettings.set_choice("budget_task_k", 500, serversettings.CHOICES["budget_task_k"])
-        serversettings.set_choice("budget_day_k", 0, serversettings.CHOICES["budget_day_k"])
+        self.enterContext(mock.patch.multiple(agents.budget, TASK_OUTPUT=500_000, DAY_OUTPUT=10 ** 12))
         self.connect(self.a)
         job = agents.claim_next()
         self.assertEqual(agents.alive(job.run_id, used=100000), "run")
@@ -277,9 +276,7 @@ class ChainTest(Base):
         self.assertEqual(agents.claim_next().role, "programmer")
 
     def test_the_day_budget_pulls_the_brake_once_a_day(self):
-        from app import serversettings
-        serversettings.set_choice("budget_task_k", 0, serversettings.CHOICES["budget_task_k"])
-        serversettings.set_choice("budget_day_k", 2000, serversettings.CHOICES["budget_day_k"])
+        self.enterContext(mock.patch.multiple(agents.budget, TASK_OUTPUT=10 ** 12, DAY_OUTPUT=2_000_000))
         self.connect(self.a)
         job = agents.claim_next()
         self.assertEqual(agents.alive(job.run_id, used=1000), "run")

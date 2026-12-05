@@ -54,6 +54,12 @@ def uri(secret: str, email: str) -> str:
     return f"otpauth://totp/{label}?{query}"
 
 
+def qr(link: str) -> str:
+    """The link as a QR code (an SVG data URI) to scan with the phone; always dark on light, whatever the skin."""
+    import segno
+    return segno.make(link, error="m").svg_data_uri(scale=5, border=2)
+
+
 def _hash(code: str) -> str:
     return hashlib.sha256(code.encode()).hexdigest()
 
