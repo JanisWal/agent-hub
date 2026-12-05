@@ -1,6 +1,6 @@
 # Agent-Hub
 
-Selbst gehostetes Verwaltungstool für einen Raspberry Pi oder Linux-Server: Projekte als Kacheln, ein Kanban-Board, feste KI-Agenten-Rollen (Manager, Programmierer, Tester, Prüfer), Dateiablage und ein Tresor für Zugangsdaten. Jeder Nutzer verbindet sein eigenes KI-Konto.
+Selbst gehostetes Verwaltungstool für einen Raspberry Pi oder Linux-Server: Projekte als Kacheln, ein Kanban-Board, feste KI-Agenten-Rollen (Manager, Programmierer, Tester, Prüfer), Dateiablage und Geräte mit Konsole. Jeder Nutzer verbindet sein eigenes KI-Konto.
 
 ## Installieren
 
@@ -19,3 +19,5 @@ Am Ende nennt das Skript eine Adresse (`http://<IP>:8080`). Dort führt ein Assi
 ## Lizenz
 
 GNU Affero General Public License, Version 3 (AGPL-3.0), siehe `LICENSE`. Wer eine geänderte Fassung als Dienst im Netz anbietet, muss den Quellcode seiner Fassung den Nutzern zugänglich machen.
+
+Mitgeliefert und unverändert: xterm.js mit zwei Zusätzen (MIT, `web/app/static/xterm-MIT.txt`) und die Schrift JetBrains Mono (SIL OFL 1.1, `web/app/static/jetbrains-mono-OFL.txt`).
