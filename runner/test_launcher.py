@@ -222,7 +222,7 @@ class ChatCommandTest(unittest.TestCase):
         self.assertIn("HTTPS_PROXY=http://egress:3128", cmd)                       # public hosts only (egress.py)
         self.assertEqual(cmd[cmd.index("--network") + 1], "agent-hub-job")         # replaced by the job's own network (jobnet.py)
         self.assertIn("size=128m", " ".join(cmd))
-        self.assertEqual(cmd[cmd.index("--max-turns") + 1], "12")
+        self.assertEqual(cmd[cmd.index("--max-turns") + 1], "40")
         self.assertEqual(cmd[cmd.index("--model") + 1], "sonnet")
 
     def test_each_agent_has_its_own_switch(self):
