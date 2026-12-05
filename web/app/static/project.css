@@ -201,6 +201,7 @@ html .card.drag-clone::after { display: none; }
 .m-chat-tools { display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 5px; margin-left: auto; }
 .m-chat.mtile header { gap: 8px; }   /* title, "i", globe and capsule in one row down to about 1280 px windows */
 .m-chat-tools .model-picker { margin-left: 0; }
+.m-chat-tools .m-trace { display: inline-grid; place-items: center; color: var(--text); }
 .m-chat.mtile header:has(.m-chat-tools) h2 { flex: 0 0 auto; }
 .m-chat header .info-dot { width: 30px; height: 30px; margin-left: -6px; }
 .chat-log { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; margin: 0 0 2px; padding: 0; overflow-y: auto; list-style: none; font-size: 0.92rem; line-height: 1.42; }

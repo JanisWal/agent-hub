@@ -1,7 +1,11 @@
 """The chat window of a project page (see chat.py): ask Claude, poll for the answer, delete the history."""
-from fastapi import APIRouter, Depends, Form
+import json
+import time
 
-from .. import chat, claude_link, ui, users
+from fastapi import APIRouter, Depends, Form
+from fastapi.responses import Response
+
+from .. import chat, claude_link, trace, ui, users
 from ..deps import api_user, error, fail, ok
 
 router = APIRouter()
@@ -21,6 +25,17 @@ def _name(provider: str, lang: str) -> str:
 def delete_history(user: users.User = Depends(api_user)):
     """Delete the whole chat history of the logged-in user (the menu asks "are you sure" first)."""
     return ok(deleted=chat.delete_all(user.id))
+
+
+@router.get("/projects/{project_id}/trace")
+def run_report(project_id: int, user: users.User = Depends(api_user)):
+    """The run report of the project as a file to download (trace.py): recent chats and runs, without secrets."""
+    data = trace.report(user.id, project_id)
+    if data is None:
+        return fail(404)
+    name = f"run-report-{project_id}-{time.strftime('%Y-%m-%d-%H%M')}.json"
+    return Response(json.dumps(data, ensure_ascii=False, indent=1), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
 
 @router.get("/projects/{project_id}/chat")
