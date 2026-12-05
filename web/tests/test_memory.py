@@ -275,9 +275,53 @@ class MemoryTest(MemoryBase):
         self.assertTrue(self.text().startswith("> Fortsetzung in"))
         self.assertEqual(self.text().count("> Fortsetzung"), 1)                            # never doubled
         self.assertTrue(self.text("MEMORY.2.md").startswith(before.rstrip("\n")[:200]))   # what was there is still there
-        self.assertTrue(memory.save_memory(self.a.id, self.pa.id, "# Neu\nein kleiner Stand"))   # a rewrite: note stays
-        self.assertTrue(self.text().startswith("> Fortsetzung in"))
-        self.assertTrue(self.text("MEMORY.2.md").startswith(before.rstrip("\n")[:200]))   # the rewrite wiped nothing
+        self.assertTrue(memory.save_memory(self.a.id, self.pa.id, "# Neu\nein kleiner Stand"))   # a short rewrite ...
+        self.assertGreater(len(self.text()), 10000)                                        # ... takes the rest back in
+        everything = "".join(self.text(f.name) for f in files.list_files(self.a.id, self.pa.id))
+        self.assertEqual(everything.count("x" * 3000), 9)                                  # what it dropped is archived
+        self.assertIn("y" * 5000, self.text("ARCHIVE.md"))
+
+    def test_a_section_the_manager_cuts_down_goes_to_the_archive_as_it_was(self):
+        state = "# Stand\n" + "".join(f"- Schritt {n} erledigt\n" for n in range(200))
+        memory.save_memory(self.a.id, self.pa.id, state + "\n# Regeln\nkurz")
+        self.assertTrue(memory.save_memory(self.a.id, self.pa.id, "# Stand\nAlles fertig.\n\n# Regeln\nkurz"))
+        archive = self.text("ARCHIVE.md")
+        self.assertIn("Frühere Fassung von „Stand“ aus MEMORY.md", archive)
+        self.assertIn("- Schritt 0 erledigt\n", archive)
+        self.assertIn("- Schritt 199 erledigt", archive)                                   # whole, not a summary
+
+    def test_a_small_change_or_a_rewording_is_not_archived(self):
+        memory.save_memory(self.a.id, self.pa.id, "# Stand\n" + "a" * 3000 + "\n\n# Alt\n" + "b" * 500)
+        self.assertTrue(memory.save_memory(self.a.id, self.pa.id, "# Stand\n" + "a" * 2000))   # a third less, Alt small
+        self.assertTrue(memory.save_memory(self.a.id, self.pa.id, "# Zustand\n" + "a" * 2000))  # renamed, same text
+        self.assertNotIn("ARCHIVE.md", [f.name for f in files.list_files(self.a.id, self.pa.id)])
+
+    def test_the_user_editing_by_hand_is_not_archived(self):
+        item = self.put(self.a, self.pa, "MEMORY.md", ("# Stand\n" + "a" * 5000).encode())
+        self.assertTrue(files.write_text(self.a.id, item.id, "# Stand\nkurz"))
+        self.assertNotIn("ARCHIVE.md", [f.name for f in files.list_files(self.a.id, self.pa.id)])
+
+    def test_a_short_memory_takes_its_continuation_back_and_later_parts_move_up(self):
+        memory.save_memory(self.a.id, self.pa.id, "\n".join(f"# T{n:02d}\n" + f"{n:02d}" * 1500 for n in range(16)))
+        names = sorted(f.name for f in files.list_files(self.a.id, self.pa.id))
+        self.assertEqual(names, ["MEMORY.2.md", "MEMORY.3.md", "MEMORY.md"])
+        head, second, third = self.text(), self.text("MEMORY.2.md"), self.text("MEMORY.3.md")
+        titles = [line[2:] for line in head.split("\n") if line.startswith("# T")]
+        [result] = memory.apply_edits(self.a.id, self.pa.id, [memory.Edit("MEMORY.md", [(t, "kurz") for t in titles])])
+        self.assertTrue(result.ok)
+        self.assertIn(second.strip("\n"), self.text())                                   # the first part came back
+        self.assertEqual(self.text("MEMORY.2.md"), third)                                  # the next one moved up
+        self.assertNotIn("MEMORY.3.md", [f.name for f in files.list_files(self.a.id, self.pa.id)])
+        self.assertTrue(self.text().startswith("> Fortsetzung in MEMORY.2.md."))
+        everything = self.text() + self.text("MEMORY.2.md") + self.text("ARCHIVE.md")
+        for n in range(16):
+            self.assertIn(f"{n:02d}" * 1500, everything, n)                                # nothing lost on the way
+
+    def test_a_continuation_comes_back_only_in_whole_sections(self):
+        memory.save_memory(self.a.id, self.pa.id, "# A\n" + "a" * 9000 + "\n\n# B\n" + "b" * 9000)
+        self.assertTrue(memory.save_memory(self.a.id, self.pa.id, "# A\n" + "a" * 8000))   # room, but not for B
+        self.assertEqual(self.text("MEMORY.2.md").count("b"), 9000)
+        self.assertNotIn("b", self.text())
 
     def test_a_file_the_user_made_longer_than_a_package_shows_keeps_its_end_when_the_ai_rewrites_it(self):
         item = self.put(self.a, self.pa, "MEMORY.md", b"# Stand\nkurz")
