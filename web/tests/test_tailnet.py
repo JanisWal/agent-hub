@@ -146,9 +146,9 @@ class TailnetTest(unittest.TestCase):
 
     def test_only_the_owner_sets_it_up_and_with_his_password(self):
         request = SimpleNamespace(client=SimpleNamespace(host="127.0.0.1"), headers={})
-        self.assertEqual(system.tailnet_save(request, "c", "s", "Aaaa!pass12", user=self.a).status_code, 403)
-        self.assertEqual(system.tailnet_save(request, "c", "s", "wrong", user=self.owner).status_code, 403)
-        self.assertTrue(system.tailnet_save(request, "c2", "s2", "Oooo!pass12", user=self.owner)["ok"])
+        self.assertEqual(system.tailnet_save(request, "c", "s", "Aaaa!pass12", "", user=self.a).status_code, 403)
+        self.assertEqual(system.tailnet_save(request, "c", "s", "wrong", "", user=self.owner).status_code, 403)
+        self.assertTrue(system.tailnet_save(request, "c2", "s2", "Oooo!pass12", "", user=self.owner)["ok"])
         self.assertEqual(tailnet.client()["client_id"], "c2")
 
     def test_headscale_gives_the_same_jobs_with_its_server(self):

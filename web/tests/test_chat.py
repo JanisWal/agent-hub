@@ -4,6 +4,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from app import board, chat, claude_link, db, i18n, projectpage, projects, prompts, users
 from tests.helpers import suggest
@@ -19,6 +20,10 @@ class Base(unittest.TestCase):
         self.b = users.create_user("b@example.com", "Bbbb!pass12")
         self.pa = projects.create_project(self.a.id, "Project of A")
         self.pb = projects.create_project(self.b.id, "Project of B")
+        # Status rounds have their own tests (test_statusnote); here they would join the queue whenever a scan is due.
+        patcher = mock.patch.object(chat.statusnote, "scan", return_value=0)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self):
         self.tmp.cleanup()
