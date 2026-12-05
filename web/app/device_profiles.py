@@ -207,7 +207,7 @@ COMFORT_APT = "{sudo}env DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get install
 COMFORT_UPDATE = "{sudo}/usr/bin/apt-get update -qq"
 COMFORT_REQUIRED = ("zsh",)
 COMFORT_OPTIONAL = ("tmux", "zsh-autosuggestions", "zsh-syntax-highlighting", "fzf", "bash-completion")   # each on its own: one missing does not stop the rest
-# The session stays (04.12.2026, Janis): the console runs inside tmux, so a long command goes on when the browser is closed
+# The session stays: the console runs inside tmux, so a long command goes on when the browser is closed
 # and the console shows it all again when opened. tmux is made invisible: no status line, no mouse capture (the browser
 # selects and copies as usual), and the outer terminal's alternate screen is not used, so what scrolls up stays in the
 # browser's own scrollback. `exit` ends the session, closing the browser does not.

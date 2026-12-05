@@ -597,12 +597,13 @@ async def op_setup_key(device: dict, args: dict) -> dict:
     return {"sealed": seal(private), "public": public}
 
 
-# --- the AI at work on a device -----------------------------------------------------------------------------------
+# --- the AI at work on a device ---------------------------------------------------------------------------------------
 # A programmer run may run commands and read, write and change files on a device of its project, through the hub's tool
-# `hub-device` (web route /gateway/device), so that it can program on the device as over SSH. It is the one place where
-# text of an AI reaches a command line of the broker. What keeps it safe: the device carries the owner's switch
-# (`ai_shell`), the connection uses the key and never a password, and the user on the device must not be root (uid 0 is refused outright; a user with Docker or an
-# unrestricted sudo only with the owner's explicit yes, `ai_shell_wide`), so the AI has no more rights than that user.
+# `hub-device` (web route /gateway/device). It is the one place where text of an AI reaches a command line of the broker,
+# so an AI can work over SSH on the devices of its project. What keeps it safe: the device carries the owner's switch
+# (`ai_shell`), the connection uses the key and never a password, and the user on the device must not be root (uid 0 is
+# refused outright; a user with Docker or an unrestricted sudo only with the owner's explicit yes, `ai_shell_wide`), so
+# the AI has no more rights than that user.
 AI_EXEC_TIMEOUT = (300, 5, 900)     # default, least, most seconds of one command
 AI_OUTPUT = 20000                   # characters of a command's output that come back (its end)
 AI_READ = 180000                    # bytes of a file one read returns (base64, so the line stays below MAX_LINE)
