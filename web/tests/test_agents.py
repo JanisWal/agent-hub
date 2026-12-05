@@ -414,12 +414,12 @@ class ChainTest(Base):
         devices.log(other.id, self.b.id, "ai_exec", "exit 0", "apt install x", origin="ai")   # another account's device
         devices.log(device.id, self.a.id, "ai_exec", "unreachable", "apt install x", origin="ai")   # never ran
         devices.log(device.id, self.a.id, "ai_file", "ok", "write /etc/x", origin="human")
-        agents.finish_run(job.run_id, "done", "", change=False)
+        agents.finish_run(job.run_id, "done", "")
         self.assertEqual(self.task().hold_why, "nothing")
         agents.decide(self.a.id, self.task().id, "again")
         job = agents.claim_next()
         devices.log(device.id, self.a.id, "ai_exec", "exit 0", "apt install x", origin="ai")
-        agents.finish_run(job.run_id, "done", "Installed x on Pi.", change=False)
+        agents.finish_run(job.run_id, "done", "Installed x on Pi.")
         task = self.task()
         self.assertEqual((task.stage, task.hold, task.manual_check), ("done", "", True))   # no diff: checked by hand
 
