@@ -263,9 +263,11 @@ class ParallelTest(Base):
     def test_one_at_a_time_by_default_more_when_the_owner_says_so(self):
         from app import serversettings
         self.assertEqual(serversettings.ai_parallel(), 1)
-        self.assertIsNotNone(agents.claim_next())                 # an agent run takes the slot
+        self.assertIsNotNone(agents.claim_next())                 # an agent run takes the run slot ...
         chat.send(self.b.id, self.pb.id, "Hello", now=10**10)
-        self.assertIsNone(chat.claim_next(now=10**10))                        # the question waits ...
+        self.assertIsNotNone(chat.claim_next(now=10**10))         # ... and the manager still answers beside it
+        chat.send(self.b.id, self.pb.id, "Again", now=10**10)
+        self.assertIsNone(chat.claim_next(now=10**10))                        # a second question waits ...
         self.assertEqual(chat.list_messages(self.b.id, self.pb.id)[-1].status, "queued")   # ... and does not run out
         serversettings.set_ai_parallel(2)
         self.assertIsNotNone(chat.claim_next(now=10**10))

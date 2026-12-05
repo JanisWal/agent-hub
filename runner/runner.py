@@ -13,7 +13,7 @@ ticket instead of the credential: adapters.py), the work folders of the tasks an
 (workspace.py), the fixed actions on the server (hubctl.py: backup, restore, settings, restarting and stopping the hub), and deleting the saved credentials of users who
 disconnected. Every chat answer and every agent run runs in a thread of its own, so the loop goes on with sign-ins
 and keys meanwhile. How many containers run at once the hub decides (the owner's setting "AI runs",
-serversettings.ai_parallel): it hands out no job while all slots are taken. The runner always asks, the hub never
+serversettings.ai_parallel, for runs and chat answers each): it hands out no job while all slots are taken. The runner always asks, the hub never
 calls it.
 
 Environment: HUB_URL (e.g. http://web:8000), RUNNER_TOKEN (the token whose SHA-256 the hub knows),
