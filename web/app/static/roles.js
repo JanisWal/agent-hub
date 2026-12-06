@@ -7,7 +7,7 @@
   var EVERY = 8000, IDLE = 30000;
 
   function parts(view) {
-    if (view === "me") return ["me-list", "me-count", "me-badge"];
+    if (view === "me") return ["me-list", "me-count", "me-badge", "waiting", "root-list", "root-count"];
     var ids = ["role-" + view + "-now", "role-" + view + "-usage", "role-" + view + "-count"];
     if (view === "programmer") ids.push("role-programmer-task", "role-programmer-trail", "role-programmer-ais");
     var runs = document.getElementById("role-" + view + "-runs");
@@ -27,7 +27,7 @@
     if (!button) return;
     button.disabled = true;
     fetch("/tasks/" + button.dataset.cancelTask + "/cancel", { method: "POST", credentials: "same-origin" })
-      .then(function () { return AgentHub.swap(parts(document.body.dataset.openView || "programmer").concat(["board", "board-state"])); })
+      .then(function () { return AgentHub.swap(parts(document.body.dataset.openView || "programmer").concat(["board", "board-state", "me-badge"])); })
       .catch(function () { AgentHub.reload(); });
   });
 

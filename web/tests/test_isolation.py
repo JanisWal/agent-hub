@@ -7,6 +7,7 @@ import os
 import tempfile
 import types
 import unittest
+from types import SimpleNamespace
 import unittest.mock
 
 from fastapi import HTTPException
@@ -55,6 +56,19 @@ class IsolationTest(unittest.TestCase):
         from app.routes import chat as chat_routes
         self.assertIsNone(trace.report(self.b.id, self.project.id))
         self.assertEqual(chat_routes.run_report(self.project.id, self.b).status_code, 404)
+
+    def test_b_sees_and_decides_nothing_of_the_root_requests_of_a(self):
+        from app import rootreq
+        d = devices.create(self.a.id, self.project.id, "Server", "server.local")
+        with db.connect() as conn:
+            request = rootreq.add(conn, d.id, None, "id", auto=False)
+        self.assertEqual(rootreq.for_project(self.b.id, self.project.id), [])
+        self.assertEqual(rootreq.open_count(self.b.id, self.project.id), 0)
+        self.assertFalse(rootreq.decide(self.b.id, request, True))
+        self.assertFalse(devices.set_root(self.b.id, d.id, "age:eA=="))
+        self.assertEqual(rootreq.status(request), "open")
+        self.assertEqual(todo_routes.decide_root_request(request, "1", user=self.b).status_code, 404)
+        self.assertEqual(rootreq.status(request), "open")
 
     def test_b_cannot_touch_the_tailscale_side_of_a_device_of_a(self):
         mine = devices.create(self.a.id, self.project.id, "Server", "server.local")
@@ -115,7 +129,7 @@ class IsolationTest(unittest.TestCase):
                      lambda: device_routes.device_ai_shell(__import__("types").SimpleNamespace(cookies={"session": "x"}, headers={}, client=__import__("types").SimpleNamespace(host="10.0.0.9")), mine.id, "0", "", user=self.b),
                      lambda: device_routes.device_comfort(mine.id, "", user=self.b),
                      lambda: device_routes.device_granted(__import__("types").SimpleNamespace(cookies={"session": "x"}), mine.id, user=self.b),
-                     lambda: device_routes.device_root(__import__("types").SimpleNamespace(cookies={"session": "x"}), mine.id, "1", "x", "", user=self.b),
+                     lambda: device_routes.device_ai_root(__import__("types").SimpleNamespace(cookies={"session": "x"}), mine.id, "remove", "x", "", user=self.b),
                      lambda: device_routes.device_setup_key(mine.id, "{}", user=self.b),
                      lambda: device_routes.device_state(mine.id, user=self.b),
                      lambda: device_routes.device_ai(mine.id, ["reboot"], "1", user=self.b),

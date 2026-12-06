@@ -50,7 +50,7 @@ class QuestionsTest(unittest.TestCase):
         [q] = questions.open_questions(self.a.id, self.pa.id)
         self.assertEqual((q.role, q.task_id, q.via, q.blocks, q.recommended), ("programmer", self.task().id, "user",
                                                                                True, 0))
-        tile = managerpage._waiting_tile("de", "", [], [], [q])
+        tile = managerpage.waiting_tile("de", {"autonomy": "auto"}, [], [], [q])
         self.assertIn('class="sq-btn go rec" type="button" data-reply="12 V, wie das Bordnetz"', tile)   # suggestion first
         self.assertIn('data-reply="24 V"', tile)
         self.assertIn('class="w-input"', tile)
@@ -79,7 +79,7 @@ class QuestionsTest(unittest.TestCase):
         job = agents.claim_next()
         agents.finish_run(job.run_id, "done", "Gebaut", change=None)          # changed nothing: the user decides
         task = self.task()
-        tile = managerpage._waiting_tile("de", "", [(task, "Gebaut")], [], [])
+        tile = managerpage.waiting_tile("de", {"autonomy": "auto"}, [(task, "Gebaut")], [], [])
         for choice in ("again", "accept", "cancel"):
             self.assertIn(f'data-decide="{choice}"', tile)
         self.assertIn("hat aber nichts geändert", tile)                        # the hub's reason until the manager wrote

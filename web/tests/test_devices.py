@@ -223,9 +223,9 @@ class DevicesTest(unittest.TestCase):
         steps = dict(device_profiles.guide("debian", "pi", "ssh-ed25519 AAAAC3Nz agent-hub", "pi.local"))
         self.assertIn("ssh-ed25519 AAAAC3Nz agent-hub", steps["key"])
         self.assertIn("visudo -c", steps["sudoers"])
-        self.assertEqual(steps["user"], 'sudo adduser --disabled-password --gecos "" pi')   # no question on the device
-        self.assertEqual(dict(device_profiles.guide("fedora", "pi", "", "x"))["user"], "sudo useradd -m pi")
-        self.assertEqual(dict(device_profiles.guide("alpine", "pi", "", "x"))["user"], "sudo adduser -D pi")
+        self.assertEqual(steps["user"], 'sudo adduser --disabled-password --gecos "" pi && sudo chmod 700 /home/pi')   # no question on the device
+        self.assertEqual(dict(device_profiles.guide("fedora", "pi", "", "x"))["user"], "sudo useradd -m pi && sudo chmod 700 /home/pi")
+        self.assertEqual(dict(device_profiles.guide("alpine", "pi", "", "x"))["user"], "sudo adduser -D pi && sudo chmod 700 /home/pi")
         self.assertEqual(dict(device_profiles.guide("macos", "pi", "", "x"))["user"], "")
         self.assertIn("DPkg::Lock::Timeout", device_profiles.COMFORT_APT)          # waits for a device updating itself
         self.assertEqual(dict(device_profiles.guide("debian", "pi", "ssh-ed25519 AA; rm -rf /", "x"))["key"], "")   # no odd keys
@@ -306,17 +306,28 @@ class DevicesTest(unittest.TestCase):
     def test_comfort_goes_to_the_broker_with_a_box_only_when_sudo_asked_for_the_password(self):
         d = self.ready()
         box = '{"k": "a2V5", "iv": "aXY=", "c": "Y2lwaGVy"}'
-        self.answers["comfort"] = {"packages": ["zsh", "fzf"]}
-        self.assertEqual(R.device_comfort(d.id, "", user=self.user), {"ok": True, "packages": ["zsh", "fzf"]})
-        self.assertEqual(self.calls[-1][:1] + (self.calls[-1][2],), ("comfort", {}))          # no password asked for
+        self.answers["comfort"] = {"state": "running"}
+        self.assertEqual(R.device_comfort(d.id, "", user=self.user), {"ok": True, "state": "running"})   # the device's job
+        self.assertEqual(self.calls[-1][:1] + (self.calls[-1][2],), ("comfort", {"key": f"d{d.id}"}))   # no password asked for
         R.device_comfort(d.id, box, user=self.user)
-        self.assertEqual(self.calls[-1][2], {"wrapped": {"k": "a2V5", "iv": "aXY=", "c": "Y2lwaGVy"}})
+        self.assertEqual(self.calls[-1][2], {"key": f"d{d.id}", "wrapped": {"k": "a2V5", "iv": "aXY=", "c": "Y2lwaGVy"}})
         for junk in ("not json", "[]", '{"k": "x"}'):
             self.assertEqual(R.device_comfort(d.id, junk, user=self.user).status_code, 400, junk)
         self.answers["comfort"] = broker.BrokerError("sudo")
         refused = R.device_comfort(d.id, "", user=self.user)
         self.assertEqual((refused.status_code, refused.body), (400, b'{"ok":false,"error":"sudo"}'))   # the page asks for the password
         self.assertEqual(devices.history(self.user.id, d.id)[0].action, "comfort")
+
+    def test_setup_key_can_ask_for_the_comfort_in_the_same_go(self):
+        d = self.ready()
+        box = '{"k": "a2V5", "iv": "aXY=", "c": "Y2lwaGVy"}'
+        self.answers["setup_key"] = {"sealed": vault.seal("PRIVATE"), "public": "ssh-ed25519 AAAAPUB agent-hub",
+                                     "comfort": "running"}
+        answer = R.device_setup_key(d.id, box, "1", user=self.user)
+        self.assertEqual((self.calls[-1][2]["comfort"], self.calls[-1][2]["key"]), (True, f"d{d.id}"))
+        self.assertEqual(answer["comfort"], "running")                    # the key is stored now, the packages follow as a job
+        R.device_setup_key(d.id, box, "", user=self.user)
+        self.assertNotIn("comfort", self.calls[-1][2])                                        # only asked for when wanted
 
     def test_the_tips_of_the_console_are_complete_in_both_languages(self):
         for lang in ("de", "en"):
@@ -445,37 +456,35 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual(R.device_logs(FakeRequest("other-login"), d.id, "journal", user=self.user).status_code, 403)
         self.assertEqual(R.device_file_op(FakeRequest(), d.id, "chmod", user=self.user).status_code, 404)
 
-    def test_reading_as_root_is_the_owners_one_switch_and_leaves_a_trail(self):
+    def test_the_owner_reads_as_root_through_the_helper_and_it_leaves_a_trail(self):
         d = self.ready()
         devices.set_system(self.user.id, d.id, "debian", "Debian", True)
         self.answers["ls"] = {"path": "/", "entries": []}
         self.answers["read"] = {"text": "secret"}
-        admin = users.create_user("admin@example.com", "Aaaa!pass12", "admin")
         R.device_grant(FakeRequest(), d.id, "Aaaa!pass12", user=self.user)
-        self.assertFalse(R.device_info(d.id, user=self.user)["device"]["root_read"])      # not the owner: no switch
-        self.assertEqual(R.device_root(FakeRequest(), d.id, "1", "Aaaa!pass12", "", user=self.user).status_code, 403)
+        self.assertEqual(R.device_files(FakeRequest(), d.id, "/", user=self.user)["path"], "/")
+        self.assertNotIn("root", self.calls[-1][2])                                       # not the owner: as the user
         with db.connect() as conn:
             conn.execute("UPDATE users SET role = 'owner' WHERE id = ?", (self.user.id,))
         owner = users.get_by_id(self.user.id)
-        self.assertTrue(R.device_info(d.id, user=owner)["device"]["root_read"])
-        self.assertEqual(R.device_files(FakeRequest(), d.id, "/", "1", user=owner).status_code, 403)     # not switched on
-        self.assertEqual(R.device_root(FakeRequest(), d.id, "1", "wrong", "", user=owner).status_code, 403)
-        self.assertNotIn("root", self.calls[-1][2] if self.calls else {})                 # nothing was tried
-        self.assertTrue(R.device_root(FakeRequest(), d.id, "1", "Aaaa!pass12", "", user=owner)["ok"])
+        info = R.device_info(d.id, user=owner)["device"]
+        self.assertEqual((info["root_read"], info["root_setup"]), (False, True))          # no helper yet: a hint
+        R.device_files(FakeRequest(), d.id, "/", user=owner)
+        self.assertNotIn("root", self.calls[-1][2])
+        devices.set_root(owner.id, d.id, "age:sealed")                                   # the helper is set up
+        info = R.device_info(d.id, user=owner)["device"]
+        self.assertEqual((info["root_read"], info["root_setup"]), (True, False))
         self.calls.clear()
-        R.device_files(FakeRequest(), d.id, "/", "1", user=owner)
-        R.device_file_op(FakeRequest(), d.id, "read", "/etc/shadow", "", "", "1", user=owner)
+        R.device_files(FakeRequest(), d.id, "/", user=owner)
+        R.device_file_op(FakeRequest(), d.id, "read", "/etc/shadow", "", "", user=owner)
         self.assertEqual([(c[0], c[2].get("root")) for c in self.calls], [("ls", True), ("read", True)])
-        R.device_files(FakeRequest(), d.id, "/", "", user=owner)                          # without the mark: as before
-        R.device_file_op(FakeRequest(), d.id, "write", "/x", "", "t", "1", user=owner)    # writing never goes as root
-        R.device_file_op(FakeRequest(), d.id, "delete", "/x", "", "", "1", user=owner)
-        self.assertEqual([c[2].get("root") for c in self.calls[2:]], [None, None, None])
+        self.calls.clear()
+        R.device_file_op(FakeRequest(), d.id, "write", "/x", "", "t", user=owner)         # writing never goes as root
+        R.device_file_op(FakeRequest(), d.id, "delete", "/x", "", "", user=owner)
+        self.assertEqual([c[2].get("root") for c in self.calls], [None, None])
         trail = [(h.action, h.result) for h in devices.history(owner.id, d.id)]
-        self.assertTrue({("file_root", "on"), ("file_root", "ls"), ("file_root", "read")} <= set(trail), trail)
-        self.assertEqual(R.device_files(FakeRequest("other"), d.id, "/", "1", user=owner).status_code, 403)   # another login
-        R.device_grant(FakeRequest(), d.id, "Aaaa!pass12", user=owner)                    # a new grant starts without root
-        self.assertEqual(R.device_files(FakeRequest(), d.id, "/", "1", user=owner).status_code, 403)
-        self.assertEqual(admin.role, "admin")
+        self.assertTrue({("file_root", "ls"), ("file_root", "read")} <= set(trail), trail)
+        self.assertEqual(R.device_files(FakeRequest("other"), d.id, "/", user=owner).status_code, 403)   # another login: no grant
 
     def test_the_shell_socket_checks_the_origin(self):
         os.environ["HUB_BASE_URL"] = "https://hub.example.com"

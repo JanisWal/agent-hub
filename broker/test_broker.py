@@ -3,9 +3,13 @@ password, the system test, actions as jobs, logs, files over SFTP, the shell, an
 Runs in the broker image: python -m unittest broker.test_broker"""
 import asyncio
 import base64
+import hmac
 import json
 import os
+import shlex
+import subprocess
 import tempfile
+import time
 import unittest
 
 import asyncssh
@@ -48,9 +52,32 @@ class FileKeyServer(FakeServer):
         return any(line.split(b" ")[:2] == mine.split(b" ")[:2] for line in lines)
 
 
+async def really(process: asyncssh.SSHServerProcess, command: str) -> None:
+    """Run a command of the AI for real, here, as sshd would: in a session of its own, output as it comes."""
+    proc = await asyncio.create_subprocess_shell(command, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+                                                 stdin=asyncio.subprocess.DEVNULL, start_new_session=True)
+
+    async def pump(source, target):
+        while True:
+            data = await source.read(65536)
+            if not data:
+                return
+            target.write(data.decode("utf-8", "replace"))
+            await target.drain()
+
+    try:
+        await asyncio.gather(pump(proc.stdout, process.stdout), pump(proc.stderr, process.stderr))
+        process.exit(await proc.wait())
+    except (OSError, asyncssh.Error):
+        pass
+
+
 async def handle(process: asyncssh.SSHServerProcess):
     command = process.command or ""
     COMMANDS.append(command)
+    if command.startswith("exec sh -c ") or command.startswith("kill -KILL"):   # the AI's commands, and ending them
+        await really(process, command)
+        return
     if command is None or command == "" or command.startswith("sh -c 'if [ -r"):   # the console: the hub's own command is a shell too
         process.stdout.write("$ ")
         data = (await process.stdin.readline()).strip()   # the server's line editor gives whole lines
@@ -82,33 +109,6 @@ async def handle(process: asyncssh.SSHServerProcess):
         return
     elif command.startswith("echo "):
         process.stdout.write(command[5:] + "\n")
-    elif command.startswith("cd "):
-        process.stdout.write("CWD:" + command.split("&&")[0].strip()[3:] + "\n")
-    elif command == "fail":
-        process.stderr.write("boom\n")
-        process.exit(3)
-        return
-    elif command == "big":
-        process.stdout.write("x" * 30000 + "END")
-    elif command.startswith("sleep "):                      # ends on a signal, as a real server ends the process group
-        until = asyncio.get_running_loop().time() + float(command.split()[1])
-        while asyncio.get_running_loop().time() < until:     # a signal shows up on the next read of the input
-            try:
-                await asyncio.wait_for(process.stdin.read(), 0.1)
-            except asyncssh.SignalReceived as signal:
-                SIGNALS.append(signal.signal)
-                process.exit_with_signal(signal.signal)
-                return
-            except asyncio.TimeoutError:
-                pass
-            await asyncio.sleep(0.05)
-    elif command == "deaf":                                  # a server that does not pass signals on
-        await asyncio.sleep(4)
-    elif command == "flood":
-        for _ in range(400):
-            process.stdout.write("y" * 65536)
-            await process.stdout.drain()
-        process.stdout.write("END")
     elif command.startswith("sudo -n") and SETTINGS["sudo_n_refuses"]:
         process.stderr.write("sudo: a password is required\n")
         process.exit(1)
@@ -133,7 +133,6 @@ async def handle(process: asyncssh.SSHServerProcess):
 
 
 COMMANDS: list[str] = []
-SIGNALS: list[str] = []
 
 
 class BrokerTest(unittest.IsolatedAsyncioTestCase):
@@ -436,8 +435,26 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
     def zshrc(self):
         return open(os.path.join(self.tmp.name, ".config", "hub-console", ".zshrc")).read()
 
+    async def finished(self, key="d1"):
+        """The device's job once it is no longer running, as the answer of a call: ok, error and its result."""
+        for _ in range(400):
+            job = (await self.ask("job", None, key=key))[0]
+            if job.get("state") != "running":
+                break
+            await asyncio.sleep(0.05)
+        return {"ok": job.get("state") == "done", "error": job.get("error", ""), **(job.get("result") or {})}
+
+    async def comfort(self, device, **args):
+        """The comfortable console runs as a job (it can take minutes): started, then followed to its end."""
+        B.JOBS.clear()
+        started = (await self.ask("comfort", device, key="d1", **args))[0]
+        if not started.get("ok"):
+            return started
+        self.assertEqual(started["state"], "running")
+        return await self.finished()
+
     async def test_comfort_installs_the_helpers_and_writes_the_hub_s_own_zsh_folder(self):
-        answer = (await self.ask("comfort", self.device(), wrapped=await self.wrapped("pw")))[0]
+        answer = await self.comfort(self.device(), wrapped=await self.wrapped("pw"))
         self.assertTrue(answer["ok"], answer)
         self.assertEqual(answer["packages"], ["zsh", "tmux", "zsh-autosuggestions", "zsh-syntax-highlighting", "fzf", "bash-completion"])
         installs = [c for c in COMMANDS if "apt-get " in c and " install " in c]
@@ -454,34 +471,38 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_comfort_needs_the_right_rights_and_a_debian_family_device(self):
         SETTINGS["sudo_n_refuses"] = True                                             # no password, and sudo wants one
-        self.assertEqual((await self.ask("comfort", self.device()))[0]["error"], "sudo")
-        self.assertEqual((await self.ask("comfort", self.device(), wrapped=await self.wrapped("typo")))[0]["error"],
+        self.assertEqual((await self.comfort(self.device()))["error"], "sudo")
+        self.assertEqual((await self.comfort(self.device(), wrapped=await self.wrapped("typo")))["error"],
                          "sudo_password")                                             # a typo: the page asks again
         SETTINGS["sudo_s_refuses"] = True                                             # the right password, but no sudo
-        self.assertEqual((await self.ask("comfort", self.device(), wrapped=await self.wrapped("pw")))[0]["error"], "sudo")
+        self.assertEqual((await self.comfort(self.device(), wrapped=await self.wrapped("pw")))["error"], "sudo")
         SETTINGS["sudo_s_refuses"] = False
         SETTINGS["os"] = ALPINE
-        self.assertEqual((await self.ask("comfort", self.device(), wrapped=await self.wrapped("pw")))[0]["error"], "unsupported")
-        self.assertEqual((await self.ask("comfort", self.device(), origin="ai"))[0]["error"], "not_allowed")
+        self.assertEqual((await self.comfort(self.device(), wrapped=await self.wrapped("pw")))["error"], "unsupported")
+        self.assertEqual((await self.comfort(self.device(), origin="ai"))["error"], "not_allowed")
         self.assertFalse(os.path.exists(os.path.join(self.tmp.name, ".config")))      # nothing written without rights
 
     async def test_comfort_as_root_uses_no_sudo(self):
         SETTINGS["uid"] = "0"
-        answer = (await self.ask("comfort", self.device()))[0]
+        answer = await self.comfort(self.device())
         self.assertTrue(answer["ok"], answer)
         self.assertFalse(any(c.startswith("sudo") for c in COMMANDS))
 
     async def test_setup_key_only_sets_the_key_and_the_same_sealed_password_then_makes_the_console(self):
         port = await self.setup_server()
         device = self.device(port=port, secret="", password="")
-        wrapped = await self.wrapped("pw")
-        done = (await self.ask("setup_key", device, wrapped=wrapped, comfort=True))[0]      # a flag it no longer knows
-        self.assertTrue(done["ok"], done)
-        self.assertNotIn("comfort", done)
-        self.assertFalse(any("apt-get" in c for c in COMMANDS))                                  # the request stays short
-        answer = (await self.ask("comfort", dict(device, secret=done["sealed"]), wrapped=wrapped))[0]
+        B.JOBS.clear()
+        answer = (await self.ask("setup_key", device, wrapped=await self.wrapped("pw"), comfort=True, key="d1"))[0]
         self.assertTrue(answer["ok"], answer)
-        self.assertEqual(len(answer["packages"]), 6)
+        self.assertEqual(answer["comfort"], "running")                                # the key is back at once, the packages follow
+        done = await self.finished()
+        self.assertTrue(done["ok"], done)
+        self.assertEqual(len(done["packages"]), 6)
+        SETTINGS["sudo_s_refuses"] = True                                             # a user that may not use sudo: the key is set up anyway
+        again = (await self.ask("setup_key", device, wrapped=await self.wrapped("pw"), comfort=True, key="d1"))[0]
+        self.assertTrue(again["ok"], again)
+        self.assertEqual((await self.finished())["error"], "sudo")
+        self.assertNotIn("comfort", (await self.ask("setup_key", device, wrapped=await self.wrapped("pw")))[0])   # not asked for: not done
 
     async def test_the_console_of_a_debian_device_starts_the_hub_s_zsh_and_others_their_own_shell(self):
         await self.ask("shell", self.device(), size=[80, 24], follow=({"in": base64.b64encode(b"x\r").decode()},))
@@ -496,25 +517,59 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
     async def test_the_ai_runs_commands_as_the_user_with_limits(self):
         run = lambda command, **a: self.ask("ai_exec", self.ai(), origin="ai", command=command, **a)
         self.assertEqual((await run("echo hallo"))[0], {"ok": True, "exit": 0, "output": "hallo\n", "truncated": False})
-        failed = (await run("fail"))[0]
+        failed = (await run("echo boom >&2; exit 3"))[0]
         self.assertEqual((failed["exit"], failed["output"]), (3, "boom\n"))
-        self.assertIn("CWD:'/srv/my project'", (await run("echo x", cwd="/srv/my project"))[0]["output"])   # the folder is quoted
-        big = (await run("big"))[0]
+        folder = os.path.join(self.tmp.name, "my project")
+        os.mkdir(folder)
+        self.assertEqual((await run("pwd", cwd=folder))[0]["output"].strip(), os.path.realpath(folder))   # quoted
+        big = (await run("head -c 30000 /dev/zero | tr '\\0' x; printf END"))[0]
         self.assertEqual((big["truncated"], len(big["output"]), big["output"].endswith("END")), (True, B.AI_OUTPUT, True))
         self.assertEqual((await run("sleep 3", timeout=1))[0].get("error") or "slept", "slept")   # at least 5 seconds: it ends in time
-        flood = (await run("flood"))[0]                                                  # 26 MB: only the end is held
-        self.assertEqual((flood["exit"], flood["truncated"], len(flood["output"]), flood["output"][-3:]), (0, True, B.AI_OUTPUT, "END"))
-        saved = B.AI_EXEC_TIMEOUT, B.AI_STOP_WAIT
-        B.AI_EXEC_TIMEOUT, B.AI_STOP_WAIT = (1, 1, 1), 0.5
+        saved = B.AI_EXEC_TIMEOUT
+        B.AI_EXEC_TIMEOUT = (1, 1, 1)
         try:
-            SIGNALS.clear()
             self.assertEqual((await run("sleep 3"))[0]["error"], "timeout")
-            self.assertEqual(SIGNALS, ["TERM"])                                          # ended on the device
-            self.assertEqual((await run("deaf"))[0]["error"], "timeout_running")         # no confirmation: said so
         finally:
-            B.AI_EXEC_TIMEOUT, B.AI_STOP_WAIT = saved
+            B.AI_EXEC_TIMEOUT = saved
         for bad in ("", "  ", "a\x00b", 5):
             self.assertEqual((await run(bad))[0]["error"], "bad", repr(bad))
+
+    async def test_a_command_that_prints_a_lot_is_held_to_its_end(self):
+        """F4 (05.12.2026): 60 MB of output grew the broker by 117 MB. Only the end is kept while it runs."""
+        saved = B.AI_KEEP
+        B.AI_KEEP = 4096
+        try:
+            answer = (await self.ask("ai_exec", self.ai(), origin="ai",
+                                     command="head -c 3000000 /dev/zero | tr '\\0' y; printf END"))[0]
+        finally:
+            B.AI_KEEP = saved
+        self.assertEqual((answer["exit"], answer["truncated"]), (0, True))
+        self.assertTrue(answer["output"].endswith("yyyEND"))
+        self.assertLessEqual(len(answer["output"]), 4096)
+
+    async def test_a_command_past_its_time_is_really_ended_with_what_it_started(self):
+        """F5 (05.12.2026): after the time limit the command went on on the device though the answer said ended."""
+        marker = os.path.join(self.tmp.name, "child.pid")
+        saved = B.AI_EXEC_TIMEOUT
+        B.AI_EXEC_TIMEOUT = (1, 1, 1)
+        try:
+            answer = (await self.ask("ai_exec", self.ai(), origin="ai",
+                                     command=f"sleep 60 & echo $! > {marker}; wait"))[0]
+        finally:
+            B.AI_EXEC_TIMEOUT = saved
+        self.assertEqual(answer["error"], "timeout")
+        child = int(open(marker).read())
+        def running():   # a killed child nobody waited for stays a zombie: that is not running
+            try:
+                return open(f"/proc/{child}/stat").read().rsplit(")", 1)[1].split()[0] != "Z"
+            except (FileNotFoundError, ProcessLookupError):
+                return False
+        for _ in range(50):
+            if not running():
+                break
+            await asyncio.sleep(0.1)
+        else:
+            self.fail("the command's child still runs")
 
     async def test_the_test_tells_what_the_user_could_give_the_ai(self):
         risk = lambda: self.ask("test", self.device())
@@ -624,24 +679,29 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.ask(op, self.ai(), origin="ai", **a))[0]["error"], "root_user", op)   # files are guarded like commands
 
     async def root_server(self, **settings):
-        """A server whose sudo starts an SFTP server over the channel, like sudo sftp-server does (bytes, no encoding)."""
-        state = {"needs_password": True, "missing": False, **settings}
-        commands = []
+        """A device whose root helper starts an SFTP server over the channel after checking the signed line, like
+        `sudo -n helper` with the real helper would. Returns (device, commands, used numbers)."""
+        state = {"missing": False, "gone": False, **settings}
+        commands, used = [], set()
+        key = "k" * 40
         os.makedirs(os.path.join(self.tmp.name, "etc"), exist_ok=True)
         with open(os.path.join(self.tmp.name, "etc", "shadow"), "w") as f:
             f.write("root:x\n")
 
-        async def sudo(process):
+        async def helper(process):
             commands.append(process.command)
-            if process.command.startswith("sudo -n ") and state["needs_password"]:
+            if state["gone"]:
                 process.stderr.write(b"sudo: a password is required\n")
                 process.exit(1)
                 return
-            if process.command.startswith("sudo -k -S -p '' "):
-                if (await process.stdin.readline()).strip() != b"pw":
-                    process.stderr.write(b"Sorry, try again.\nsudo: 1 incorrect password attempt\n")
-                    process.exit(1)
-                    return
+            request = json.loads((await process.stdin.readline()).decode())
+            good = hmac.new(key.encode(), f"{request['d']}\n{request['n']}\n{request['e']}\n{request['c']}".encode(),
+                            "sha256").hexdigest()
+            if not hmac.compare_digest(good, request["m"]) or request["c"] != B.profiles.ROOT_SFTP or request["n"] in used:
+                process.stderr.write(b"agenthub-root: not signed\n")
+                process.exit(1)
+                return
+            used.add(request["n"])
             if state["missing"]:
                 process.exit(127)
                 return
@@ -649,39 +709,157 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
                                                 process.stdin, process.stdout, 3)
             process.exit(0)
         server = await asyncssh.create_server(
-            FakeServer, "127.0.0.1", 0, server_host_keys=[self.host_key], process_factory=sudo, encoding=None,
+            FakeServer, "127.0.0.1", 0, server_host_keys=[self.host_key], process_factory=helper, encoding=None,
             authorized_client_keys=asyncssh.import_authorized_keys(self.client_key.export_public_key().decode()))
         self.addCleanup(server.close)
-        return self.device(port=server.sockets[0].getsockname()[1]), commands
+        device = self.device(port=server.sockets[0].getsockname()[1], root_key=B.seal(key))
+        return device, commands, used
 
-    async def test_the_owner_reads_as_root_with_the_sudo_password_and_it_never_reaches_a_command_line(self):
-        device, commands = await self.root_server()
-        answer = (await self.ask("ls", device, path="/etc", root=True, wrapped=await self.wrapped("pw")))[0]
+    async def test_the_owner_reads_as_root_through_the_helper_with_no_password_anywhere(self):
+        device, commands, used = await self.root_server()
+        answer = (await self.ask("ls", device, path="/etc", root=True))[0]
         self.assertTrue(answer["ok"], answer)
         self.assertEqual([e["name"] for e in answer["entries"]], ["shadow"])
-        read = (await self.ask("read", device, path="/etc/shadow", root=True, wrapped=await self.wrapped("pw")))[0]
+        read = (await self.ask("read", device, path="/etc/shadow", root=True))[0]
         self.assertEqual(read["text"], "root:x\n")
-        self.assertTrue(all(B.profiles.ROOT_SFTP in c for c in commands))                 # only the profile's command
-        self.assertFalse(any("pw" in c for c in commands))
-        self.assertTrue(commands[1].startswith("sudo -k -S"))                            # -n first, then the password
-
-    async def test_reading_as_root_without_a_password_where_sudo_allows_it(self):
-        device, commands = await self.root_server(needs_password=False)
-        self.assertTrue((await self.ask("ls", device, path="/", root=True))[0]["ok"])
-        self.assertEqual(len(commands), 1)                                               # no password was needed or sent
+        self.assertEqual(set(commands), {"sudo -n " + B.profiles.ROOT_HELPER})            # only the helper, never a password
+        self.assertEqual(len(used), 2)                                                    # every use signed on its own
+        self.assertIn(" -R", B.profiles.ROOT_SFTP)                                        # the SFTP server is read only
 
     async def test_reading_as_root_says_what_is_missing_and_never_writes(self):
-        device, _ = await self.root_server()
-        self.assertEqual((await self.ask("ls", device, path="/", root=True))[0]["error"], "sudo")      # the page asks
-        self.assertEqual((await self.ask("ls", device, path="/", root=True, wrapped=await self.wrapped("typo")))[0]["error"],
-                         "sudo_password")
+        device, _, _ = await self.root_server()
         for op in ("write", "delete", "rename", "mkdir", "put"):
             self.assertEqual((await self.ask(op, device, path="/etc/shadow", root=True, text="x", to="/y"))[0]["error"],
                              "not_allowed", op)
         self.assertEqual(open(os.path.join(self.tmp.name, "etc", "shadow")).read(), "root:x\n")
         self.assertEqual((await self.ask("ls", device, origin="ai", path="/", root=True))[0]["error"], "not_allowed")
-        missing, _ = await self.root_server(needs_password=False, missing=True)
+        self.assertEqual((await self.ask("ls", dict(device, root_key=""), path="/", root=True))[0]["error"], "root_off")
+        wrong = dict(device, root_key=B.seal("another key" * 4))
+        self.assertEqual((await self.ask("ls", wrong, path="/", root=True))[0]["error"], "failed")   # the device does not trust it
+        gone, _, _ = await self.root_server(gone=True)
+        self.assertEqual((await self.ask("ls", gone, path="/", root=True))[0]["error"], "root_off")  # helper or rule removed
+        missing, _, _ = await self.root_server(missing=True)
         self.assertEqual((await self.ask("ls", missing, path="/", root=True))[0]["error"], "unsupported")
+
+    def test_the_helper_hands_the_rest_of_its_input_to_the_command(self):
+        """An SFTP session needs the input after the signed line: the helper reads that one line and nothing more."""
+        folder = self.tmp.name
+        key = "s" * 40
+        open(os.path.join(folder, "key"), "w").write(key)
+        text = B.profiles.ROOT_HELPER_TEXT.replace(B.profiles.ROOT_KEY, os.path.join(folder, "key")).replace(
+            B.profiles.ROOT_USED, os.path.join(folder, "used", "used")).replace("#!/usr/bin/python3", "")
+        soon = int(time.time()) + 60
+        mac = hmac.new(key.encode(), f"1\nn9\n{soon}\ncat".encode(), "sha256").hexdigest()
+        line = json.dumps({"d": 1, "n": "n9", "e": soon, "c": "cat", "m": mac}).encode() + b"\n"
+        done = subprocess.run(["python3", "-c", text], input=line + b"\x00\x00sftp-bytes\n", capture_output=True)
+        self.assertEqual((done.returncode, done.stdout), (0, b"\x00\x00sftp-bytes\n"))
+
+    async def helper_server(self):
+        """A device with the root helper: the setup command is run as the real sudo would (password line, key line, then
+        the helper's text), the helper itself is the real one with its paths moved into the test folder."""
+        folder = self.tmp.name
+        paths = {B.profiles.ROOT_KEY: os.path.join(folder, "key"), B.profiles.ROOT_USED: os.path.join(folder, "used", "used")}
+        helper = os.path.join(folder, "helper.py")
+        seen = []
+
+        def helper_text():
+            text = open(helper).read()
+            for real, here in paths.items():
+                text = text.replace(real, here)
+            return text.replace("#!/usr/bin/python3", "")
+
+        async def run_helper(process, request: bytes):
+            done = await asyncio.create_subprocess_exec("python3", "-c", helper_text(), stdin=asyncio.subprocess.PIPE,
+                                                        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+            out, err = await done.communicate(request)
+            process.stdout.write((out + err).decode())
+            process.exit(done.returncode)
+
+        async def fake(process):
+            command = process.command or ""
+            seen.append(command)
+            if command == "id -u":
+                process.stdout.write("1000\n")
+            elif command == "id -nG":
+                process.stdout.write("pi\n")
+            elif command == "sudo -n -l" or command.endswith("sudo -n -l"):
+                process.stdout.write("User pi may run the following commands on box:\n    (ALL : ALL) ALL\n"
+                                     f"    (root) NOPASSWD: {B.profiles.ROOT_HELPER}\n")
+            elif command.endswith("sudo -n /usr/bin/true"):
+                process.exit(1)
+                return
+            elif command.startswith("sudo -k -S -p '' sh -c "):
+                if (await process.stdin.readline()).strip() != "pw":
+                    process.stderr.write("Sorry, try again.\nsudo: 1 incorrect password attempt\n")
+                    process.exit(1)
+                    return
+                key = (await process.stdin.readline()).rstrip("\n")
+                open(paths[B.profiles.ROOT_KEY], "w").write(key)
+                open(helper, "w").write(await process.stdin.read())
+            elif command.startswith("sudo -n " + B.profiles.ROOT_HELPER):
+                await run_helper(process, b"")
+                return
+            elif command.startswith("exec sh -c ") and "sudo -n " + B.profiles.ROOT_HELPER in command:
+                await run_helper(process, (await process.stdin.read()).encode())
+                return
+            elif command.startswith("exec sh -c "):
+                await really(process, command)
+                return
+            process.exit(0)
+        server = await asyncssh.create_server(
+            FakeServer, "127.0.0.1", 0, server_host_keys=[self.host_key], process_factory=fake,
+            authorized_client_keys=asyncssh.import_authorized_keys(self.client_key.export_public_key().decode()))
+        self.addCleanup(server.close)
+        return self.device(port=server.sockets[0].getsockname()[1]), seen
+
+    async def test_the_root_helper_is_set_up_with_the_password_and_runs_only_what_the_hub_signed(self):
+        device, seen = await self.helper_server()
+        setup = (await self.ask("root_setup", device, wrapped=await self.wrapped("pw")))[0]
+        self.assertTrue(setup["ok"], setup)
+        self.assertFalse(any("pw" in c for c in seen))                                   # never on a command line
+        key = B.unseal(setup["key"])
+        self.assertEqual(open(os.path.join(self.tmp.name, "key")).read(), key)
+        ai = dict(device, ai_shell=True, root_key=setup["key"])
+        answer = (await self.ask("ai_root", ai, origin="ai", command="echo as-root-$((6*7))"))[0]
+        self.assertEqual((answer["ok"], answer["exit"], answer["output"]), (True, 0, "as-root-42\n"))
+        # the AI as the user can call the helper but can not sign: other keys, other commands, replays and old requests fail
+        mac = lambda k, n, e, c: hmac.new(k.encode(), f"1\n{n}\n{e}\n{c}".encode(), "sha256").hexdigest()
+        soon = int(time.time()) + 60
+        helper = os.path.join(self.tmp.name, "helper.py")
+        text = open(helper).read().replace(B.profiles.ROOT_KEY, os.path.join(self.tmp.name, "key")).replace(
+            B.profiles.ROOT_USED, os.path.join(self.tmp.name, "used", "used")).replace("#!/usr/bin/python3", "")
+
+        def call(request: dict):
+            done = subprocess.run(["python3", "-c", text], input=json.dumps(request), capture_output=True, text=True)
+            return done.returncode, (done.stdout + done.stderr).strip()
+        wrong = {"d": 1, "n": "n1", "e": soon, "c": "echo pwned", "m": mac("not-the-key", "n1", soon, "echo pwned")}
+        self.assertEqual(call(wrong), (1, "agenthub-root: not signed"))
+        right = {"d": 1, "n": "n2", "e": soon, "c": "echo fine", "m": mac(key, "n2", soon, "echo fine")}
+        self.assertEqual(call(right), (0, "fine"))
+        self.assertEqual(call(right), (1, "agenthub-root: used already"))                # once only
+        other_command = dict(right, n="n3", m=mac(key, "n3", soon, "echo fine"), c="echo other")
+        self.assertEqual(call(other_command), (1, "agenthub-root: not signed"))           # the signature covers the command
+        old = {"d": 1, "n": "n4", "e": soon - 1000, "c": "echo x", "m": mac(key, "n4", soon - 1000, "echo x")}
+        self.assertEqual(call(old), (1, "agenthub-root: not signed"))                    # expired
+
+    async def test_root_setup_and_root_commands_have_their_conditions(self):
+        device, _ = await self.helper_server()
+        self.assertEqual((await self.ask("root_setup", device))[0]["error"], "bad")                       # no password
+        self.assertEqual((await self.ask("root_setup", device, wrapped=await self.wrapped("typo")))[0]["error"], "sudo_password")
+        self.assertEqual((await self.ask("root_setup", device, origin="ai", wrapped=await self.wrapped("pw")))[0]["error"],
+                         "not_allowed")                                                                    # a human's job only
+        self.assertEqual((await self.ask("root_setup", dict(device, family="windows"), wrapped=await self.wrapped("pw")))[0]["error"],
+                         "unsupported")
+        self.assertEqual((await self.ask("ai_root", dict(device, ai_shell=True), origin="ai", command="id"))[0]["error"], "root_off")   # no helper yet
+        self.assertEqual((await self.ask("ai_root", self.ai(root_key="x"), command="id"))[0]["error"], "not_allowed")  # not as a human
+        self.assertEqual((await self.ask("ai_root", dict(self.ai(root_key="x"), ai_shell=False), origin="ai", command="id"))[0]["error"],
+                         "not_allowed")                                                                    # the device is not open for the AI
+
+    def test_a_sudo_rule_for_the_helper_alone_is_no_risk_for_the_ai_s_shell(self):
+        listing = ("User pi may run the following commands on box:\n    (ALL : ALL) ALL\n"
+                   f"    (root) NOPASSWD: {B.profiles.ROOT_HELPER}\n")
+        self.assertEqual(B.profiles.sudo_rights("debian", listing), "none")
+        self.assertEqual(B.profiles.sudo_rights("debian", listing + "    (root) NOPASSWD: /usr/bin/tee\n"), "wide")
 
     async def test_keygen_seals_the_private_part(self):
         answer = (await self.ask("keygen"))[0]

@@ -12,6 +12,7 @@
   if (!wiz || !window.DeviceUI || !window.DeviceShell) return;
   var UI = window.DeviceUI;
   var steps = Array.prototype.slice.call(wiz.querySelectorAll(".wiz-step"));
+  var COMFORT_LOOK = 2000;   // ms between two looks at the comfort job
   var device = null, guide = {}, index = 0, pendingFp = "", onDone = null, hostOk = false, granting = false, comfortDone = false;
   function $(id) { return document.getElementById(id); }
   function t(name) { return wiz.dataset[name] || ""; }
@@ -281,13 +282,13 @@
     });
   }
   // The console made comfortable (zsh with suggestions, colours, a menu for Tab) without a question: root or a sudo rule
-  // without a password is enough; if sudo wants the password the page asks once (sealed, used once, not stored). A
-  // password sudo does not accept means this user may not use sudo. A request the proxy cut off (524: the installation
-  // took longer than it waits) goes on at the server.
-  function comfortResult(answer, hadPassword) {
+  // without a password is enough; if sudo wants the password the page asks once (sealed, used once, not stored).
+  // It installs packages, which can take minutes: it runs as the device's job and the page follows it. `withPassword`:
+  // sudo refusing means this user may not use sudo at all, so the page does not ask again.
+  function comfortResult(answer, withPassword) {
     if (answer.ok) { comfortDone = true; $("wiz-comfort-ask").hidden = true; state("wiz-comfort-state", t("comfortDone")); return; }
     if (answer.error === "unsupported") { comfortDone = true; state("wiz-comfort-state", ""); return; }
-    if (answer.error === "sudo" && !hadPassword) { $("wiz-comfort-ask").hidden = false; state("wiz-comfort-state", ""); return; }
+    if (answer.error === "sudo" && !withPassword) { $("wiz-comfort-ask").hidden = false; state("wiz-comfort-state", ""); return; }
     if (answer.error === "sudo_password") {   // a typo: ask again, the field stays
       $("wiz-comfort-ask").hidden = false;
       state("wiz-comfort-state", t("comfortWrong"));
@@ -296,13 +297,27 @@
     }
     comfortDone = true;
     $("wiz-comfort-ask").hidden = true;
-    state("wiz-comfort-state", t(answer.error === "sudo" ? "comfortNosudo" : answer.http === 524 ? "comfortLater" : "comfortFailed"));
+    state("wiz-comfort-state", answer.error === "sudo" ? t("comfortNosudo") : t("comfortFailed"));
+  }
+  function followComfort(withPassword) {
+    return new Promise(function (resolve) {
+      (function look() {
+        AgentHub.send(url("/state")).then(function (answer) {
+          var job = (answer && answer.job) || {};
+          if (job.action === "comfort" && job.state === "running") { setTimeout(look, COMFORT_LOOK); return; }
+          resolve(job.action === "comfort" && job.state === "done" ? { ok: true } : { ok: false, error: job.error || "failed" });
+        }, function () { resolve({ ok: false, error: "failed" }); });
+      })();
+    }).then(function (answer) { comfortResult(answer, withPassword); });
   }
   function comfort(sealedPassword) {
     state("wiz-comfort-state", t("comfortRunning"));
     var body = new FormData();
     if (sealedPassword) body.append("wrapped", JSON.stringify(sealedPassword));
-    return UI.post(url("/comfort"), body).then(function (answer) { comfortResult(answer, !!sealedPassword); });
+    return UI.post(url("/comfort"), body).then(function (answer) {
+      if (!answer.ok) { comfortResult(answer, !!sealedPassword); return null; }
+      return followComfort(!!sealedPassword);
+    });
   }
   $("wiz-comfort-go").addEventListener("click", function () {
     var button = this, field = $("wiz-comfort-pass");
@@ -330,7 +345,7 @@
 
   // Way 1: the password is sealed for the broker in this browser, used once there and never stored.
   $("wiz-setup-key").addEventListener("click", function () {
-    var button = this, field = $("wiz-setup-pass");
+    var button = this, field = $("wiz-setup-pass"), wrapped = null;
     if (!field.value) return;
     button.disabled = true;
     withLogin(true, function () {
@@ -338,13 +353,18 @@
         field.value = "";
         if (!sealed.ok) return { ok: false, error: sealed.error === "secret" ? "secret" : "failed" };
         var body = new FormData();
-        body.append("wrapped", JSON.stringify(sealed.wrapped));
-        return UI.post(url("/setup-key"), body).then(function (answer) {
-          if (!answer.ok) { fail(answer.error || "failed"); return null; }
-          comfortDone = false;
-          return loadDevice().then(function () { return loadGuide($("wiz-family").value); })
-            .then(function () { keyState(); return check(sealed.wrapped); });
-        });
+        wrapped = sealed.wrapped;
+        body.append("wrapped", JSON.stringify(wrapped));
+        body.append("comfort", "1");
+        state("wiz-comfort-state", t("comfortRunning"));
+        return UI.post(url("/setup-key"), body);
+      }).then(function (answer) {
+        if (!answer.ok) { state("wiz-comfort-state", ""); fail(answer.error || "failed"); return null; }
+        var comforting = answer.comfort === "running" ? followComfort(true) : null;   // the password went with it
+        if (!comforting) state("wiz-comfort-state", "");
+        if (comforting) comfortDone = true;   // the check below must not start a second one
+        return loadDevice().then(function () { return loadGuide($("wiz-family").value); })
+          .then(function () { keyState(); return comforting; }).then(function () { return check(comforting ? "" : wrapped); });   // no comfort run: the password goes on to it
       });
     }).then(function () { button.disabled = false; });
   });

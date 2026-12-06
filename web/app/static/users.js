@@ -103,6 +103,17 @@
     sent.then(function (response) { if (!response.ok) AgentHub.reload(); }, function () { AgentHub.reload(); });
   }
 
+  // The VPN switch: shown at once, the server follows; only a refusal brings the real state back.
+  function switchVpn(button) {
+    var row = button.closest(".user-row");
+    var next = button.getAttribute("aria-pressed") !== "true";
+    var body = new FormData();
+    body.append("value", next ? "1" : "0");
+    button.setAttribute("aria-pressed", String(next));
+    fetch("/users/" + row.dataset.id + "/vpn", { method: "POST", body: body })
+      .then(function (response) { if (!response.ok) AgentHub.reload(); }, function () { AgentHub.reload(); });
+  }
+
   document.addEventListener("click", function (event) {
     var button = event.target.closest("button");
     if (!button) return;
@@ -112,5 +123,6 @@
     else if (button.hasAttribute("data-owner")) openFor(button, "owner-dialog");
     else if (button.hasAttribute("data-delete")) openFor(button, "delete-user-dialog");
     else if (button.hasAttribute("data-admin") || button.hasAttribute("data-superadmin")) switchRole(button);
+    else if (button.hasAttribute("data-vpn")) switchVpn(button);
   });
 })();

@@ -1,12 +1,12 @@
 """HTML of the project page: stations on the left, kanban board and trash on the right."""
-from . import agents, aichoice, devices, i18n, managerpage, memory, projectform, questions, rolepage, status, statusnote, todos
+from . import agents, aichoice, devices, i18n, managerpage, memory, projectform, questions, rolepage, rootreq, status, statusnote, todos
 from .board import KINDS, Item
 from .icons import icon
 from .layout import esc, fill
 from .projects import Project
 from .users import User
 
-SCRIPTS = ("motion.js", "segment.js", "sortable.js", "board.js", "stations.js", "titlemenu.js", "chat.js", "picker.js", "manager.js", "splitter.js", "checks.js", "status.js", "devices.js", "devshell.js", "devwin.js", "devsetup.js", "upload.js", "tiffthumb.js", "files.js", "filetidy.js", "mvault.js", "roles.js", "todos.js", "waiting.js", "export.js", "projectexport.js", "hscroll.js")
+SCRIPTS = ("motion.js", "segment.js", "sortable.js", "board.js", "stations.js", "titlemenu.js", "chat.js", "picker.js", "manager.js", "splitter.js", "checks.js", "status.js", "devices.js", "devshell.js", "devwin.js", "devsetup.js", "upload.js", "tiffthumb.js", "files.js", "filetidy.js", "mvault.js", "roles.js", "todos.js", "rootreq.js", "waiting.js", "export.js", "projectexport.js", "hscroll.js")
 STYLES = ("project.css",)
 
 COLUMN_LABEL = {"bug": "col_bug", "minor": "col_minor", "major": "col_major"}
@@ -251,21 +251,25 @@ def render(user: User, project: Project, items: list[Item], regular_checks: list
                     for role in rolepage.ROLES)
     waiting = [(t, agents.last_report(user.id, t.id)) for t in agents.decisions(user.id, project.id)]
     entries = todos.list_todos(user.id, project.id)
+    asks, open_questions = devices.open_requests(user.id, project.id), questions.open_questions(user.id, project.id)
+    root_requests = rootreq.for_project(user.id, project.id)
+    lead = (managerpage.waiting_tile(lang, settings, waiting, asks, open_questions)
+            + rolepage.root_tile(lang, root_requests, devices.list_devices(user.id, project.id)))
+    open_count = (sum(1 for t in entries if not t.done) + len(waiting) + len(asks) + len(open_questions)
+                  + sum(1 for r in root_requests if r.status == "open"))
     return fill(
         PROJECT,
         lang,
         PID=str(project.id),
-        STATIONS=_stations(lang, sum(1 for t in entries if not t.done)),
+        STATIONS=_stations(lang, open_count),
         MANAGER=managerpage.render(lang, settings, regular_checks or [], stored_files=stored_files or [], project_id=project.id,
                                     files_confirm=user.files_confirm, trashed_files=trashed_files or [],
-                                    ais=ais, waiting=waiting, versions=memory.versions(user.id, project.id),
+                                    ais=ais, versions=memory.versions(user.id, project.id),
                                     assessment=status.assess(user.id, project.id),
                                     device_list=devices.list_devices(user.id, project.id),
                                     note=statusnote.latest(user.id, project.id),
-                                    writing=statusnote.writing(user.id, project.id),
-                                    asks=devices.open_requests(user.id, project.id),
-                                    open_questions=questions.open_questions(user.id, project.id)),
-        ROLES=roles + rolepage.render_me(lang, entries),
+                                    writing=statusnote.writing(user.id, project.id)),
+        ROLES=roles + rolepage.render_me(lang, entries, lead=lead),
         MANAGER_DIALOGS=managerpage.dialogs(lang) + "\n" + rolepage.dialogs(lang),
         TRASH=_trash(trashed, lang),
         ARCHIVE=_archive(archived, lang),

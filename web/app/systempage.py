@@ -232,7 +232,7 @@ UPDATE_DIALOG = """<dialog class="dialog" id="update-dialog">
   <form novalidate data-url="/update/start" data-msg-required="%t.msg_required%" data-msg-email="%t.msg_email%">
     <h2>%t.upd_title%</h2>
     <p class="muted">%t.upd_text%</p>
-    <label>%t.your_password%<input type="password" name="confirm" required autocomplete="current-password"></label>
+    <label>%t.tn_password%<input type="password" name="confirm" required autocomplete="current-password"></label>
     <p class="error" role="alert" data-error hidden></p>
     <div class="actions">
       <button type="button" data-close autofocus>%t.cancel%</button>

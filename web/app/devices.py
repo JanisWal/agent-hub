@@ -95,6 +95,8 @@ class Device:
     ai_shell: int = 0           # the AI may work on the device (commands, files): 0 off, 1 on, 2 on with wide rights (set_ai_shell)
     ai_risk: str = ""           # what the last test found about its user: "" unknown, "none", "buttons" (only the buttons' sudo rule), "wide" (Docker, sudo) or "root"
     ai_direct: bool = False     # the AI's requests for the buttons run without the user's yes
+    root: bool = False          # the root helper is on the device (rootreq.py): the AI may ask for commands as root
+    root_auto: bool = False     # and what it asks for runs without the user's yes
 
     @property
     def risk(self) -> str:
@@ -145,7 +147,8 @@ def _to_device(row: sqlite3.Row) -> Device:
                   tuple(a for a in row["ai_actions"].split(",") if a in AI_CHOICES), bool(row["ai_password"]),
                   row["updates_found"], row["updates_at"], bool(row["reboot_needed"]), row["checked_at"], row["ip_hint"],
                   row["mac"], row["picture"], row["icon_ai"], bool(row["pass_enc"]), row["ts_ip"],
-                  bool(row["ts_name"]) and not row["ts_ip"], row["ai_shell"], row["ai_risk"], bool(row["ai_direct"]))
+                  bool(row["ts_name"]) and not row["ts_ip"], row["ai_shell"], row["ai_risk"], bool(row["ai_direct"]),
+                  bool(row["root_key"]), bool(row["ai_root_auto"]))
 
 
 def effective_risk(risk: str, direct: bool) -> str:
@@ -313,7 +316,7 @@ def payload(user_id: int, device_id: int, origin: str = "human") -> dict | None:
             "pinned_ip": row["pinned_ip"], "lan_ok": bool(row["home"]), "family": row["os_family"],
             "ai_password": bool(row["ai_password"]), "ts_ip": row["ts_ip"],
             "ai_shell": origin == "ai" and row["ai_shell"] >= 1, "ai_shell_wide": origin == "ai" and row["ai_shell"] == 2,
-            "ai_direct": origin == "ai" and bool(row["ai_direct"])}
+            "ai_direct": origin == "ai" and bool(row["ai_direct"]), "root_key": row["root_key"]}
 
 
 # --- the owner's Tailscale network (tailnet.py): what a device carries of it. Only the hub writes these. --------------
@@ -661,6 +664,24 @@ def set_ai(user_id: int, device_id: int, actions, ai_password: bool, direct: boo
         conn.execute("UPDATE devices SET ai_actions = ?, ai_password = ?, ai_direct = ? WHERE id = ?",
                      (chosen, int(bool(ai_password)), int(bool(direct)), device_id))
         _fit_ai_shell(conn, device_id)
+    return True
+
+
+def set_root(user_id: int, device_id: int, sealed: str | None = None, auto: bool | None = None) -> bool:
+    """The root helper of the device: its sealed signing key (made by the broker's setup; "" takes the helper away, and
+    with it the automatic mode), or the switch that lets requests run without the user's yes (only with a helper)."""
+    if sealed is not None and sealed and not sealed.startswith(vault.PREFIX):
+        return False
+    with db.connect() as conn:
+        row = _owned(conn, user_id, device_id)
+        if row is None:
+            return False
+        if sealed is not None:
+            conn.execute("UPDATE devices SET root_key = ?, ai_root_auto = 0 WHERE id = ?", (sealed, device_id))
+        if auto is not None:
+            if auto and not (sealed or row["root_key"]):
+                return False
+            conn.execute("UPDATE devices SET ai_root_auto = ? WHERE id = ?", (int(bool(auto)), device_id))
     return True
 
 

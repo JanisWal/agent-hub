@@ -29,8 +29,6 @@ MANAGER = """<section class="manager" id="manager-view" data-view-panel="manager
   </div>
   <div class="mcol">
     %CHAT%
-    <div class="m-split" data-split="chat-waiting" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="%t.split_label%"></div>
-    %WAITING_TILE%
   </div>
 </section>"""
 
@@ -635,12 +633,13 @@ def _decision_row(lang: str, task, report: str) -> str:
     )
 
 
-def _waiting_tile(lang: str, autonomy: str, waiting: list[tuple[agents.Task, str]], asks: list | None = None,
-                  open_questions: list | None = None) -> str:
-    """ "Waiting for you" (decisions only; work for the user is in "For you"): the questions the
+def waiting_tile(lang: str, settings: dict, waiting: list[tuple[agents.Task, str]], asks: list | None = None,
+                 open_questions: list | None = None) -> str:
+    """ "Waiting for you", the top of "For you" (decisions; the user's own work is below it): the questions the
     manager wrote anew for the user, the tasks that stopped and wait for his decision, and the manager's requests for
     device actions. static/waiting.js sends and swaps the tile; nothing goes into the manager chat."""
     asks, open_questions = asks or [], open_questions or []
+    autonomy = _select(lang, "autonomy", "autonomy", AUTONOMY, settings["autonomy"])
     items = "".join(_question_row(lang, q) for q in open_questions) + "".join(_decision_row(lang, t, r) for t, r in waiting)
     devices_html = _device_asks(lang, asks)
     body = ((f'<ul class="dev-asks">{devices_html}</ul>' if devices_html else "")
@@ -662,18 +661,16 @@ def _trace_link(lang: str, project_id: int) -> str:
 
 def render(lang: str, settings: dict, regular_checks: list | None = None, now: int | None = None,
            stored_files: list | None = None, files_confirm: bool = True, trashed_files: list | None = None,
-           ais: tuple[str, ...] = ("claude",), waiting: list | None = None, versions: list | None = None,
+           ais: tuple[str, ...] = ("claude",), versions: list | None = None,
            assessment: statusmod.Assessment | None = None, device_list: list | None = None,
-           note: statusnote.Note | None = None, asks: list | None = None, open_questions: list | None = None,
-           writing: bool = False, project_id: int = 0) -> str:
+           note: statusnote.Note | None = None, writing: bool = False, project_id: int = 0) -> str:
     """`settings` is agents.settings(user_id): the manager is the role "chef". `regular_checks` are the
     project's checks (checks.list_checks). `ais`: the providers the user has connected (their models are offered).
-    `waiting`: (task, last report) of agents.decisions, the tasks that wait for the user's decision."""
+    """
     chef = settings["roles"]["chef"]
     model = ui.model_picker(lang, "manager", chef["model"], chef.get("effort", ""),
                             label_model="chat_model", label_effort="chat_effort", providers=ais,
                             allowed=settings.get("models"), names=settings.get("model_names"))
-    autonomy = _select(lang, "autonomy", "autonomy", AUTONOMY, settings["autonomy"])
     return fill(
         MANAGER,
         lang,
@@ -687,7 +684,6 @@ def render(lang: str, settings: dict, regular_checks: list | None = None, now: i
                   WAITING=esc(i18n.t(lang, "chat_waiting", name="{name}")), FALLBACK=esc(i18n.t(lang, "chat_fallback", name="{name}", other="{other}")), AI=esc(ui.ai_name(lang, catalog.provider_of(chef["model"]))), NET=_net_switch(lang, settings["roles"]["chef"]["net"]),
                   INFO=ui.info_dot(i18n.t(lang, "manager_chat"), i18n.t(lang, "manager_chat_hint")),
                   TRACE=_trace_link(lang, project_id)),
-        WAITING_TILE=_waiting_tile(lang, autonomy, waiting or [], asks, open_questions),
         MVAULT=fill(MVAULT, lang, TRASH_LIST=_trash_list(lang, trashed_files or []),
                     TRASH_INFO=ui.info_dot(i18n.t(lang, "trash"), i18n.t(lang, "files_trash_hint", n=filestore.TRASH_DAYS)),
                     ARCHIVE_INFO=ui.info_dot(i18n.t(lang, "chat_archive"), i18n.t(lang, "chat_archive_hint")),

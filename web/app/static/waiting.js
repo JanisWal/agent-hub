@@ -12,7 +12,7 @@
     item.classList.add("sending");
     say("");
     return AgentHub.must(url, body, tile.dataset.errNet || "").then(function () {
-      var parts = ["waiting"].concat(document.getElementById("board") ? ["board", "board-state"] : []);
+      var parts = ["waiting"].concat(document.getElementById("board") ? ["board", "board-state", "me-badge"] : []);
       return AgentHub.swap(parts).catch(function () { AgentHub.reload(); });
     }, function (problem) { item.classList.remove("sending"); say(problem.message); });
   }

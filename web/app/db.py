@@ -210,6 +210,20 @@ CREATE TABLE IF NOT EXISTS todos (
     done_at    INTEGER
 );
 CREATE INDEX IF NOT EXISTS todos_by_project ON todos (project_id, id);
+-- What a programmer run asks to run as root on a device (rootreq.py): the exact command, shown to the owner, who allows or
+-- refuses it (or has switched the device to run them without asking: devices.ai_root_auto). The output is the end of it.
+CREATE TABLE IF NOT EXISTS root_requests (
+    id         INTEGER PRIMARY KEY,
+    device_id  INTEGER NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+    run_id     INTEGER,
+    command    TEXT NOT NULL,
+    status     TEXT NOT NULL DEFAULT 'open',   -- open, allowed, refused, done, failed, expired
+    exit_code  INTEGER,
+    output     TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    decided_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS root_requests_by_device ON root_requests (device_id, id);
 -- Earlier versions of the memory files (memory.py): before a memory file is replaced, its old text is
 -- kept here (at most memory.MAX_VERSIONS per file); the user sees and restores them in the archive of the Manager view.
 -- The AIs never read them. `author`: who replaced it ('manager' or 'user').
@@ -407,6 +421,7 @@ NEW_COLUMNS = {
         "must_change_password": "INTEGER NOT NULL DEFAULT 0",
         "files_confirm": "INTEGER NOT NULL DEFAULT 1",    # does deleting a file ask first? (the trash circle of the file tile)
         "deleted_at": "INTEGER",                          # when the account was deleted; gone for good DELETED_DAYS later (users.py)
+        "vpn": "INTEGER NOT NULL DEFAULT 1",   # may connect devices through the owner's VPN network (tailnet.py); owner and superadmin set it
         "chat_autostart": "INTEGER NOT NULL DEFAULT 1",   # do pieces from the manager chat start without a yes? (account page)
         # the second factor (totp.py): the key of the app once it is on, the key of a setup not yet confirmed, and the
         # step of the last code taken (each code counts once)
@@ -488,6 +503,9 @@ NEW_COLUMNS = {
                 # `ai_direct`: what the AI asks for on the device runs without the user's yes (devices.request_action)
                 "ai_shell": "INTEGER NOT NULL DEFAULT 0", "ai_risk": "TEXT NOT NULL DEFAULT ''",
                 "ai_direct": "INTEGER NOT NULL DEFAULT 0",
+                # root for the AI (rootreq.py): `root_key` the sealed signing key of the helper on the device ('' = no
+                # helper), `ai_root_auto` 1 = its requests run without the user's yes
+                "root_key": "TEXT NOT NULL DEFAULT ''", "ai_root_auto": "INTEGER NOT NULL DEFAULT 0",
                 "updates_found": "INTEGER NOT NULL DEFAULT 0", "updates_at": "INTEGER",
                 "reboot_needed": "INTEGER NOT NULL DEFAULT 0", "checked_at": "INTEGER",
                 "ip_hint": "TEXT NOT NULL DEFAULT ''",    # the address the broker found for the hostname (a suggestion)
@@ -529,11 +547,12 @@ def _prepare(conn: sqlite3.Connection) -> None:
                  " BEGIN INSERT INTO ts_wipes (node, name, key_id) VALUES (old.ts_node, old.ts_name, old.ts_key_id); END")
     # The owner's yes for the AI (devices.set_ai_shell) holds for one access only: another machine, user or key and it is
     # off again, whichever way the change came; the next test looks at the user anew.
-    conn.execute("CREATE TRIGGER IF NOT EXISTS devices_ai_off AFTER UPDATE OF hostname, ip, ssh_user, ssh_port, key_enc, host_key"
+    conn.execute("DROP TRIGGER IF EXISTS devices_ai_off")   # older databases have the version without root; goes once every database was started on this version (06.12.2026)
+    conn.execute("CREATE TRIGGER devices_ai_off AFTER UPDATE OF hostname, ip, ssh_user, ssh_port, key_enc, host_key"
                  " ON devices WHEN old.hostname IS NOT new.hostname OR old.ip IS NOT new.ip OR old.ssh_user IS NOT new.ssh_user"
                  " OR old.ssh_port IS NOT new.ssh_port OR old.key_enc IS NOT new.key_enc"
                  " OR (old.host_key != '' AND old.host_key IS NOT new.host_key)"
-                 " BEGIN UPDATE devices SET ai_shell = 0, ai_risk = '' WHERE id = new.id; END")
+                 " BEGIN UPDATE devices SET ai_shell = 0, ai_risk = '', root_key = '', ai_root_auto = 0 WHERE id = new.id; END")
     if not had_one_tree:   # once (18.11.2026, file-tags): one folder tree per project, files.one_tree; the index marks it
         from . import files
         files.one_tree(conn)

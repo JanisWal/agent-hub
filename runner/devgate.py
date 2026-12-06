@@ -15,12 +15,12 @@ import sys
 PORT = 3134
 HUB_HOST = os.environ.get("HUB_DEVGATE_HOST", "web")
 HUB_PORT = int(os.environ.get("HUB_DEVGATE_PORT", "8000"))
-PATHS = ("/device/list", "/device/exec", "/device/read", "/device/write", "/device/edit", "/device/ls")
+PATHS = ("/device/list", "/device/root", "/device/exec", "/device/read", "/device/write", "/device/edit", "/device/ls")
 HEAD_LIMIT = 8192
 BODY_LIMIT = 600_000
 ANSWER_LIMIT = 2_000_000
 IDLE = 30                    # seconds to send the request
-ANSWER_TIME = 990            # a command of the AI may take 900 seconds
+ANSWER_TIME = 1300           # a command of the AI may take 900 seconds, a root command may wait for the owner first (300)
 MAX_CLIENTS = 8
 TICKET = re.compile(rb"Bearer (hubdev-[A-Za-z0-9_-]{43})")
 

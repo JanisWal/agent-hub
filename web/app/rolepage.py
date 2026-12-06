@@ -11,7 +11,7 @@ project. Parts that change during a run carry ids, so static/roles.js can swap t
 """
 import time
 
-from . import agents, catalog, i18n, todos, ui
+from . import agents, catalog, device_profiles, i18n, rootreq, todos, ui
 from .icons import icon
 from .layout import esc, fill
 
@@ -327,7 +327,7 @@ def _todo_row(lang: str, todo: todos.Todo, now: int) -> str:
     )
 
 
-def render_me(lang: str, entries: list[todos.Todo], now: int | None = None) -> str:
+def render_me(lang: str, entries: list[todos.Todo], now: int | None = None, lead: str = "") -> str:
     """ "For you": the work the user does himself. Open entries first, below them the done ones
     with what he did. Decisions are not here: they wait in the Manager view ("waiting for you")."""
     now = int(now if now is not None else time.time())
@@ -345,7 +345,7 @@ def render_me(lang: str, entries: list[todos.Todo], now: int | None = None) -> s
     return (
         f'<section class="manager role-view me-view" id="view-me" data-view-panel="me" '
         f'aria-label="{esc(i18n.t(lang, "station_me"))}" hidden>'
-        f'<div class="mcol"><section class="mtile glass" id="todos"><header><h2>{esc(title)}</h2>'
+        f'<div class="mcol">{lead}<section class="mtile glass" id="todos"><header><h2>{esc(title)}</h2>'
         f'{ui.info_dot(title, i18n.t(lang, "me_hint"))}'
         f'<span class="count" id="me-count">{len(open_)}</span>'
         f'<button class="icon-button m-add" id="todo-add" type="button" aria-label="{add}" title="{add}">'
@@ -384,6 +384,68 @@ DIALOGS = """<dialog class="dialog" id="todo-dialog" data-title-new="%t.todo_new
 </dialog>"""
 
 
+_STATE = {"open": "root_s_open", "allowed": "root_s_allowed", "done": "root_s_done", "failed": "root_s_failed",
+          "refused": "root_s_refused", "expired": "root_s_expired"}
+
+
+def _root_request(lang: str, r: rootreq.Request) -> str:
+    command = f'<pre class="root-cmd">{esc(r.command)}</pre>'
+    head = f'<span class="root-dev">{esc(r.device)}</span>'
+    if r.status == "open":
+        return (f'<li class="root-req" data-id="{r.id}">{head}{command}<div class="root-actions">'
+                f'<button type="button" class="ghost" data-root-decide="0">{esc(i18n.t(lang, "root_refuse"))}</button>'
+                f'<button type="button" class="primary" data-root-decide="1">{esc(i18n.t(lang, "root_allow"))}</button>'
+                f'</div></li>')
+    done = f'{esc(i18n.t(lang, _STATE.get(r.status, "root_s_failed")))}' + (f" ({r.exit_code})" if r.exit_code else "")
+    return f'<li class="root-req closed" data-id="{r.id}">{head}<small>{done}</small>{command}</li>'
+
+
+def _root_device(lang: str, d) -> str:
+    name = esc(d.name)
+    if not d.root:
+        return (f'<li class="root-dev-row" data-device="{d.id}"><span>{name}</span>'
+                f'<button type="button" class="ghost" data-root-setup>{esc(i18n.t(lang, "root_setup"))}</button></li>')
+    tip = esc(i18n.t(lang, "root_switch_tip"))
+    return (f'<li class="root-dev-row" data-device="{d.id}"><span>{name}</span>'
+            f'<button type="button" class="m-pill m-globe" data-root-switch aria-pressed="{"true" if d.root_auto else "false"}" '
+            f'aria-label="{esc(i18n.t(lang, "root_switch"))}" data-tip="{tip}">{icon("root")}</button>'
+            f'<button type="button" class="ghost" data-root-remove>{esc(i18n.t(lang, "root_remove"))}</button></li>')
+
+
+def root_tile(lang: str, requests: list[rootreq.Request], machines: list) -> str:
+    """"Root" in "For you": what the AI asks to run as root on the project's devices (rootreq.py), with the owner's yes or
+    no, and per device the switch that lets them run without asking. Only Linux devices with a key can have the helper."""
+    usable = [d for d in machines if d.os_family in device_profiles.ROOT_HELPER_FAMILIES and d.has_key]
+    open_ = sum(1 for r in requests if r.status == "open")
+    body = f'<ul class="root-list">{"".join(_root_request(lang, r) for r in requests)}</ul>' if requests else \
+        f'<p class="muted">{esc(i18n.t(lang, "root_empty"))}</p>'
+    devs = f'<ul class="root-devs">{"".join(_root_device(lang, d) for d in usable)}</ul>' if usable else ""
+    title = i18n.t(lang, "root_title")
+    return (f'<section class="mtile glass m-root" id="root"><header><h2>{esc(title)}</h2>'
+            f'{ui.info_dot(title, i18n.t(lang, "root_hint"))}<span class="count" id="root-count">{open_}</span></header>'
+            f'<div class="r-scroll" id="root-list">{body}{devs}</div>'
+            f'<p class="error" role="alert" id="root-error" hidden></p></section>')
+
+
+ROOT_DIALOGS = """<dialog class="dialog" id="root-dialog" data-err-failed="%t.root_err_failed%"
+        data-err-sudo="%t.root_err_sudo%" data-err-sudo-password="%t.root_err_sudo_password%"
+        data-err-unsupported="%t.root_err_unsupported%" data-err-off="%t.root_err_off%" data-err-bad="%t.root_err_failed%"
+        data-failed="%t.err_network%" data-title-setup="%t.root_setup_title%" data-text-setup="%t.root_setup_text%"
+        data-title-auto="%t.root_auto_title%" data-text-auto="%t.root_auto_text%">
+  <form novalidate data-msg-required="%t.msg_required%" data-msg-email="%t.msg_email%">
+    <h2 id="root-dialog-title"></h2>
+    <p class="muted" id="root-dialog-text"></p>
+    <label data-for="setup">%t.root_sudo_password%<input type="password" name="sudo" autocomplete="off" required></label>
+    <label>%t.root_hub_password%<input type="password" name="password" autocomplete="current-password" required></label>
+    <p class="error" role="alert" data-error hidden></p>
+    <div class="actions">
+      <button type="button" data-close>%t.cancel%</button>
+      <button class="primary" type="submit">%t.root_go%</button>
+    </div>
+  </form>
+</dialog>"""
+
+
 def dialogs(lang: str) -> str:
     """The dialogs of "For you"; outside the view, like the manager's (a modal inside a hidden element would not show)."""
-    return fill(DIALOGS, lang, MAX_TEXT=str(todos.MAX_TEXT), MAX_NOTE=str(todos.MAX_NOTE))
+    return fill(DIALOGS, lang, MAX_TEXT=str(todos.MAX_TEXT), MAX_NOTE=str(todos.MAX_NOTE)) + "\n" + fill(ROOT_DIALOGS, lang)

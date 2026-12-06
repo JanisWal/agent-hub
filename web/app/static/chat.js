@@ -213,6 +213,7 @@
     AgentHub.send(url).then(function (data) {
       if (!data.ok) return;
       render(data.messages);
+      if (!data.messages.some(function (m) { return m.status === "queued" || m.status === "running"; })) problem("");   // "still running" ends with the question
       // A lost sign-in shows in the menu at once, not only after the next page load (claude.js).
       if (data.claude === "expired" && window.AgentHub && window.AgentHub.claudeExpired) window.AgentHub.claudeExpired();
     }).catch(function () { timer = setTimeout(load, 4000); });

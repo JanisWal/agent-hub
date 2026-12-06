@@ -86,13 +86,31 @@ class TerminalLookTest(unittest.TestCase):
         self.assertIn("ResizeObserver", script)                       # the terminal follows its box and tells the device
 
 
+class ValidateTest(unittest.TestCase):
+    def test_a_part_of_a_form_that_is_off_is_never_checked(self):
+        """The Tailscale dialog switches the Headscale fields off (disabled, hidden): a required field there must not stop
+        the save without any message (core.js validate)."""
+        core = (Path(__file__).resolve().parent.parent / "app" / "static" / "core.js").read_text()
+        self.assertIn('querySelectorAll("input[required]:not(:disabled)")', core)
+
+
+class ReloadViewTest(unittest.TestCase):
+    def test_a_reload_on_another_view_never_paints_the_board_first(self):
+        """theme.js (before the first paint) notes the view of the address, project.css keeps the board back until
+        stations.js has shown that view and removes the note."""
+        app = Path(__file__).resolve().parent.parent / "app" / "static"
+        self.assertIn("documentElement.dataset.view = view", (app / "theme.js").read_text())
+        self.assertIn("html[data-view] .boardwrap:not([hidden]) { visibility: hidden; }", (app / "project.css").read_text())
+        self.assertIn("delete document.documentElement.dataset.view", (app / "stations.js").read_text())
+
+
 class PasteTest(unittest.TestCase):
     def test_a_long_input_goes_in_pieces_that_fit_the_frames_of_the_relay(self):
         """devshell.js cuts a paste: even with every character escaped by JSON (six bytes), a piece sealed and in base64
         stays below what the relay takes, and its UTF-8 below what the broker writes at once."""
         app = Path(__file__).resolve().parent.parent / "app"
         piece = int(re.search(r"var PIECE = (\d+);", (app / "static" / "devshell.js").read_text()).group(1))
-        limit = int(re.search(r"len\(frame\) < (\d+)", (app / "routes" / "devices.py").read_text()).group(1))
+        limit = int(re.search(r"MAX_FRAME = (\d+)", (app / "routes" / "devices.py").read_text()).group(1))
         self.assertLess((piece * 6 + 64 + 28) * 4 // 3 + 4, limit)
         self.assertLess(piece * 3, 65536)
 

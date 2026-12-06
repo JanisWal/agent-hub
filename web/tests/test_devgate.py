@@ -134,6 +134,89 @@ class DevGateTest(unittest.TestCase):
         self.assertNotIn("grün", json.dumps(log, ensure_ascii=False))              # never the contents, never the output
         self.assertNotIn("geheim", json.dumps(log))
 
+    def test_a_root_command_waits_for_the_owner_unless_his_switch_is_on(self):
+        import threading
+        from app import rootreq
+        d = self.device(self.a, self.pa, "Server")
+        ticket = self.run_job().devices["ticket"]
+        body = {"device": "Server", "command": "apt-get install -y nginx", "cwd": "/x"}
+        self.assertEqual(devgate.call(ticket, "root", body)[1]["code"], "root_off")        # no helper on the device
+        self.assertEqual(self.calls, [])
+        self.assertTrue(devices.set_root(self.a.id, d.id, "age:aGVsbG8="))
+        self.assertFalse(devices.set_root(self.b.id, d.id, auto=True))                     # not his device
+        self.answer = {"exit": 0, "output": "ok\n", "truncated": False}
+
+        def ask():
+            result.append(devgate.call(ticket, "root", body))
+
+        def wait_for_request():
+            for _ in range(200):
+                found = rootreq.for_project(self.a.id, self.pa.id)
+                if found and found[0].status == "open":
+                    return found[0]
+                threading.Event().wait(0.02)
+            self.fail("no request")
+        old = devgate.POLL
+        devgate.POLL = 0.02
+        try:
+            for allow in (False, True):
+                result, before = [], len(self.calls)
+                worker = threading.Thread(target=ask)
+                worker.start()
+                request = wait_for_request()
+                self.assertEqual((request.command, request.device), ("apt-get install -y nginx", "Server"))
+                self.assertEqual(rootreq.open_count(self.a.id, self.pa.id), 1)
+                self.assertEqual(len(self.calls), before)                                  # nothing runs before the yes
+                self.assertFalse(rootreq.decide(self.b.id, request.id, True))               # nobody else decides
+                self.assertTrue(rootreq.decide(self.a.id, request.id, allow))
+                worker.join(5)
+                self.assertEqual(len(result), 1)
+                if allow:
+                    self.assertEqual(result[0], (200, {"ok": True, "exit": 0, "output": "ok\n", "truncated": False}))
+                    op, payload, origin, args = self.calls[-1]
+                    self.assertEqual((op, origin, args, payload["root_key"]), ("ai_root", "ai", {"command": "apt-get install -y nginx"}, "age:aGVsbG8="))
+                else:
+                    self.assertEqual(result[0][1]["code"], "root_refused")
+                    self.assertEqual(len(self.calls), before)
+            # the owner's switch: it runs at once and the request is written down all the same
+            self.assertTrue(devices.set_root(self.a.id, d.id, auto=True))
+            before = len(self.calls)
+            self.assertTrue(devgate.call(ticket, "root", body)[1]["ok"])
+            self.assertEqual(len(self.calls), before + 1)
+            shown = rootreq.for_project(self.a.id, self.pa.id)
+            self.assertEqual([r.status for r in shown], ["done", "done", "refused"])
+            # nobody answers: the call ends with "late" and nothing runs
+            devices.set_root(self.a.id, d.id, auto=False)
+            rootreq.WAIT, before, saved = 0.05, len(self.calls), rootreq.WAIT
+            try:
+                self.assertEqual(devgate.call(ticket, "root", body)[1]["code"], "root_late")
+            finally:
+                rootreq.WAIT = saved
+            self.assertEqual(len(self.calls), before)
+        finally:
+            devgate.POLL = old
+        log = [(e.action, e.result) for e in devices.history(self.a.id, d.id) if e.action == "ai_root"]
+        self.assertIn(("ai_root", "refused"), log)
+        self.assertIn(("ai_root", "exit 0"), log)
+        self.assertNotIn("ok", json.dumps([r.output for r in shown if r.status == "refused"]))
+
+    def test_taking_the_helper_away_or_changing_the_access_ends_root(self):
+        d = self.device(self.a, self.pa, "Server")
+        devices.set_root(self.a.id, d.id, "age:aGVsbG8=")
+        devices.set_root(self.a.id, d.id, auto=True)
+        self.assertTrue(devices.get(self.a.id, d.id).root_auto)
+        devices.set_root(self.a.id, d.id, "")
+        row = devices.get(self.a.id, d.id)
+        self.assertEqual((row.root, row.root_auto), (False, False))                       # no helper, no automatic mode
+        self.assertFalse(devices.set_root(self.a.id, d.id, auto=True))                    # not without a helper
+        devices.set_root(self.a.id, d.id, "age:aGVsbG8=")
+        devices.set_root(self.a.id, d.id, auto=True)
+        with db.connect() as conn:
+            conn.execute("UPDATE devices SET hostname = 'other.local' WHERE id = ?", (d.id,))
+        row = devices.get(self.a.id, d.id)
+        self.assertEqual((row.root, row.root_auto, row.ai_shell), (False, False, 0))      # another machine: off again
+        self.assertFalse(devices.set_root(self.a.id, d.id, "plain text"))                  # only a sealed key
+
     def test_the_route_wants_the_ticket_and_refuses_whatever_came_through_the_gate(self):
         self.device(self.a, self.pa, "Server")
         ticket = self.run_job().devices["ticket"]

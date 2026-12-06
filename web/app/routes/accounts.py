@@ -127,6 +127,18 @@ def toggle_superadmin(user_id: int, value: str = Form(""), user: users.User = De
     return ok()
 
 
+@router.post("/users/{user_id}/vpn")
+def toggle_vpn(user_id: int, value: str = Form(""), user: users.User = Depends(api_user)):
+    """Owner and superadmin allow or forbid VPN connections of a member's devices."""
+    try:
+        users.set_vpn(user, user_id, value == "1")
+    except PermissionError:
+        return fail(403)
+    except users.UserError:
+        return fail(404)
+    return ok()
+
+
 @router.post("/users/{user_id}/admin")
 def toggle_admin(user_id: int, value: str = Form(""), user: users.User = Depends(api_user)):
     """Owner and superadmin make or remove admins (below their own rank)."""

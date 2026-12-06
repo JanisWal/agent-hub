@@ -39,6 +39,7 @@ a.station:not(.active):hover { color: var(--text); }
 .station.off { opacity: 0.55; cursor: default; }
 
 /* ===== Board ===== */
+html[data-view] .boardwrap:not([hidden]) { visibility: hidden; }   /* until stations.js shows the view of the address */
 .boardwrap { min-width: 0; display: flex; flex-direction: column; gap: calc(var(--space) * 2.5); }
 .board { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--space) * 3); align-items: stretch; }
 .column { max-width: none; min-height: 260px; padding: 22px 22px 18px; border-radius: calc(28px * var(--round)); display: flex; flex-direction: column; gap: 14px; }
@@ -369,8 +370,8 @@ dialog.archive-day[open] { display: flex; flex-direction: column; width: min(760
 .m-files .file-area { --fade: calc(1 - var(--dl, 0)); -webkit-mask-image: linear-gradient(to left, rgb(0 0 0 / var(--fade)) 0, rgb(0 0 0 / var(--fade)) 34px, #000 70px); mask-image: linear-gradient(to left, rgb(0 0 0 / var(--fade)) 0, rgb(0 0 0 / var(--fade)) 34px, #000 70px); }
 /* The trash circle is a switch: pressed it glows red and deleting does not ask first. The enlarge circle makes the tile
    take the whole Manager area (the other tiles step aside). */
-.m-files .file-trash-mode.armed, .dw-root[aria-pressed="true"] { color: var(--on-danger); background: var(--danger); border-color: color-mix(in srgb, var(--danger) 70%, white); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 32%, transparent), 0 0 20px color-mix(in srgb, var(--danger) 65%, transparent); }
-.m-files .file-trash-mode.armed:hover, .dw-root[aria-pressed="true"]:hover { color: var(--on-danger); }
+.m-files .file-trash-mode.armed { color: var(--on-danger); background: var(--danger); border-color: color-mix(in srgb, var(--danger) 70%, white); box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 32%, transparent), 0 0 20px color-mix(in srgb, var(--danger) 65%, transparent); }
+.m-files .file-trash-mode.armed:hover:hover { color: var(--on-danger); }
 /* A shift click marks files: the row is lit in green, and the trash circle changes its job from the
    switch "do not ask" (red) to "delete everything marked" (green, with a label that says how many). */
 .file-row.selected { border-color: var(--go); background: linear-gradient(180deg, color-mix(in srgb, var(--shine) 16%, transparent), transparent 60%), color-mix(in srgb, var(--go) 16%, var(--glass)); box-shadow: inset 0 1px 0 var(--highlight), 0 0 0 1px var(--go), 0 6px 16px color-mix(in srgb, var(--go) 22%, transparent); }
@@ -974,8 +975,8 @@ button.p-ai.resting { color: var(--muted); text-decoration: line-through; text-d
 /* The chain: the line above the board says where the task on its way stands (its item left the
    board); the roles' tabs show the AI's thoughts while it works and "cancel"; "waiting for you" holds the decisions. */
 #board-state:empty { display: none; }
-.board-state { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 8px 14px; border-radius: var(--radius-button); border: var(--bw) solid var(--glass-border); background: color-mix(in srgb, var(--glass) 70%, transparent); font-size: 0.88rem; font-weight: 600; color: var(--muted); }
-.board-state.wait { color: var(--text); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.board-state { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; padding: 0 2px; font-size: 0.85rem; color: var(--muted); }
+.board-state.wait { color: var(--muted); }
 .board-state .loading-dots { color: var(--accent); }
 .r-thoughts { margin: 8px 0 0; max-height: 260px; overflow-y: auto; padding: 8px 10px; border-radius: calc(10px * var(--round)); background: color-mix(in srgb, var(--glass) 60%, transparent); font-family: var(--font-mono); font-size: 0.78rem; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); }
 .p-trail-tile .r-thoughts { max-height: none; margin: 0; }
@@ -997,3 +998,15 @@ button.p-ai.resting { color: var(--muted); text-decoration: line-through; text-d
 .r-focus textarea { min-height: 110px; margin-top: 0; font-family: var(--font-mono); font-size: 0.84rem; }
 .r-focus.dropping { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
 @media (pointer: coarse) { .r-focus textarea { font-size: 16px; } }   /* no zoom on a phone */
+
+/* "Root" in "For you" (rolepage.root_tile, static/rootreq.js) */
+.m-root .root-list, .m-root .root-devs { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.m-root .root-devs { margin-top: 12px; padding-top: 12px; border-top: var(--bw) solid var(--glass-border); }
+.root-req { display: grid; gap: 6px; }
+.root-req.closed { opacity: 0.7; }
+.root-dev { font-weight: 600; font-size: 0.85rem; }
+.root-req small { color: var(--muted); }
+.root-cmd { margin: 0; padding: 8px 10px; max-height: 9rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 0.8rem/1.4 var(--font-mono); border-radius: var(--radius-button); border: var(--bw) solid var(--glass-border); }
+.root-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.root-dev-row { display: flex; align-items: center; gap: 10px; }
+.root-dev-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }

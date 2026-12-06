@@ -72,6 +72,26 @@ class TailnetTest(unittest.TestCase):
         with db.connect() as conn:
             return [tuple(r) for r in conn.execute("SELECT node, name, key_id FROM ts_wipes ORDER BY id")]
 
+    def test_the_vpn_switch_is_set_by_owner_and_superadmin_and_stops_new_keys(self):
+        boss = users.create_user("s@example.com", "Ssss!pass12", role="superadmin")
+        other = users.create_user("s2@example.com", "Ssss!pass13", role="superadmin")
+        self.assertTrue(self.a.vpn or users.get_by_id(self.a.id).vpn)
+        with self.assertRaises(PermissionError):
+            users.set_vpn(self.b, self.a.id, False)
+        with self.assertRaises(PermissionError):
+            users.set_vpn(boss, self.owner.id, False)
+        with self.assertRaises(PermissionError):
+            users.set_vpn(boss, other.id, False)
+        users.set_vpn(boss, self.a.id, False)
+        self.assertFalse(users.get_by_id(self.a.id).vpn)
+        with self.assertRaises(tailnet.TailnetError) as caught:
+            tailnet.start(self.a.id, self.device.id)
+        self.assertEqual(caught.exception.code, "not_allowed")
+        users.set_vpn(self.owner, self.a.id, True)
+        self.assertIn("--hostname=", tailnet.start(self.a.id, self.device.id))
+        users.set_vpn(self.owner, boss.id, False)
+        self.assertFalse(users.get_by_id(boss.id).vpn)
+
     def test_the_secret_is_sealed_and_the_key_is_not_kept(self):
         command, name, _ = self.connect()
         self.assertTrue(command.startswith(tailnet.INSTALL + "; sudo tailscale up --auth-key=tskey-auth-1 --hostname=hub-"))
@@ -79,6 +99,11 @@ class TailnetTest(unittest.TestCase):
             dump = "\n".join(conn.iterdump())
         self.assertNotIn("tskey-api-of-the-owner", dump)
         self.assertNotIn("tskey-auth-1", dump)
+
+    def test_the_join_command_has_no_flag_for_routes_exit_nodes_or_tailscale_ssh(self):
+        command, _, _ = self.connect()
+        for flag in ("--advertise", "--accept-routes", "--exit-node", "--ssh", "--shields-up=false"):
+            self.assertNotIn(flag, command)
 
     def test_the_address_comes_from_the_hub_and_the_host_key_is_asked_anew(self):
         devices.trust_host(self.a.id, self.device.id, "ssh-ed25519 AAAA", "SHA256:x", "192.168.1.5")

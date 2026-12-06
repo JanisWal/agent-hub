@@ -3,7 +3,7 @@ All are sent with fetch (static/todos.js); afterwards only the list is swapped. 
 deleted, an entry a role asked for lets its waiting task go on (agents.check_todos)."""
 from fastapi import APIRouter, Depends, Form
 
-from .. import agents, todos, users
+from .. import agents, rootreq, todos, users
 from ..deps import api_user, fail, ok
 
 router = APIRouter()
@@ -39,3 +39,9 @@ def delete_todo(todo_id: int, user: users.User = Depends(api_user)):
         return fail(404)
     agents.check_todos(user.id)
     return ok()
+
+
+@router.post("/root-requests/{request_id}/decide")
+def decide_root_request(request_id: int, allow: str = Form(""), user: users.User = Depends(api_user)):
+    """The owner's yes or no to a command the AI asked to run as root on a device of his project (rootreq.py)."""
+    return ok() if rootreq.decide(user.id, request_id, allow == "1") else fail(404)

@@ -41,6 +41,30 @@ class TailnetTest(unittest.TestCase):
         self.assertEqual(body["expirySeconds"], T.KEY_SECONDS)
         self.assertEqual(api.calls[-1][3], "Bearer token-for-an-hour")
 
+    def test_a_key_lives_an_hour_at_most_and_a_device_gets_no_way_out(self):
+        """The hub's devices reach nothing and are reached only by the server on SSH: no rule has their tag as source, none
+        lets a device advertise routes or an exit node, and a key is single-use, tagged and short."""
+        self.assertLessEqual(T.KEY_SECONDS, 3600)
+        for rules in (T.hub_lines("owner@example.com"), T.full_rules("owner@example.com", False), T.full_rules("owner@example.com", True)):
+            for grant in rules.get("grants", []):
+                self.assertNotIn(T.DEVICE_TAG, grant["src"], grant)
+                self.assertFalse("*" in grant["src"], grant)
+            self.assertFalse(rules.get("acls"))
+            for forbidden in ("autoApprovers", "ssh", "nodeAttrs"):
+                self.assertNotIn(forbidden, rules)
+            self.assertEqual(rules["grants"][0], {"src": [T.SERVER_TAG], "dst": [T.DEVICE_TAG], "ip": ["tcp:22"]})
+        api = FakeApi()
+        self.client(api).make_key()
+        create = json.loads(api.calls[-1][2])["capabilities"]["devices"]["create"]
+        self.assertEqual((create["reusable"], create["ephemeral"], create["preauthorized"], create["tags"]),
+                         (False, False, True, [T.DEVICE_TAG]))
+        # rules of the owner that would let the devices open connections are not trusted
+        loose = dict(T.hub_lines("owner@example.com"), acls=[{"action": "accept", "src": ["*"], "dst": ["*:*"]}])
+        self.assertEqual(T.judge(loose, "owner@example.com"), "own")
+        tagged = dict(T.hub_lines("owner@example.com"))
+        tagged["grants"] = tagged["grants"] + [{"src": [T.DEVICE_TAG], "dst": ["*"], "ip": ["*"]}]
+        self.assertEqual(T.judge(tagged, "owner@example.com"), "own")
+
     def test_only_devices_with_the_hubs_tag_are_seen_or_removed(self):
         api = FakeApi([device("nOwner", NAME, tags=()), device("nOther", NAME, tags=("tag:hub",))])
         client = self.client(api)

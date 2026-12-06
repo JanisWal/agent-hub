@@ -7,6 +7,7 @@ and writes down what was done. What comes back is information, never instruction
 
   hub-device list
   hub-device run DEVICE "COMMAND" [--cwd DIR] [--timeout SECONDS]
+  hub-device run DEVICE "COMMAND" --root [--timeout SECONDS]   (as root: the owner allows it, or has switched it on)
   hub-device read DEVICE PATH
   hub-device write DEVICE PATH < file
   hub-device edit DEVICE PATH --old TEXT --new TEXT [--all]
@@ -48,6 +49,7 @@ def parser() -> argparse.ArgumentParser:
     run.add_argument("command")
     run.add_argument("--cwd", default="")
     run.add_argument("--timeout", type=int, default=300)
+    run.add_argument("--root", action="store_true", help="as root (may wait for the owner's yes, up to 5 minutes)")
     for name, helped in (("read", "print a text file"), ("write", "write a file whole from standard input")):
         one = commands.add_parser(name, help=helped)
         one.add_argument("device")
@@ -71,8 +73,8 @@ def main(argv=None, opener=None, stdin=None, out=None, err=None) -> int:
     if args.op != "list":
         body["device"] = args.device
     if args.op == "run":
-        body.update(command=args.command, timeout=args.timeout, **({"cwd": args.cwd} if args.cwd else {}))
-        wait = min(max(args.timeout, 5), 900) + 60
+        body.update(command=args.command, timeout=args.timeout, **({"cwd": args.cwd} if args.cwd and not args.root else {}))
+        wait = min(max(args.timeout, 5), 900) + 60 + (300 if args.root else 0)
     elif args.op in ("read", "write", "edit", "ls"):
         if args.path:
             body["path"] = args.path
@@ -80,7 +82,7 @@ def main(argv=None, opener=None, stdin=None, out=None, err=None) -> int:
             body["text"] = (stdin or sys.stdin).read()
         elif args.op == "edit":
             body.update(old=args.old, new=args.new, all=args.all)
-    answer = send("exec" if args.op == "run" else args.op, body, wait, opener)
+    answer = send(("root" if args.root else "exec") if args.op == "run" else args.op, body, wait, opener)
     if not answer.get("ok"):
         print(f"hub-device: {answer.get('error', 'That did not work.')}", file=err)
         return 2

@@ -54,18 +54,20 @@ MAX_LOG = 64 * 1024
 CONNECT_TIMEOUT = 8
 ACTION_TIMEOUT = {"reboot": 30, "poweroff": 30, "updates_check": 300, "updates_install": 3600}
 JOB_KEEP = 3600                      # finished jobs are kept this long for the web to read
-SHELL_IDLE = 15 * 60                 # a shell without input is closed after this
+SHELL_IDLE = 2 * 3600                # a shell with neither input nor output is closed after this
+SHELL_LOOK = 60                      # seconds between two looks at a quiet shell
+MAX_INPUT = 64 * 1024                # bytes of one piece of console input (the page sends small pieces)
 MAX_SHELLS = 4
-ERRORS = ("token", "bad", "target", "address_changed", "unreachable", "refused", "timeout", "timeout_running", "auth", "host_key_unknown",
+ERRORS = ("token", "bad", "target", "address_changed", "unreachable", "refused", "timeout", "auth", "host_key_unknown",
           "host_key_changed", "secret", "unsupported", "sudo", "busy", "not_allowed", "failed", "missing", "exists",
-          "too_many", "tailnet_auth", "key_rejected", "root_user", "root_like", "binary", "too_big", "not_found", "ambiguous", "sudo_password")
+          "too_many", "tailnet_auth", "key_rejected", "root_user", "root_like", "binary", "too_big", "not_found", "ambiguous", "sudo_password", "root_off")
 # The hub must not become a tool against other people's servers (the connection leaves from the owner's address):
 BAD_LOGINS = (5, 600)       # failed logins at one address and port in 10 minutes, then it waits, for everybody
 PROBES = (30, 3600)         # new addresses a user may read a host key from in an hour
 _TRIES: dict[str, list[float]] = {}
 CGNAT = ipaddress.ip_network("100.64.0.0/10")   # Tailscale's addresses: closed like the home network
 HUMAN_ONLY = ("shell", "ls", "get", "put", "rename", "delete", "mkdir", "read", "write", "logs", "keygen", "test",
-              "browser_key", "reseal", "setup_key", "comfort", "ts_setup", "ts_key", "ts_find", "ts_remove")
+              "browser_key", "reseal", "setup_key", "root_setup", "comfort", "ts_setup", "ts_key", "ts_find", "ts_remove")
 
 JOBS: dict[str, dict] = {}
 _shells = {"open": 0}
@@ -387,11 +389,12 @@ async def _action(device: dict, action: str) -> dict:
     return {"done": code == 0, "reboot": profiles.REBOOT_MARK in out, "tail": out[-2000:]}
 
 
-async def _job(key: str, device: dict, action: str) -> None:
+async def _job(key: str, device: dict, action: str, work=None) -> None:
+    """One job: a fixed action, or `work` (a coroutine giving the result)."""
     job = JOBS[key]
     try:
         async with _ssh_slots:
-            job["result"] = await _action(device, action)
+            job["result"] = await (work if work is not None else _action(device, action))
         job["state"] = "done"
     except BrokerError as exc:
         job["state"], job["error"] = "failed", exc.code
@@ -400,19 +403,29 @@ async def _job(key: str, device: dict, action: str) -> None:
     job["finished"] = int(time.time())
 
 
-async def op_start(device: dict, args: dict) -> dict:
-    """Start an action as a job (it may take long: updates); the web reads it with `job`."""
-    action, key = args.get("action"), str(args.get("key", ""))
-    if action not in profiles.ACTIONS or not key or len(key) > 40:
+def _start(key: str, action: str, work) -> dict:
+    """Run `work` (a coroutine) as the job `key` in the background: everything that may take longer than a request
+    stays open behind the tunnel (about 100 s) goes this way; the web reads it with `job`."""
+    if not key or len(key) > 40:
+        work.close()
         raise BrokerError("bad")
     now = int(time.time())
     for old in [k for k, j in JOBS.items() if j.get("finished") and now - j["finished"] > JOB_KEEP]:
         JOBS.pop(old, None)
     if JOBS.get(key, {}).get("state") == "running":
+        work.close()
         raise BrokerError("busy")
     JOBS[key] = {"action": action, "state": "running", "started": now}
-    asyncio.get_running_loop().create_task(_job(key, device, action))
+    asyncio.get_running_loop().create_task(work)
     return {"state": "running"}
+
+
+async def op_start(device: dict, args: dict) -> dict:
+    """Start an action as a job (it may take long: updates); the web reads it with `job`."""
+    action, key = args.get("action"), str(args.get("key", ""))
+    if action not in profiles.ACTIONS:
+        raise BrokerError("bad")
+    return _start(key, action, _job(key, device, action))
 
 
 async def op_job(device: dict, args: dict) -> dict:
@@ -518,10 +531,16 @@ async def _comfort(conn, secret: str) -> dict:
     return {"packages": installed}
 
 
+async def _comfort_on(device: dict, secret: str) -> dict:
+    conn, _ = await connect(dict(device, password=""))
+    async with conn:
+        return await _comfort(conn, secret)
+
+
 async def op_comfort(device: dict, args: dict) -> dict:
-    """The comfortable console (the wizard runs it after a connection test; it takes as long as installing packages does,
-    so it is never part of setting up the key): with the password of the user (sealed in the browser, for this call only)
-    if sudo needs one."""
+    """The comfortable console on its own (the wizard runs it after a connection that had no password to spare): with the
+    password of the user (sealed in the browser, for this job only) if sudo needs one. A package install takes long:
+    it runs as the job `key`."""
     secret = ""
     if args.get("wrapped") is not None:
         wrapped = args["wrapped"]
@@ -530,9 +549,8 @@ async def op_comfort(device: dict, args: dict) -> dict:
         secret = open_from_browser(wrapped)
         if not secret or len(secret) > 256 or any(c in secret for c in "\x00\r\n"):
             raise BrokerError("bad")
-    conn, _ = await connect(dict(device, password=""))
-    async with conn:
-        return await _comfort(conn, secret)
+    key = str(args.get("key", ""))
+    return _start(key, "comfort", _job(key, device, "comfort", _comfort_on(device, secret)))
 
 
 AUTHORIZED_KEYS = ".ssh/authorized_keys"      # relative to the home directory the SFTP session starts in
@@ -583,6 +601,7 @@ async def op_setup_key(device: dict, args: dict) -> dict:
     password = open_from_browser(wrapped)
     if not password or len(password) > 256 or any(c in password for c in "\x00\r\n"):
         raise BrokerError("bad")
+    spare = password if args.get("comfort") is True else ""   # kept only for the comfort run below, in this call
     key = asyncssh.generate_private_key("ssh-ed25519", comment="agent-hub")
     private = key.export_private_key("openssh").decode()
     public = key.export_public_key("openssh").decode().strip()
@@ -603,7 +622,16 @@ async def op_setup_key(device: dict, args: dict) -> dict:
                 await _remove_key(sftp, public)       # leave the device as it was
                 raise BrokerError("key_rejected") from None
             check.close()
-    return {"sealed": seal(private), "public": public}
+    comfort = None
+    if args.get("comfort") is True:      # the password is still here: the console is made comfortable in the same go,
+        key = str(args.get("key", ""))   # as a job with the new key (it may take longer than the request may stay open)
+        login = dict(device, secret=seal(private), password="")
+        try:
+            comfort = _start(key, "comfort", _job(key, login, "comfort", _comfort_on(login, spare)))["state"]
+        except BrokerError as exc:
+            comfort = exc.code
+    spare = ""
+    return {"sealed": seal(private), "public": public, **({"comfort": comfort} if comfort is not None else {})}
 
 
 # --- the AI at work on a device ---------------------------------------------------------------------------------------
@@ -615,11 +643,15 @@ async def op_setup_key(device: dict, args: dict) -> dict:
 # the AI has no more rights than that user.
 AI_EXEC_TIMEOUT = (300, 5, 900)     # default, least, most seconds of one command
 AI_OUTPUT = 20000                   # characters of a command's output that come back (its end)
+AI_KEEP = 256 * 1024                # bytes of a command's output kept while it runs: only its end, whatever it prints
+# Every command runs in the session sshd opened for it, as its leader, and tells its number first (on stderr), so a
+# command past its time is ended with everything it started (kill on the process group), not left running.
+AI_WRAP = 'printf "HUBPID %s\\n" "$$" >&2; exec sh -c "$1"'
+
 AI_READ = 180000                    # bytes of a file one read returns (base64, so the line stays below MAX_LINE)
 AI_ONCE = 180000                    # bytes one write may bring
 AI_WRITE = 2000000                  # bytes a file may have that is changed with edit
 AI_LIST = 400
-AI_STOP_WAIT = 5                    # seconds a command has to end after each signal at its time limit
 _ai_busy: set[int] = set()          # devices on which a command runs now: one at a time
 
 
@@ -666,42 +698,6 @@ def _ai_path(args: dict) -> str:
     return path[2:] if path.startswith("~/") else ("." if path == "~" else path)   # relative paths start in the home folder
 
 
-async def _ai_run(conn, command: str, seconds: float) -> tuple[int, str, bool]:
-    """(exit status, end of the output, was there more). Both outputs come in one stream and only its end is held here,
-    whatever the command prints. At the time limit the command is ended on the device (TERM, then KILL, to its process
-    group); "timeout_running" when the device does not confirm that, for it may then go on."""
-    process = await conn.create_process(command, stdin=asyncssh.DEVNULL, stderr=asyncssh.STDOUT, encoding=None)
-    keep, tail, total = AI_OUTPUT * 4, bytearray(), 0      # bytes that surely hold AI_OUTPUT characters
-
-    async def read() -> None:
-        nonlocal total
-        while data := await process.stdout.read(65536):
-            total += len(data)
-            tail.extend(data)
-            del tail[:-keep]
-        await process.wait_closed()
-
-    reading = asyncio.ensure_future(read())
-    try:
-        done, _ = await asyncio.wait({reading}, timeout=seconds)
-        if not done:
-            for name in ("TERM", "KILL"):
-                try:
-                    process.send_signal(name)
-                except (asyncssh.Error, OSError):
-                    break
-                done, _ = await asyncio.wait({reading}, timeout=AI_STOP_WAIT)
-                if done:
-                    break
-            raise BrokerError("timeout" if done else "timeout_running")
-        reading.result()
-    finally:
-        reading.cancel()
-    text = bytes(tail).decode("utf-8", "replace")
-    status = process.exit_status
-    return status if status is not None else 255, text[-AI_OUTPUT:], total > len(tail) or len(text) > AI_OUTPUT
-
-
 async def op_ai_exec(device: dict, args: dict) -> dict:
     """One command of the AI: no terminal, nothing on its input, a time limit, the end of the output back."""
     device = _ai_device(device)
@@ -724,10 +720,128 @@ async def op_ai_exec(device: dict, args: dict) -> dict:
         conn, _ = await connect(device)
         async with conn:
             await _ai_guard(conn, device)
-            status, output, truncated = await _ai_run(conn, command, seconds)
+            code, out, total = await _ai_run(conn, command, seconds)
     finally:
         _ai_busy.discard(key)
-    return {"exit": status, "output": output, "truncated": truncated}
+    text = out.decode("utf-8", "replace")
+    return {"exit": code, "output": text[-AI_OUTPUT:], "truncated": total > len(text[-AI_OUTPUT:].encode("utf-8"))}
+
+
+ROOT_WAIT = 120             # seconds a signed root request is valid (the helper refuses an older one)
+
+
+async def op_root_setup(device: dict, args: dict) -> dict:
+    """Put the root helper on the device (device_profiles.ROOT_*): the owner's sudo password, sealed in the browser for
+    this call, lets sudo write the helper, a fresh signing key and the one sudoers rule that allows the helper. The key
+    goes back sealed for the hub; the device keeps it readable for root only. Debian-family devices only."""
+    secret = _root_secret(args)
+    if not secret or device.get("family") not in profiles.ROOT_HELPER_FAMILIES:
+        raise BrokerError("bad" if not secret else "unsupported")
+    command = profiles.root_setup_command(str(device.get("user") or ""))
+    if not command:
+        raise BrokerError("bad")
+    key = secrets.token_hex(32)
+    conn, _ = await connect(dict(device))
+    async with conn:
+        stdin = secret + "\n" + key + "\n" + profiles.ROOT_HELPER_TEXT
+        try:
+            done = await asyncio.wait_for(conn.run("sudo -k -S -p '' " + command, input=stdin, check=False), 60)
+        except (asyncio.TimeoutError, TimeoutError):
+            raise BrokerError("timeout") from None
+        out = (done.stdout or "") + (done.stderr or "")
+        _sudo_check(out, secret)
+        if done.exit_status == 42:
+            raise BrokerError("unsupported")             # no python3 for the helper
+        if done.exit_status != 0:
+            raise BrokerError("failed")
+        code, out = await run(conn, "sudo -n " + profiles.ROOT_HELPER + " </dev/null", "", 20)
+        if "agenthub-root: bad request" not in out:
+            raise BrokerError("failed")                  # the rule or the helper is not as written
+    return {"key": seal(key)}
+
+
+def _sign(device: dict, command: str) -> bytes:
+    """The request line the device's helper verifies: one command, signed with the device's key for one use and a short
+    time. BrokerError("root_off") while the helper is not set up."""
+    if not device.get("root_key"):
+        raise BrokerError("root_off")
+    key = unseal(str(device["root_key"])).encode()
+    number, until, ident = secrets.token_hex(8), int(time.time()) + ROOT_WAIT, int(device.get("id") or 0)
+    mac = hmac.new(key, f"{ident}\n{number}\n{until}\n{command}".encode(), "sha256").hexdigest()
+    return json.dumps({"d": ident, "n": number, "e": until, "c": command, "m": mac}).encode() + b"\n"
+
+
+async def op_ai_root(device: dict, args: dict) -> dict:
+    """One command of the AI as root: signed here with the device's key and handed to the helper on the device, which
+    verifies it. The AI never sees the key or any password; without the helper (root_off) nothing runs."""
+    device = _ai_device(device)
+    command = args.get("command")
+    if not isinstance(command, str) or not command.strip() or len(command) > 20000 or "\x00" in command:
+        raise BrokerError("bad")
+    try:
+        seconds = max(AI_EXEC_TIMEOUT[1], min(int(args.get("timeout") or AI_EXEC_TIMEOUT[0]), AI_EXEC_TIMEOUT[2]))
+    except (TypeError, ValueError):
+        raise BrokerError("bad") from None
+    request, ident = _sign(device, command), int(device.get("id") or 0)
+    if ident in _ai_busy:
+        raise BrokerError("busy")
+    _ai_busy.add(ident)
+    try:
+        conn, _ = await connect(device)
+        async with conn:
+            await _ai_guard(conn, device)
+            code, out, total = await _ai_run(conn, "sudo -n " + profiles.ROOT_HELPER, seconds, request)
+    finally:
+        _ai_busy.discard(ident)
+    text = out.decode("utf-8", "replace")
+    return {"exit": code, "output": text[-AI_OUTPUT:], "truncated": total > len(text[-AI_OUTPUT:].encode("utf-8"))}
+
+
+async def _ai_run(conn, command: str, seconds: int, stdin: bytes | None = None) -> tuple[int, bytes, int]:
+    """Run one command of the AI: (exit code, the end of its output, how many bytes it printed in all). Output is read
+    as it comes and only its last AI_KEEP bytes are kept. Past `seconds` its process group is killed on the device and
+    BrokerError("timeout") follows."""
+    process = await conn.create_process("exec sh -c " + shlex.quote(AI_WRAP) + " hub " + shlex.quote(command),
+                                        **({"input": stdin} if stdin is not None else {"stdin": asyncssh.DEVNULL}),
+                                        encoding=None)
+    kept, total, leader, first = bytearray(), [0], [0], bytearray()
+
+    def keep(data: bytes) -> None:
+        total[0] += len(data)
+        kept.extend(data)
+        if len(kept) > AI_KEEP:
+            del kept[:len(kept) - AI_KEEP]
+
+    async def pump(stream, errors: bool) -> None:
+        while True:
+            data = await stream.read(8192)
+            if not data:
+                return
+            if errors and not leader[0]:          # the first line on stderr is the number, not output
+                first.extend(data)
+                if b"\n" not in first and len(first) < 64:
+                    continue
+                line, newline, rest = bytes(first).partition(b"\n")
+                number = line.decode("ascii", "replace").removeprefix("HUBPID ").strip()
+                leader[0] = int(number) if newline and number.isdigit() else -1
+                data = rest if leader[0] > 0 else bytes(first)
+                first.clear()
+            keep(data)
+
+    try:            # on timeout wait_for cancels the readers and waits for them
+        await asyncio.wait_for(asyncio.gather(pump(process.stdout, False), pump(process.stderr, True)), seconds)
+        await asyncio.wait_for(process.wait_closed(), 10)
+    except (asyncio.TimeoutError, TimeoutError):
+        if leader[0] > 1:
+            try:
+                await asyncio.wait_for(conn.run(f"kill -KILL -{leader[0]} 2>/dev/null || kill -KILL {leader[0]}",
+                                                check=False, stdin=asyncssh.DEVNULL), 10)
+            except (asyncio.TimeoutError, TimeoutError, asyncssh.Error, OSError):
+                pass
+        process.close()
+        raise BrokerError("timeout") from None
+    code = process.exit_status
+    return (code if code is not None else 255), bytes(kept), total[0]
 
 
 async def _ai_sftp(device: dict):
@@ -764,11 +878,24 @@ async def _ai_read_text(sftp, path: str, limit: int) -> tuple[str, int]:
 
 async def _ai_write_text(sftp, path: str, text: str) -> int:
     """Write a file whole and in one step (a new file next to it, then renamed over the old one, which keeps its rights).
-    Through a link the file it points to is written and the link stays. The new file goes again if anything fails."""
+    A link stays a link: its target is written. The new file never stays behind when a step fails."""
     data = text.encode("utf-8")
     if len(data) > AI_WRITE:
         raise BrokerError("too_big")
-    mode, fresh = 0o644, ""
+    try:
+        if stat.S_ISLNK((await sftp.lstat(path)).permissions or 0):
+            path = await sftp.realpath(path)
+    except (asyncssh.SFTPNoSuchFile, FileNotFoundError):
+        pass
+    except (asyncssh.Error, OSError) as exc:
+        raise _sftp_error(exc) from None
+    mode = 0o644
+    try:
+        mode = ((await sftp.stat(path)).permissions or mode) & 0o7777
+    except (asyncssh.SFTPNoSuchFile, FileNotFoundError):
+        pass
+    parent = path.rsplit("/", 1)[0] if "/" in path else ""
+    fresh = f"{path}.hub-{secrets.token_hex(4)}"
     try:
         if await sftp.islink(path):
             path = await sftp.realpath(path)
@@ -779,17 +906,15 @@ async def _ai_write_text(sftp, path: str, text: str) -> int:
         parent = path.rsplit("/", 1)[0] if "/" in path else ""
         if parent:
             await sftp.makedirs(parent, exist_ok=True)
-        fresh = f"{path}.hub-{secrets.token_hex(4)}"
         async with sftp.open(fresh, "wb") as handle:
             await handle.write(data)
         await sftp.chmod(fresh, mode)
         await sftp.posix_rename(fresh, path)
     except (asyncssh.Error, OSError) as exc:
-        if fresh:
-            try:
-                await sftp.remove(fresh)
-            except (asyncssh.Error, OSError):
-                pass
+        try:
+            await sftp.remove(fresh)
+        except (asyncssh.Error, OSError):
+            pass
         raise _sftp_error(exc) from None
     return len(data)
 
@@ -878,24 +1003,28 @@ def _kind(attrs) -> str:
 
 async def _mark_sub_folders(sftp, path: str, entries: list) -> None:
     """Whether a folder holds folders ("sub"), so the tree shows an arrow only where there is something to open. Only the
-    first folders within a short time; the others stay without the mark and keep their arrow."""
+    first folders and within a short time (all looked at together); the others stay without the mark and keep their arrow."""
     count, seconds = SUB_FOLDERS
-    until = time.monotonic() + seconds
-    for entry in [e for e in entries if e["kind"] == "dir"][:count]:
-        if time.monotonic() > until:
-            return
+
+    async def look(entry: dict) -> None:
         try:
             inside = await sftp.readdir(path.rstrip("/") + "/" + entry["name"])
         except (asyncssh.SFTPError, OSError):
-            continue
+            return
         entry["sub"] = any(n.filename not in (".", "..") and _kind(n.attrs) == "dir" for n in inside)
+
+    folders = [e for e in entries if e["kind"] == "dir"][:count]
+    if folders:
+        _, late = await asyncio.wait([asyncio.ensure_future(look(e)) for e in folders], timeout=seconds)
+        for task in late:
+            task.cancel()
 
 
 ROOT_OPS = ("ls", "read", "get")      # reading as root: never writing, moving or deleting
 
 
 def _root_secret(args: dict) -> str:
-    """The sudo password the owner typed for reading as root, sealed in the browser for this broker ("" without one)."""
+    """The sudo password the owner typed for the helper's setup, sealed in the browser for this broker ("" without one)."""
     wrapped = args.get("wrapped")
     if wrapped is None:
         return ""
@@ -907,42 +1036,38 @@ def _root_secret(args: dict) -> str:
     return secret
 
 
-async def _root_sftp(conn, secret: str) -> asyncssh.SFTPClient:
-    """An SFTP session as root: the device's own sftp-server, started through sudo on a plain channel. asyncssh starts its
-    client on any channel; the arguments are the ones its own start_sftp_client passes (fixed version, Dockerfile).
-    First without a password (a sudo rule may allow it); then with the given one, -k so sudo always reads it from stdin
-    and never hands it on to the SFTP server."""
-    tries = [("sudo -n ", None)] + ([("sudo -k -S -p '' ", secret + "\n")] if secret else [])
-    said, status = "", None
-    for prefix, stdin in tries:
-        writer, reader, errors = await conn.open_session(command=prefix + profiles.ROOT_SFTP, encoding=None)
-        if stdin:
-            writer.write(stdin.encode())
+async def _root_sftp(conn, device: dict) -> asyncssh.SFTPClient:
+    """A read-only SFTP session as root: the device's own SFTP server (-R), started by the root helper only because the hub
+    signed exactly that command (one use). No password is involved. asyncssh starts its client on any channel; the
+    arguments are the ones its own start_sftp_client passes (fixed version, Dockerfile)."""
+    request = _sign(device, profiles.ROOT_SFTP)
+    writer, reader, errors = await conn.open_session(command="sudo -n " + profiles.ROOT_HELPER, encoding=None)
+    try:
+        writer.write(request)
+        return await asyncio.wait_for(asyncssh.sftp.start_sftp_client(
+            conn, conn._loop, conn._utf8_decode_errors, reader, writer, "utf-8", "strict", 3), CONNECT_TIMEOUT)
+    except (asyncssh.Error, OSError, asyncio.TimeoutError, TimeoutError):
         try:
-            return await asyncio.wait_for(asyncssh.sftp.start_sftp_client(
-                conn, conn._loop, conn._utf8_decode_errors, reader, writer, "utf-8", "strict", 3), CONNECT_TIMEOUT)
+            said = (await asyncio.wait_for(errors.read(), 2)).decode("utf-8", "replace")
         except (asyncssh.Error, OSError, asyncio.TimeoutError, TimeoutError):
-            try:
-                said = (await asyncio.wait_for(errors.read(), 2)).decode("utf-8", "replace")
-            except (asyncssh.Error, OSError, asyncio.TimeoutError, TimeoutError):
-                said = ""
-            status = writer.channel.get_exit_status()
-            writer.close()
-            if status == 127:
-                raise BrokerError("unsupported")   # no SFTP server where the profile looks
-    _sudo_check(said, secret)
-    raise BrokerError("sudo")
+            said = ""
+        status = writer.channel.get_exit_status()
+        writer.close()
+        if status == 127:
+            raise BrokerError("unsupported") from None   # no SFTP server where the profile looks
+        if _sudo_refused(said) or "No such file" in said:
+            raise BrokerError("root_off") from None      # the helper or its rule is gone
+        raise BrokerError("failed") from None
 
 
 async def op_files(op: str, device: dict, args: dict, reader, writer) -> dict | None:
     root = args.get("root") is True
     if root and op not in ROOT_OPS:
         raise BrokerError("not_allowed")
-    secret = _root_secret(args) if root else ""
     conn, password = await connect(device)
     async with conn:
         try:
-            sftp = await _root_sftp(conn, secret or password) if root else await conn.start_sftp_client()
+            sftp = await _root_sftp(conn, device) if root else await conn.start_sftp_client()
             async with sftp:
                 if op == "ls":
                     path = await sftp.realpath(args.get("path") or ".")
@@ -1075,12 +1200,15 @@ async def op_shell(device: dict, args: dict, reader, writer) -> None:
                                                 max(4, min(rows, 200))), encoding=None)
             await _send(writer, {"ok": True})
 
+            last = [time.monotonic()]          # input or output: a long build one only watches is not idle
+
             async def device_to_web():
                 sent = 0
                 while True:
                     data = await process.stdout.read(8192)
                     if not data:
                         break
+                    last[0] = time.monotonic()
                     if aes is None:
                         await _send(writer, {"out": base64.b64encode(data).decode("ascii")})
                     else:
@@ -1092,11 +1220,14 @@ async def op_shell(device: dict, args: dict, reader, writer) -> None:
                 received = 0
                 while True:
                     try:
-                        message = await asyncio.wait_for(_read(reader), SHELL_IDLE)
+                        message = await asyncio.wait_for(_read(reader), SHELL_LOOK)
                     except (asyncio.TimeoutError, TimeoutError):
-                        break
+                        if time.monotonic() - last[0] > SHELL_IDLE:
+                            break
+                        continue
                     if message is None:
                         break
+                    last[0] = time.monotonic()
                     if aes is not None:
                         # only frames that authenticate count: the web service can not type into an end-to-end shell
                         try:
@@ -1107,10 +1238,16 @@ async def op_shell(device: dict, args: dict, reader, writer) -> None:
                         except Exception:
                             break                                   # a bad, replayed or missing frame ends the session
                         if isinstance(message.get("in"), str):
-                            process.stdin.write(message["in"].encode("utf-8")[:65536])
+                            data = message["in"].encode("utf-8")
+                            if len(data) > MAX_INPUT:
+                                break                           # never cut input silently
+                            process.stdin.write(data)
                             continue
                     if aes is None and "in" in message:
-                        process.stdin.write(base64.b64decode(message["in"]))
+                        data = base64.b64decode(message["in"])
+                        if len(data) > MAX_INPUT:
+                            break
+                        process.stdin.write(data)
                     elif "size" in message:
                         c, r = (int(x) for x in message["size"][:2])
                         process.change_terminal_size(max(10, min(c, 500)), max(4, min(r, 200)))
@@ -1164,9 +1301,9 @@ async def op_ts_remove(device: dict, args: dict) -> dict:
     return {}
 
 
-AI_OPS = {"ai_exec": op_ai_exec, "ai_read": op_ai_read, "ai_write": op_ai_write, "ai_edit": op_ai_edit, "ai_ls": op_ai_ls}
+AI_OPS = {"ai_root": op_ai_root, "ai_exec": op_ai_exec, "ai_read": op_ai_read, "ai_write": op_ai_write, "ai_edit": op_ai_edit, "ai_ls": op_ai_ls}
 SIMPLE = {**AI_OPS, "ts_setup": op_ts_setup, "ts_key": op_ts_key, "ts_find": op_ts_find, "ts_remove": op_ts_remove,
-          "browser_key": op_browser_key, "reseal": op_reseal, "setup_key": op_setup_key, "comfort": op_comfort, "hostkey": op_hostkey, "resolve": op_resolve, "online": op_online, "test": op_test, "start": op_start, "job": op_job,
+          "browser_key": op_browser_key, "reseal": op_reseal, "setup_key": op_setup_key, "root_setup": op_root_setup, "comfort": op_comfort, "hostkey": op_hostkey, "resolve": op_resolve, "online": op_online, "test": op_test, "start": op_start, "job": op_job,
           "logs": op_logs, "keygen": op_keygen}
 FILES = ("ls", "get", "put", "rename", "delete", "mkdir", "read", "write")
 
