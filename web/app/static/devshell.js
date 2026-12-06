@@ -97,7 +97,8 @@ var DeviceShell = (function () {
   // options: box (the element for the terminal), urls {xterm, fit, unicode, css}, family() ("windows", "macos", "linux"),
   // notices {secure, plain} (one line, written once at the first connection of this terminal) and closedNote (texts),
   // visible() (is the terminal on screen, for resizing), denied() (the server wants the password again), lost(seconds)
-  // (the connection ended after that many seconds; without it the terminal only says so), failed(code) (an error to show).
+  // (the connection ended after that many seconds; without it the terminal only says so), failed(code) (an error to show),
+  // ready() (the device answers on a new connection, so an earlier error no longer holds).
   function create(options) {
     var term = null, fit = null, socket = null, noticed = false, pending = 0, settle = 0, channel = null, order = Promise.resolve();
     function open() { return !!socket && socket.readyState === 1; }
@@ -196,6 +197,7 @@ var DeviceShell = (function () {
           mine.send(JSON.stringify(made.plain ? { plain: true } : { seal: made.wrapped }));
           beat = setInterval(function () { if (mine.readyState === 1) mine.send(JSON.stringify({ ping: 1 })); }, BEAT);
         };
+        var answered = false;
         mine.onmessage = function (event) {
           if (typeof event.data === "string") {
             var m = {};
@@ -203,6 +205,7 @@ var DeviceShell = (function () {
             if (m.error && options.failed) options.failed(m.error);
             return;
           }
+          if (!answered) { answered = true; if (options.ready) options.ready(); }
           if (!mineChannel) { term.write(new Uint8Array(event.data)); return; }
           var opened = mineChannel.open(event.data);   // counters are taken in arrival order, the writes follow in it too
           reading = reading.then(function () { return opened; }).then(function (bytes) { term.write(bytes); },
