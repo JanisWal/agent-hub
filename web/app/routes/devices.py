@@ -505,10 +505,10 @@ def _root_args(request: Request, user: users.User, device, root) -> dict | JSONR
 
 
 @router.post("/devices/{device_id}/root")
-def device_root(request: Request, device_id: int, on: str = Form(""), wrapped: str = Form(""),
+def device_root(request: Request, device_id: int, on: str = Form(""), password: str = Form(""), wrapped: str = Form(""),
                 user: users.User = Depends(api_user)):
-    """Switch reading as root on (tried at once on "/", with the sudo password sealed in the browser if sudo wants one:
-    the answer "sudo" asks for it) or off."""
+    """Switch reading as root on (with the user's own password; tried at once on "/", with the sudo password sealed in the
+    browser if sudo wants one: the answer "sudo" asks for it) or off."""
     guarded = _guarded(request, user, device_id)
     if isinstance(guarded, JSONResponse):
         return guarded
@@ -520,6 +520,9 @@ def device_root(request: Request, device_id: int, on: str = Form(""), wrapped: s
         if _roots.pop(key, False) is not False:
             devices.log(device_id, user.id, "file_root", "off")
         return ok()
+    refused = reauth(request, user, _given(password, ""))
+    if refused:
+        return refused
     given = _given(wrapped, "")
     box = _box(given) if given else None
     if given and box is None:
