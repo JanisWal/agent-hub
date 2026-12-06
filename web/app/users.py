@@ -61,6 +61,7 @@ class User:
     files_confirm: bool = True  # does deleting a file ask first? (the trash circle of the file tile switches it off)
     chat_autostart: bool = True  # do the user's wishes from the manager chat start at once, or wait for a yes?
     totp_on: bool = False        # the login asks for a code of an app too (totp.py)
+    vpn: bool = True             # may bring devices into the owner's VPN network (tailnet.py)
 
     @property
     def rank(self) -> int:
@@ -106,7 +107,7 @@ def _to_user(row: sqlite3.Row) -> User:
         row["id"], row["email"], role != "user", row["created_at"],
         row["display_name"], row["language"], bool(row["had_project"]),
         role, bool(row["must_change_password"]), bool(row["files_confirm"]), bool(row["chat_autostart"]),
-        bool(row["totp_secret"]),
+        bool(row["totp_secret"]), bool(row["vpn"]),
     )
 
 
@@ -381,6 +382,20 @@ def set_admin(actor: User, user_id: int, make_admin: bool) -> None:
     role = "admin" if make_admin else "user"
     with db.connect() as conn:
         conn.execute("UPDATE users SET role = ? WHERE id = ?", (role, target.id))
+
+
+def set_vpn(actor: User, user_id: int, allow: bool) -> None:
+    """Owner and superadmin allow or forbid an account to bring devices into the owner's VPN network (`vpn`). The owner is
+    always allowed and a superadmin can not change another superadmin."""
+    if not actor.is_system_admin:
+        raise PermissionError
+    target = get_by_id(user_id)
+    if target is None:
+        raise UserError("not_found")
+    if target.role == "owner" or (actor.role != "owner" and target.rank >= actor.rank):
+        raise PermissionError
+    with db.connect() as conn:
+        conn.execute("UPDATE users SET vpn = ? WHERE id = ?", (int(allow), target.id))
 
 
 def set_superadmin(actor: User, user_id: int, make: bool) -> None:

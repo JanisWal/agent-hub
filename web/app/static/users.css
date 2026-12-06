@@ -22,6 +22,7 @@
 .user-actions { display: flex; align-items: center; gap: 4px; flex-shrink: 0; }
 .user-actions .icon-button { background: none; border: 0; box-shadow: none; color: var(--muted); }
 .user-actions .icon-button:hover { color: var(--text); transform: none; }
+.user-actions .icon-button[aria-pressed="true"] { color: var(--accent); }
 .user-actions .icon-button[data-delete]:hover { color: var(--danger); }
 .user-actions .chip { justify-content: center; text-align: center; padding: 0; transition: opacity 0.25s; }
 .chip[data-admin], .slot-admin { width: 80px; }

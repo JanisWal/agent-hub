@@ -18,7 +18,7 @@ import threading
 import time
 import urllib.parse
 
-from . import broker, db, devices, hostjobs, vault
+from . import broker, db, devices, hostjobs, users, vault
 
 MAX_PER_USER = 10          # devices one account may bring in (the free plan counts them for the whole network)
 KEY_PAUSE = 30             # seconds between two keys for one device
@@ -34,7 +34,7 @@ _flushed = {"at": 0.0}
 
 
 class TailnetError(Exception):
-    """`code`: "off", "limit", "wait", "missing", "exists", "gone", "in_use", "busy", "rules", "tailnet_auth", "failed"
+    """`code`: "off", "not_allowed", "limit", "wait", "missing", "exists", "gone", "in_use", "busy", "rules", "tailnet_auth", "failed"
     or one of the broker's. With "rules", `rules` holds the lines the owner adds to his own rules first."""
 
     def __init__(self, code: str, rules: str = ""):
@@ -146,6 +146,9 @@ def start(user_id: int, device_id: int, now: float | None = None) -> str:
         raise TailnetError("gone")
     if who is None:
         raise TailnetError("off")
+    member = users.get_by_id(user_id)
+    if member is None or not (member.vpn or member.role == "owner"):
+        raise TailnetError("not_allowed")
     if devices.ts_count(user_id, except_id=device_id) >= MAX_PER_USER:
         raise TailnetError("limit")
     now = time.time() if now is None else now

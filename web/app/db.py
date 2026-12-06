@@ -421,6 +421,7 @@ NEW_COLUMNS = {
         "must_change_password": "INTEGER NOT NULL DEFAULT 0",
         "files_confirm": "INTEGER NOT NULL DEFAULT 1",    # does deleting a file ask first? (the trash circle of the file tile)
         "deleted_at": "INTEGER",                          # when the account was deleted; gone for good DELETED_DAYS later (users.py)
+        "vpn": "INTEGER NOT NULL DEFAULT 1",   # may connect devices through the owner's VPN network (tailnet.py); owner and superadmin set it
         "chat_autostart": "INTEGER NOT NULL DEFAULT 1",   # do pieces from the manager chat start without a yes? (account page)
         # the second factor (totp.py): the key of the app once it is on, the key of a setup not yet confirmed, and the
         # step of the last code taken (each code counts once)

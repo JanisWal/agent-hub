@@ -1,6 +1,6 @@
 """HTML of the user management block (owner and admins; it is part of the administration page, adminpage.py)
 and of the password page."""
-from . import i18n, ui
+from . import i18n, tailnet, ui
 from .icons import icon
 from .layout import esc, fill
 from .users import User, can_manage
@@ -96,7 +96,7 @@ def _switch(attr: str, label: str, text: str, on: bool, lang: str, off: bool = F
             f'{" tabindex=-1 aria-hidden=true" if off else ""}>{esc(i18n.t(lang, text))}</button>')
 
 
-def _row(actor: User, account: User, lang: str) -> str:
+def _row(actor: User, account: User, lang: str, vpn_shown: bool = False) -> str:
     """One account. Every action has a fixed place, so the columns line up from row to row:
     Superadmin (owner only), Admin, then crown or invitation link (never both: the crown needs a chosen password,
     the link a start password), key, trash. A place that does not apply stays empty."""
@@ -116,6 +116,8 @@ def _row(actor: User, account: User, lang: str) -> str:
             buttons.append('<span class="slot slot-admin"></span>')
     manage = can_manage(actor, account)
     slots = [
+        *([("data-vpn", "globe", "vpn_switch") if account.role != "owner" and (actor.role == "owner" or account.rank < actor.rank) else None]
+          if vpn_shown else []),
         ("data-owner", "crown", "owner_transfer") if actor.role == "owner" and account.role != "owner" and not account.must_change
         else ("data-invite", "link", "invite_resend") if manage and account.must_change else None,
         ("data-reset", "key", "reset_password") if manage else None,
@@ -127,8 +129,9 @@ def _row(actor: User, account: User, lang: str) -> str:
             continue
         attr, icon_name, label = slot
         text = esc(i18n.t(lang, label))
+        state = f' aria-pressed="{str(account.vpn).lower()}"' if attr == "data-vpn" else ""
         buttons.append(
-            f'<button class="icon-button" type="button" {attr} aria-label="{text}" title="{text}">{icon(icon_name)}</button>'
+            f'<button class="icon-button" type="button" {attr}{state} aria-label="{text}" title="{text}">{icon(icon_name)}</button>'
         )
     return (
         f'<div class="user-row" data-id="{account.id}" data-email="{esc(account.email)}" data-role="{account.role}" data-rank="{account.rank}">'
@@ -142,7 +145,8 @@ def _row(actor: User, account: User, lang: str) -> str:
 def render(actor: User, accounts: list[User]) -> str:
     """The user management block with its dialogs (a part of /admin)."""
     lang = actor.language
-    return fill(USERS, lang, ROWS="\n    ".join(_row(actor, account, lang) for account in accounts))
+    vpn_shown = tailnet.configured()   # the switch appears once a VPN network is set up
+    return fill(USERS, lang, ROWS="\n    ".join(_row(actor, account, lang, vpn_shown) for account in accounts))
 
 
 def password_page(user: User, error: str = "") -> str:
