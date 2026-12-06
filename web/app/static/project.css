@@ -1008,7 +1008,7 @@ button.p-ai.resting { color: var(--muted); text-decoration: line-through; text-d
 .root-req.closed { opacity: 0.7; }
 .root-dev { font-weight: 600; font-size: 0.85rem; }
 .root-req small { color: var(--muted); }
-.root-cmd { margin: 0; padding: 8px 10px; max-height: 9rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 0.8rem/1.4 ui-monospace, "JetBrains Mono", monospace; border-radius: var(--radius-button); border: var(--bw) solid var(--glass-border); }
+.root-cmd { margin: 0; padding: 8px 10px; max-height: 9rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 0.8rem/1.4 var(--font-mono); border-radius: var(--radius-button); border: var(--bw) solid var(--glass-border); }
 .root-actions { display: flex; gap: 8px; justify-content: flex-end; }
 .root-dev-row { display: flex; align-items: center; gap: 10px; }
 .root-dev-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
