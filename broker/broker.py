@@ -58,7 +58,7 @@ SHELL_IDLE = 2 * 3600                # a shell with neither input nor output is 
 SHELL_LOOK = 60                      # seconds between two looks at a quiet shell
 MAX_INPUT = 64 * 1024                # bytes of one piece of console input (the page sends small pieces)
 MAX_SHELLS = 4
-ERRORS = ("token", "bad", "target", "address_changed", "unreachable", "refused", "timeout", "timeout_running", "auth", "host_key_unknown",
+ERRORS = ("token", "bad", "target", "address_changed", "unreachable", "refused", "timeout", "auth", "host_key_unknown",
           "host_key_changed", "secret", "unsupported", "sudo", "busy", "not_allowed", "failed", "missing", "exists",
           "too_many", "tailnet_auth", "key_rejected", "root_user", "root_like", "binary", "too_big", "not_found", "ambiguous", "sudo_password")
 # The hub must not become a tool against other people's servers (the connection leaves from the owner's address):
@@ -651,7 +651,6 @@ AI_READ = 180000                    # bytes of a file one read returns (base64, 
 AI_ONCE = 180000                    # bytes one write may bring
 AI_WRITE = 2000000                  # bytes a file may have that is changed with edit
 AI_LIST = 400
-AI_STOP_WAIT = 5                    # seconds a command has to end after each signal at its time limit
 _ai_busy: set[int] = set()          # devices on which a command runs now: one at a time
 
 

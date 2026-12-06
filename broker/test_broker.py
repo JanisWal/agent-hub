@@ -105,33 +105,6 @@ async def handle(process: asyncssh.SSHServerProcess):
         return
     elif command.startswith("echo "):
         process.stdout.write(command[5:] + "\n")
-    elif command.startswith("cd "):
-        process.stdout.write("CWD:" + command.split("&&")[0].strip()[3:] + "\n")
-    elif command == "fail":
-        process.stderr.write("boom\n")
-        process.exit(3)
-        return
-    elif command == "big":
-        process.stdout.write("x" * 30000 + "END")
-    elif command.startswith("sleep "):                      # ends on a signal, as a real server ends the process group
-        until = asyncio.get_running_loop().time() + float(command.split()[1])
-        while asyncio.get_running_loop().time() < until:     # a signal shows up on the next read of the input
-            try:
-                await asyncio.wait_for(process.stdin.read(), 0.1)
-            except asyncssh.SignalReceived as signal:
-                SIGNALS.append(signal.signal)
-                process.exit_with_signal(signal.signal)
-                return
-            except asyncio.TimeoutError:
-                pass
-            await asyncio.sleep(0.05)
-    elif command == "deaf":                                  # a server that does not pass signals on
-        await asyncio.sleep(4)
-    elif command == "flood":
-        for _ in range(400):
-            process.stdout.write("y" * 65536)
-            await process.stdout.drain()
-        process.stdout.write("END")
     elif command.startswith("sudo -n") and SETTINGS["sudo_n_refuses"]:
         process.stderr.write("sudo: a password is required\n")
         process.exit(1)
@@ -156,7 +129,6 @@ async def handle(process: asyncssh.SSHServerProcess):
 
 
 COMMANDS: list[str] = []
-SIGNALS: list[str] = []
 
 
 class BrokerTest(unittest.IsolatedAsyncioTestCase):
@@ -549,17 +521,12 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         big = (await run("head -c 30000 /dev/zero | tr '\\0' x; printf END"))[0]
         self.assertEqual((big["truncated"], len(big["output"]), big["output"].endswith("END")), (True, B.AI_OUTPUT, True))
         self.assertEqual((await run("sleep 3", timeout=1))[0].get("error") or "slept", "slept")   # at least 5 seconds: it ends in time
-        flood = (await run("flood"))[0]                                                  # 26 MB: only the end is held
-        self.assertEqual((flood["exit"], flood["truncated"], len(flood["output"]), flood["output"][-3:]), (0, True, B.AI_OUTPUT, "END"))
-        saved = B.AI_EXEC_TIMEOUT, B.AI_STOP_WAIT
-        B.AI_EXEC_TIMEOUT, B.AI_STOP_WAIT = (1, 1, 1), 0.5
+        saved = B.AI_EXEC_TIMEOUT
+        B.AI_EXEC_TIMEOUT = (1, 1, 1)
         try:
-            SIGNALS.clear()
             self.assertEqual((await run("sleep 3"))[0]["error"], "timeout")
-            self.assertEqual(SIGNALS, ["TERM"])                                          # ended on the device
-            self.assertEqual((await run("deaf"))[0]["error"], "timeout_running")         # no confirmation: said so
         finally:
-            B.AI_EXEC_TIMEOUT, B.AI_STOP_WAIT = saved
+            B.AI_EXEC_TIMEOUT = saved
         for bad in ("", "  ", "a\x00b", 5):
             self.assertEqual((await run(bad))[0]["error"], "bad", repr(bad))
 

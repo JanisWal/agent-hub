@@ -31,7 +31,6 @@ MESSAGES = {   # what the AI is told for a code of the broker (information, plai
     "root_user": "The user on that device is root. You never work as root.",
     "root_like": "The user on that device has wide rights (Docker or sudo) and the owner has not agreed to give them to you.",
     "timeout": "The command took too long and was stopped.", "busy": "Another command is running on that device. Try again.",
-    "timeout_running": "The command took too long. The device did not confirm the stop, so it may still be running.",
     "unreachable": "The device is not reachable.", "refused": "The device refuses the connection.",
     "host_key_changed": "The device's host key changed. Tell the user.", "host_key_unknown": "The device's host key is not trusted yet.",
     "auth": "The device refused the key.", "missing": "No such file or folder.", "binary": "That is not a text file.",
