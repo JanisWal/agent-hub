@@ -323,7 +323,7 @@
   // Checks all required fields, shows messages, focuses the first bad one. True if all fine.
   function validate(form) {
     var first = null;
-    form.querySelectorAll("input[required]").forEach(function (input) {
+    form.querySelectorAll("input[required]:not(:disabled)").forEach(function (input) {   // a part that is off is not checked
       var text = problem(input);
       show(input, text);
       if (text && !first) first = input;

@@ -86,6 +86,14 @@ class TerminalLookTest(unittest.TestCase):
         self.assertIn("ResizeObserver", script)                       # the terminal follows its box and tells the device
 
 
+class ValidateTest(unittest.TestCase):
+    def test_a_part_of_a_form_that_is_off_is_never_checked(self):
+        """The Tailscale dialog switches the Headscale fields off (disabled, hidden): a required field there must not stop
+        the save without any message (core.js validate)."""
+        core = (Path(__file__).resolve().parent.parent / "app" / "static" / "core.js").read_text()
+        self.assertIn('querySelectorAll("input[required]:not(:disabled)")', core)
+
+
 class PasteTest(unittest.TestCase):
     def test_a_long_input_goes_in_pieces_that_fit_the_frames_of_the_relay(self):
         """devshell.js cuts a paste: even with every character escaped by JSON (six bytes), a piece sealed and in base64
