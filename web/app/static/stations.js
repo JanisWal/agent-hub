@@ -54,6 +54,7 @@
       panels[name].classList.add("appear");
       try { history.replaceState(null, "", "#" + name); } catch (e) {}
     }
+    delete document.documentElement.dataset.view;   // the board may be painted again (theme.js held it back)
     document.dispatchEvent(new CustomEvent("agenthub:view", { detail: name }));
   }
 

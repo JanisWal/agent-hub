@@ -94,6 +94,16 @@ class ValidateTest(unittest.TestCase):
         self.assertIn('querySelectorAll("input[required]:not(:disabled)")', core)
 
 
+class ReloadViewTest(unittest.TestCase):
+    def test_a_reload_on_another_view_never_paints_the_board_first(self):
+        """theme.js (before the first paint) notes the view of the address, project.css keeps the board back until
+        stations.js has shown that view and removes the note."""
+        app = Path(__file__).resolve().parent.parent / "app" / "static"
+        self.assertIn("documentElement.dataset.view = view", (app / "theme.js").read_text())
+        self.assertIn("html[data-view] .boardwrap:not([hidden]) { visibility: hidden; }", (app / "project.css").read_text())
+        self.assertIn("delete document.documentElement.dataset.view", (app / "stations.js").read_text())
+
+
 class PasteTest(unittest.TestCase):
     def test_a_long_input_goes_in_pieces_that_fit_the_frames_of_the_relay(self):
         """devshell.js cuts a paste: even with every character escaped by JSON (six bytes), a piece sealed and in base64

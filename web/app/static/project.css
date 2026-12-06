@@ -39,6 +39,7 @@ a.station:not(.active):hover { color: var(--text); }
 .station.off { opacity: 0.55; cursor: default; }
 
 /* ===== Board ===== */
+html[data-view] .boardwrap:not([hidden]) { visibility: hidden; }   /* until stations.js shows the view of the address */
 .boardwrap { min-width: 0; display: flex; flex-direction: column; gap: calc(var(--space) * 2.5); }
 .board { flex: 1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(var(--space) * 3); align-items: stretch; }
 .column { max-width: none; min-height: 260px; padding: 22px 22px 18px; border-radius: calc(28px * var(--round)); display: flex; flex-direction: column; gap: 14px; }
