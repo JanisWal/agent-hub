@@ -42,6 +42,10 @@ NAME.md that names them ("Continued in ..."), so the AI knows they exist without
 ordinary memory files that a package only names, like ARCHIVE.md; the AI opens one when it needs it, and each holds at
 most MAX_MEMORY, so <read> can show it whole. ARCHIVE.md continues the same way instead of refusing at MAX_ARCHIVE.
 The hub does it, no AI: nothing is summarised or ranked, so nothing can be lost on the way.
+When NAME.md has room again, the continuation comes back into it, part by part from the front (`_fold_back`), so a
+short NAME.md never points at a file that holds the main part. What the manager cuts away (a section dropped, or
+shortened to less than half) goes to ARCHIVE.md as it was (`_keep_cut`), unless it is still in the file or its
+continuation: shortening can lose nothing either.
 
 Versions: before a memory file is replaced (by the manager or by the user in the tile), its old
 text goes into `memory_versions` (at most MAX_VERSIONS per file). The user sees and restores them in the archive of
@@ -85,6 +89,11 @@ NOTE_ROOM = 300             # characters kept free at the top of a file for the 
 _NOTE = re.compile(r"\A> (?:Fortsetzung in|Continued in) [^\n]*\n+")   # that line, as the hub writes it
 NOTES = {"de": "> Fortsetzung in {names}. Nur bei Bedarf öffnen: dort steht der Rest dieser Datei, nichts ist gelöscht.",
          "en": "> Continued in {names}. Open only when needed: the rest of this file is there, nothing is deleted."}
+# What the manager cuts away is kept: a section he drops or shortens by at least SHRINK_MIN characters to less than half
+# goes to ARCHIVE.md as it was (`_keep_cut`). The versions of a file hold only the last MAX_VERSIONS.
+SHRINK_MIN = 1000
+CUT_NOTES = {"de": "Frühere Fassung von „{title}“ aus {name}, vom Manager gekürzt:",
+             "en": "Earlier text of \"{title}\" in {name}, shortened by the manager:"}
 _EDIT_TAG = re.compile(r"<memory-edit\s+file=\"([^\"<>]{1,80})\">(.*?)</memory-edit>", re.DOTALL)
 _CHANGE_TAG = re.compile(r"<section\s+title=\"([^\"<>]{1,120})\">(.*?)</section>|<append>(.*?)</append>", re.DOTALL)
 _HEADING = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t#]*$")
@@ -321,19 +330,92 @@ def _overflow(user_id: int, project_id: int, name: str, rest: str, author: str) 
 
 
 def _store(user_id: int, project_id: int, name: str, text: str, author: str) -> bool:
-    """Write a memory file the way the hub keeps it: what does not fit goes to the continuation files first (so a failure
-    loses nothing), the line that names them stays at the top of NAME.md."""
+    """Write a memory file the way the hub keeps it: what the manager cuts away goes to ARCHIVE.md first, what does not
+    fit goes to the continuation files (so a failure loses nothing), a continuation that fits again comes back, and the
+    line that names the continuation files stays at the top of NAME.md."""
     stem, _ = _stem(name)
-    head, rest = _split(_NOTE.sub("", text), MAX_MEMORY - NOTE_ROOM)
+    text = _NOTE.sub("", text)
+    head, rest = _split(text, MAX_MEMORY - NOTE_ROOM)
     try:
+        if author == "manager" and not _keep_cut(user_id, project_id, name, text):
+            return False
         if rest and not _overflow(user_id, project_id, name, rest, author):
             return False
         if not _write(user_id, project_id, name, head, author):
             return False
+        if not rest:
+            _fold_back(user_id, project_id, stem, author)
     except files.FileError:                    # a part the editor can not open (over files.TEXT_MAX)
         return False
     _refresh_note(user_id, project_id, stem)
     return True
+
+
+def _sections(text: str) -> list[tuple[str, str]]:
+    """(title, body) of every heading in the text, each body up to the next heading of any level."""
+    out, title, body = [], None, []
+    for line in text.split("\n"):
+        found = _HEADING.match(line)
+        if found:
+            if title is not None:
+                out.append((title, "\n".join(body).strip()))
+            title, body = found.group(2), []
+        elif title is not None:
+            body.append(line)
+    if title is not None:
+        out.append((title, "\n".join(body).strip()))
+    return out
+
+
+def _keep_cut(user_id: int, project_id: int, name: str, new: str) -> bool:
+    """Before the manager's new text of `name` replaces the old one: every old section he dropped, or shortened by at
+    least SHRINK_MIN characters to less than half, goes to ARCHIVE.md as it was. False if that could not be saved."""
+    with db.connect() as conn:
+        row = _find(conn, user_id, project_id, name)
+        found = conn.execute("SELECT u.language FROM users u JOIN projects p ON p.user_id = u.id WHERE p.id = ?",
+                             (project_id,)).fetchone()
+    old = _split(_NOTE.sub("", _read(user_id, row)), MAX_MEMORY - NOTE_ROOM)[0] if row is not None else ""   # what he saw
+    lang = found["language"] if found and found["language"] in CUT_NOTES else "de"
+    moved = "\n".join(_read(user_id, r) for r in _parts(user_id, project_id, _stem(name)[0]).values())
+    now = {_key(title): body for title, body in _sections(new)}
+    for title, body in _sections(old):
+        kept = now.get(_key(title), "")
+        if len(body) - len(kept) < SHRINK_MIN or len(kept) * 2 >= len(body) or body in new or body in moved:
+            continue
+        note = CUT_NOTES[lang].format(title=title.strip(), name=row["name"])
+        if not _append_archive(user_id, project_id, f"{note}\n\n{body}"):
+            return False
+    return True
+
+
+def _fold_back(user_id: int, project_id: int, stem: str, author: str) -> None:
+    """NAME.md has room again: the continuation comes back into it from the front, as much as fits with SHRINK_MIN to
+    spare (so the next small addition does not push it out again). A part that empties is removed and the parts behind
+    it move up a number. Each piece is written before it is removed, so a failure can only leave a copy."""
+    while True:
+        parts = _parts(user_id, project_id, stem)
+        with db.connect() as conn:
+            row = _find(conn, user_id, project_id, f"{stem}.md")
+        if not parts or row is None:
+            return
+        body = _NOTE.sub("", _read(user_id, row)).strip("\n")
+        numbers = sorted(parts)
+        first = _read(user_id, parts[numbers[0]]).strip("\n")
+        take, keep = _split(first, MAX_MEMORY - NOTE_ROOM - SHRINK_MIN - len(body) - 2)
+        if not take.strip() or (keep and not _HEADING.match(keep.split("\n", 1)[0])):
+            return                                 # nothing fits, or only part of a section: it stays where it is
+        if not _write(user_id, project_id, f"{stem}.md", (body + "\n\n" + take).strip("\n") + "\n", author):
+            return
+        if keep.strip():
+            _write(user_id, project_id, _part_name(stem, numbers[0]), keep, author)
+            return
+        for here, after in zip(numbers, numbers[1:]):
+            if not _write(user_id, project_id, _part_name(stem, here), _read(user_id, parts[after]), author):
+                return
+        last = parts[numbers[-1]]
+        _keep_version(project_id, last["name"], _read(user_id, last), author)
+        files.delete(user_id, last["id"])
+        files.purge(user_id, last["id"])
 
 
 def _refresh_note(user_id: int, project_id: int, stem: str) -> None:
