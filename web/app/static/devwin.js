@@ -54,6 +54,7 @@
   function fill() {
     var d = current;
     $("dw-name").textContent = d.name;
+    $("dw-root").hidden = !d.root_read;
     var row = document.querySelector('.device-row[data-id="' + d.id + '"] .device-tile');
     $("dw-icon").innerHTML = row ? row.innerHTML : "";
     var facts = $("dw-facts");
@@ -114,7 +115,7 @@
     });
   }
   window.DeviceWindow = { open: open };
-  win.addEventListener("close", function () { shell.close(); clearTimeout(stateTimer); current = null; granted = false; });
+  win.addEventListener("close", function () { if (asRoot) rootSend(false); setRoot(false); shell.close(); clearTimeout(stateTimer); current = null; granted = false; });
 
   // --- state and the three actions ----------------------------------------------------------------------------------
   function poll() {
@@ -348,7 +349,8 @@
     });
   });
   function guarded(answer) {
-    if (answer.http === 403 && answer.error === "grant") { granted = false; select(panel); return false; }
+    if (answer.http === 403 && answer.error === "grant") { setRoot(false); granted = false; select(panel); return false; }
+    if (answer.http === 403 && answer.error === "not_allowed") setRoot(false);
     if (!answer.ok) { status(err(answer.error)); return false; }
     return true;
   }
@@ -416,6 +418,47 @@
   }
   // The tree: folders known from the listings seen so far; a closed folder loads its folders when it is opened.
   var dirs = {}, subs = {}, opened = { "/": true };
+  // Reading as root (owner only): one switch. On, listing, opening and downloading go through sudo on the device,
+  // writing stays with the device's user. It ends with the window.
+  var asRoot = false, rootButton = $("dw-root");
+  function rootArg() { return asRoot ? "&root=1" : ""; }
+  function fileUrl(full) { return url("/files/get") + "?path=" + encodeURIComponent(full) + rootArg(); }
+  function setRoot(on) {
+    asRoot = on;
+    rootButton.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  function rootSend(on, password, wrapped) {
+    var body = new FormData();
+    if (on) { body.append("on", "1"); body.append("password", password); }
+    if (wrapped) body.append("wrapped", wrapped);
+    return UI.post(url("/root"), body);
+  }
+  function rootShow(on) {
+    setRoot(on);
+    dirs = {}; subs = {};
+    editorOpen(false);
+    status(t(on ? "rootOn" : "rootOff"));
+    listFiles(path);
+  }
+  rootButton.addEventListener("click", function () {
+    if (asRoot) { rootSend(false).then(function () { rootShow(false); }); return; }
+    var password = "";
+    UI.askPassword(t("rootTitle"), t("rootAsk"), function (typed) { password = typed; return rootSend(true, typed); }).then(function (answer) {
+      if (!answer) return;
+      if (answer.ok) { rootShow(true); return; }
+      if (answer.error !== "sudo") { guarded(answer); return; }
+      // sudo wants the password of the device's user: sealed here for the broker, kept nowhere else
+      UI.askPassword(t("rootSudoTitle"), t("rootSudo").replace("{user}", current.ssh_user), function (typed) {
+        return AgentHub.seal("/devices/sealkey", typed).then(function (sealed) {
+          return sealed.ok ? rootSend(true, password, JSON.stringify(sealed.wrapped)) : sealed;
+        });
+      }, t("rootSudoLabel").replace("{user}", current.ssh_user)).then(function (second) {
+        password = "";
+        if (!second) return;
+        if (second.ok) rootShow(true); else guarded(second);
+      });
+    });
+  });
   function remember(d) {
     dirs[d.path] = d.entries.filter(function (e) { return e.kind === "dir"; }).map(function (e) { return e.name; });
     d.entries.forEach(function (e) { if (typeof e.sub === "boolean") subs[join(d.path, e.name)] = e.sub; });   // folders in it?
@@ -460,7 +503,7 @@
       if (toggle.classList.contains("open")) { delete opened[where]; tree(); return; }
       opened[where] = true;
       if (dirs[where]) { tree(); return; }
-      getJSON(url("/files") + "?path=" + encodeURIComponent(where)).then(function (d) {
+      getJSON(url("/files") + "?path=" + encodeURIComponent(where) + rootArg()).then(function (d) {
         if (!guarded(d)) return;
         remember(d);
         tree();
@@ -509,7 +552,7 @@
     var text = document.createElement("a");
     text.className = "file-text";
     text.draggable = false;
-    text.href = e.kind === "dir" ? "#" : url("/files/get") + "?path=" + encodeURIComponent(join(path, e.name));
+    text.href = e.kind === "dir" ? "#" : fileUrl(join(path, e.name));
     var title = document.createElement("span");
     title.className = "check-title";
     title.textContent = e.name;
@@ -535,7 +578,7 @@
     return li;
   }
   function listFiles(where) {
-    getJSON(url("/files") + "?path=" + encodeURIComponent(where || ".")).then(function (d) {
+    getJSON(url("/files") + "?path=" + encodeURIComponent(where || ".") + rootArg()).then(function (d) {
       if (!guarded(d)) return;
       path = d.path;
       remember(d);
@@ -595,7 +638,7 @@
     if (!event.target.closest(".file-text, .file-tile")) return;
     if (li.dataset.kind !== "file") { event.preventDefault(); listFiles(full); return; }
     if (Number(li.dataset.size) <= 512 * 1024) { event.preventDefault(); openEditor(full); return; }
-    if (!event.target.closest(".file-text")) location.href = url("/files/get") + "?path=" + encodeURIComponent(full);
+    if (!event.target.closest(".file-text")) location.href = fileUrl(full);
   });
   // Dragging. A row moves onto a folder (a folder row, the tree or the path line). Files from the computer, also whole
   // folders, are uploaded: onto a folder into it, elsewhere into the open folder. A file dragged out of the window goes
@@ -609,7 +652,7 @@
     event.dataTransfer.effectAllowed = "copyMove";
     event.dataTransfer.setData(MOVE, moving);
     if (li.dataset.kind === "file") event.dataTransfer.setData("DownloadURL", "application/octet-stream:" + li.dataset.name + ":" +
-      location.origin + url("/files/get") + "?path=" + encodeURIComponent(moving));
+      location.origin + fileUrl(moving));
   });
   $("dw-files").addEventListener("dragend", function () { moving = ""; calm(); springTo(""); });
   var dropZone = win.querySelector(".dw-explorer");
@@ -727,9 +770,9 @@
   });
   function editorOpen(on) { show($("dw-editor"), on); show($("dw-fhead"), !on); show($("dw-fbody"), !on); }
   function openEditor(full) {
-    fileOp("read", { path: full }).then(function (answer) {
+    fileOp("read", asRoot ? { path: full, root: "1" } : { path: full }).then(function (answer) {
       if (!answer) return;
-      if (/\u0000/.test(answer.text)) { location.href = url("/files/get") + "?path=" + encodeURIComponent(full); return; }
+      if (/\u0000/.test(answer.text)) { location.href = fileUrl(full); return; }
       $("dw-editor-path").textContent = full;
       $("dw-editor-text").value = answer.text;
       editorOpen(true);

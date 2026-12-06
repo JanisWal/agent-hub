@@ -445,6 +445,38 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual(R.device_logs(FakeRequest("other-login"), d.id, "journal", user=self.user).status_code, 403)
         self.assertEqual(R.device_file_op(FakeRequest(), d.id, "chmod", user=self.user).status_code, 404)
 
+    def test_reading_as_root_is_the_owners_one_switch_and_leaves_a_trail(self):
+        d = self.ready()
+        devices.set_system(self.user.id, d.id, "debian", "Debian", True)
+        self.answers["ls"] = {"path": "/", "entries": []}
+        self.answers["read"] = {"text": "secret"}
+        admin = users.create_user("admin@example.com", "Aaaa!pass12", "admin")
+        R.device_grant(FakeRequest(), d.id, "Aaaa!pass12", user=self.user)
+        self.assertFalse(R.device_info(d.id, user=self.user)["device"]["root_read"])      # not the owner: no switch
+        self.assertEqual(R.device_root(FakeRequest(), d.id, "1", "Aaaa!pass12", "", user=self.user).status_code, 403)
+        with db.connect() as conn:
+            conn.execute("UPDATE users SET role = 'owner' WHERE id = ?", (self.user.id,))
+        owner = users.get_by_id(self.user.id)
+        self.assertTrue(R.device_info(d.id, user=owner)["device"]["root_read"])
+        self.assertEqual(R.device_files(FakeRequest(), d.id, "/", "1", user=owner).status_code, 403)     # not switched on
+        self.assertEqual(R.device_root(FakeRequest(), d.id, "1", "wrong", "", user=owner).status_code, 403)
+        self.assertNotIn("root", self.calls[-1][2] if self.calls else {})                 # nothing was tried
+        self.assertTrue(R.device_root(FakeRequest(), d.id, "1", "Aaaa!pass12", "", user=owner)["ok"])
+        self.calls.clear()
+        R.device_files(FakeRequest(), d.id, "/", "1", user=owner)
+        R.device_file_op(FakeRequest(), d.id, "read", "/etc/shadow", "", "", "1", user=owner)
+        self.assertEqual([(c[0], c[2].get("root")) for c in self.calls], [("ls", True), ("read", True)])
+        R.device_files(FakeRequest(), d.id, "/", "", user=owner)                          # without the mark: as before
+        R.device_file_op(FakeRequest(), d.id, "write", "/x", "", "t", "1", user=owner)    # writing never goes as root
+        R.device_file_op(FakeRequest(), d.id, "delete", "/x", "", "", "1", user=owner)
+        self.assertEqual([c[2].get("root") for c in self.calls[2:]], [None, None, None])
+        trail = [(h.action, h.result) for h in devices.history(owner.id, d.id)]
+        self.assertTrue({("file_root", "on"), ("file_root", "ls"), ("file_root", "read")} <= set(trail), trail)
+        self.assertEqual(R.device_files(FakeRequest("other"), d.id, "/", "1", user=owner).status_code, 403)   # another login
+        R.device_grant(FakeRequest(), d.id, "Aaaa!pass12", user=owner)                    # a new grant starts without root
+        self.assertEqual(R.device_files(FakeRequest(), d.id, "/", "1", user=owner).status_code, 403)
+        self.assertEqual(admin.role, "admin")
+
     def test_the_shell_socket_checks_the_origin(self):
         os.environ["HUB_BASE_URL"] = "https://hub.example.com"
         try:
