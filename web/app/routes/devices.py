@@ -173,9 +173,13 @@ def _info(device: devices.Device, lang: str) -> dict:
 
 
 @router.get("/devices/{device_id}/info")
-def device_info(device_id: int, user: users.User = Depends(api_user)):
+def device_info(request: Request, device_id: int, user: users.User = Depends(api_user)):
     device = devices.get(user.id, device_id)
-    return fail(404) if device is None else ok(device=dict(_info(device, user.language), root_read=_may_root(user, device)))
+    if device is None:
+        return fail(404)
+    key = (_session_key(request.cookies.get(COOKIE_NAME)), device_id)
+    on = _grants.get(key, 0) > time.time() and key in _roots   # reading as root stays on with the grant, window open or not
+    return ok(device=dict(_info(device, user.language), root_read=_may_root(user, device), root_on=on and _may_root(user, device)))
 
 
 @router.get("/devices/{device_id}/setup")

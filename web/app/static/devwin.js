@@ -55,6 +55,7 @@
     var d = current;
     $("dw-name").textContent = d.name;
     $("dw-root").hidden = !d.root_read;
+    setRoot(!!d.root_on);   // the server keeps it on until the owner switches it off (or the grant ends)
     var row = document.querySelector('.device-row[data-id="' + d.id + '"] .device-tile');
     $("dw-icon").innerHTML = row ? row.innerHTML : "";
     var facts = $("dw-facts");
@@ -115,7 +116,7 @@
     });
   }
   window.DeviceWindow = { open: open };
-  win.addEventListener("close", function () { if (asRoot) rootSend(false); setRoot(false); shell.close(); clearTimeout(stateTimer); current = null; granted = false; });
+  win.addEventListener("close", function () { setRoot(false); shell.close(); clearTimeout(stateTimer); current = null; granted = false; });
 
   // --- state and the three actions ----------------------------------------------------------------------------------
   function poll() {

@@ -223,9 +223,9 @@ class DevicesTest(unittest.TestCase):
         steps = dict(device_profiles.guide("debian", "pi", "ssh-ed25519 AAAAC3Nz agent-hub", "pi.local"))
         self.assertIn("ssh-ed25519 AAAAC3Nz agent-hub", steps["key"])
         self.assertIn("visudo -c", steps["sudoers"])
-        self.assertEqual(steps["user"], 'sudo adduser --disabled-password --gecos "" pi')   # no question on the device
-        self.assertEqual(dict(device_profiles.guide("fedora", "pi", "", "x"))["user"], "sudo useradd -m pi")
-        self.assertEqual(dict(device_profiles.guide("alpine", "pi", "", "x"))["user"], "sudo adduser -D pi")
+        self.assertEqual(steps["user"], 'sudo adduser --disabled-password --gecos "" pi && sudo chmod 700 /home/pi')   # no question on the device
+        self.assertEqual(dict(device_profiles.guide("fedora", "pi", "", "x"))["user"], "sudo useradd -m pi && sudo chmod 700 /home/pi")
+        self.assertEqual(dict(device_profiles.guide("alpine", "pi", "", "x"))["user"], "sudo adduser -D pi && sudo chmod 700 /home/pi")
         self.assertEqual(dict(device_profiles.guide("macos", "pi", "", "x"))["user"], "")
         self.assertIn("DPkg::Lock::Timeout", device_profiles.COMFORT_APT)          # waits for a device updating itself
         self.assertEqual(dict(device_profiles.guide("debian", "pi", "ssh-ed25519 AA; rm -rf /", "x"))["key"], "")   # no odd keys
@@ -252,7 +252,7 @@ class DevicesTest(unittest.TestCase):
         self.assertTrue(created["ok"])
         bad = R.create_device(self.project.id, "", "heater.local", "", "", "other", "", user=self.user)
         self.assertEqual((bad.status_code, bad.body), (400, b'{"ok":false,"error":"name"}'))
-        info = R.device_info(created["id"], user=self.user)["device"]
+        info = R.device_info(FakeRequest(), created["id"], user=self.user)["device"]
         self.assertTrue(info["has_key"])
         self.assertNotIn("topsecret", str(info))
         self.assertNotIn(self.stored(created["id"]), str(info))
@@ -416,7 +416,7 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual(R.device_ai_shell(FakeRequest(), d.id, "1", "nope", user=self.user).status_code, 403)
         self.assertEqual(devices.get(self.user.id, d.id).ai_shell, 0)
         self.assertTrue(R.device_ai_shell(FakeRequest(), d.id, "1", "Aaaa!pass12", user=self.user)["ok"])
-        self.assertEqual(R.device_info(d.id, user=self.user)["device"]["ai_shell"], 1)
+        self.assertEqual(R.device_info(FakeRequest(), d.id, user=self.user)["device"]["ai_shell"], 1)
         self.assertTrue(R.device_ai_shell(FakeRequest(), d.id, "0", "", user=self.user)["ok"])
         self.assertEqual(R.device_ai_shell(FakeRequest(), d.id, "2", "Aaaa!pass12", user=self.user).status_code, 400)   # plain user: no "wide" yes
         self.assertEqual(R.device_ai_shell(FakeRequest(), d.id, "9", "Aaaa!pass12", user=self.user).status_code, 400)
@@ -463,16 +463,19 @@ class DevicesTest(unittest.TestCase):
         self.answers["read"] = {"text": "secret"}
         admin = users.create_user("admin@example.com", "Aaaa!pass12", "admin")
         R.device_grant(FakeRequest(), d.id, "Aaaa!pass12", user=self.user)
-        self.assertFalse(R.device_info(d.id, user=self.user)["device"]["root_read"])      # not the owner: no switch
+        self.assertFalse(R.device_info(FakeRequest(), d.id, user=self.user)["device"]["root_read"])      # not the owner: no switch
         self.assertEqual(R.device_root(FakeRequest(), d.id, "1", "Aaaa!pass12", "", user=self.user).status_code, 403)
         with db.connect() as conn:
             conn.execute("UPDATE users SET role = 'owner' WHERE id = ?", (self.user.id,))
         owner = users.get_by_id(self.user.id)
-        self.assertTrue(R.device_info(d.id, user=owner)["device"]["root_read"])
+        self.assertTrue(R.device_info(FakeRequest(), d.id, user=owner)["device"]["root_read"])
         self.assertEqual(R.device_files(FakeRequest(), d.id, "/", "1", user=owner).status_code, 403)     # not switched on
         self.assertEqual(R.device_root(FakeRequest(), d.id, "1", "wrong", "", user=owner).status_code, 403)
         self.assertNotIn("root", self.calls[-1][2] if self.calls else {})                 # nothing was tried
+        self.assertFalse(R.device_info(FakeRequest(), d.id, user=owner)["device"]["root_on"])
         self.assertTrue(R.device_root(FakeRequest(), d.id, "1", "Aaaa!pass12", "", user=owner)["ok"])
+        self.assertTrue(R.device_info(FakeRequest(), d.id, user=owner)["device"]["root_on"])   # a reopened window finds it on
+        self.assertFalse(R.device_info(FakeRequest("other"), d.id, user=owner)["device"]["root_on"])
         self.calls.clear()
         R.device_files(FakeRequest(), d.id, "/", "1", user=owner)
         R.device_file_op(FakeRequest(), d.id, "read", "/etc/shadow", "", "", "1", user=owner)
@@ -529,7 +532,7 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual(R.device_secret(d.id, "key", box, "", user=self.user).status_code, 400)
         self.assertTrue(R.device_secret(d.id, "password", "", "1", user=self.user)["ok"])
         self.assertEqual(self.stored(d.id, "pass_enc"), "")
-        self.assertNotIn("pw!", str(R.device_info(d.id, user=self.user)))
+        self.assertNotIn("pw!", str(R.device_info(FakeRequest(), d.id, user=self.user)))
 
     def test_a_dropped_picture_must_really_be_one(self):
         import base64

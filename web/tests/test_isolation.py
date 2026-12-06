@@ -7,6 +7,7 @@ import os
 import tempfile
 import types
 import unittest
+from types import SimpleNamespace
 import unittest.mock
 
 from fastapi import HTTPException
@@ -119,7 +120,7 @@ class IsolationTest(unittest.TestCase):
             self.assertFalse(devices.request_action(conn, self.b.id, self.project.id, "Roadster", "reboot"))
         devices.run_direct(self.b.id, range(1, 20))   # starting requests without asking: never somebody else's
         self.assertFalse(devices.set_ai(self.b.id, mine.id, ["reboot"], True, direct=True))
-        for call in (lambda: device_routes.device_info(mine.id, user=self.b),
+        for call in (lambda: device_routes.device_info(SimpleNamespace(cookies={}), mine.id, user=self.b),
                      lambda: device_routes.device_setup(mine.id, user=self.b),
                      lambda: device_routes.device_history(mine.id, user=self.b),
                      lambda: device_routes.device_hostkey(mine.id, user=self.b),

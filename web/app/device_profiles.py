@@ -390,21 +390,23 @@ FINGERPRINT_WINDOWS = ('Get-ChildItem "$env:ProgramData\\ssh\\ssh_host_*.pub" | 
 
 def add_user(family: str, user: str) -> str:
     """The command that makes the device's own user for the hub without a single question: no password (it signs in
-    with the server's key only, the rule for the buttons needs none), no name or room. Empty on macOS (the settings)."""
+    with the server's key only, the rule for the buttons needs none), no name or room, a home only it can read. Empty on macOS (the settings)."""
     if family == "macos":
         return ""
     if family == "alpine":
-        return f"sudo adduser -D {user}"
-    if family in ("fedora", "arch", "suse"):
-        return f"sudo useradd -m {user}"
-    return f'sudo adduser --disabled-password --gecos "" {user}'
+        make = f"sudo adduser -D {user}"
+    elif family in ("fedora", "arch", "suse"):
+        make = f"sudo useradd -m {user}"
+    else:
+        make = f'sudo adduser --disabled-password --gecos "" {user}'
+    return f"{make} && sudo chmod 700 /home/{user}"   # nobody else on the device reads in it
 
 
 def guide(family: str, user: str, public_key: str, hostname: str) -> list[tuple[str, str]]:
     """The steps of "set up on the device": (step, command) with the device's values put in; the step's text comes
     from i18n.py ("setup_<step>_<family>" or "setup_<step>"). An empty command means the step is text only."""
     profile = PROFILES.get(family) or PROFILES["debian"]
-    user = user if _USER.fullmatch(user or "") else "agenthub"
+    user = user if _USER.fullmatch(user or "") else "agent"
     key = public_key.strip() if re.fullmatch(r"ssh-[a-z0-9-]+ [A-Za-z0-9+/=]+( [\w@.-]*)?", public_key.strip() or "") else ""
     windows = family == "windows"
     steps = [("ssh_on", profile["ssh_on"])]
