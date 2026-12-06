@@ -27,7 +27,7 @@
     if (!button) return;
     button.disabled = true;
     fetch("/tasks/" + button.dataset.cancelTask + "/cancel", { method: "POST", credentials: "same-origin" })
-      .then(function () { return AgentHub.swap(parts(document.body.dataset.openView || "programmer").concat(["board", "board-state"])); })
+      .then(function () { return AgentHub.swap(parts(document.body.dataset.openView || "programmer").concat(["board", "board-state", "me-badge"])); })
       .catch(function () { AgentHub.reload(); });
   });
 

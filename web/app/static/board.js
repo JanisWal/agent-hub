@@ -16,7 +16,7 @@
       before[card.dataset.id] = card.getBoundingClientRect();
       if (card.querySelector(".card-title.open")) open[card.dataset.id] = true;
     });
-    return AgentHub.swap(["board", "board-state", "vault"]).then(function (fresh) {
+    return AgentHub.swap(["board", "board-state", "vault", "me-badge"]).then(function (fresh) {
       if (quietly && !fresh.changed.length) return;   // a look that found nothing new does nothing
       setView(currentView, false);
       refreshCounts();
