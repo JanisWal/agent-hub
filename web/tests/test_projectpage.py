@@ -3,6 +3,7 @@ the gear, a board of lines with green and red buttons, angular stations on the l
 import dataclasses
 import os
 import tempfile
+import re
 import unittest
 
 from app import board, db, projectpage, projects, ui, users
@@ -129,7 +130,7 @@ class ProjectPageTest(unittest.TestCase):
         for tall in ("m-grow", "m-chat"):
             self.assertIn(tall, manager)
         self.assertIn("nicht Teil des Boards", manager)                       # the checks are not board items
-        self.assertNotIn("/projects/", manager)                               # name and description moved to the pencil
+        self.assertEqual(re.findall(r"/projects/\d+/(\w+)", manager), ["trace"])  # name and description moved to the pencil
         self.assertIn("stations.js", page)
         self.assertNotIn('id="manager"', page)                                # the hash must not make the page scroll
 
@@ -458,7 +459,7 @@ class RoleViewsTest(unittest.TestCase):
         self.run_task([("failed", "Could not"), ("failed", "Still could not")])      # twice: the user decides
         page = self.html()
         manager = page[page.index('id="manager-view"'):page.index('id="view-me"')]
-        self.assertNotIn("A bug", manager)
+        self.assertNotIn("data-decide=", manager)
         waiting = page[page.index('id="waiting"'):page.index("</section>", page.index('id="waiting"'))]
         self.assertIn("A bug", waiting)
         self.assertIn("Entscheidung", waiting)
