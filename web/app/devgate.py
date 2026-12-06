@@ -21,6 +21,7 @@ from . import broker, db, devices, rootreq
 
 TICKET_AGE = 6 * 3600            # a ticket counts at most this long, whatever the run does
 PREFIX = "hubdev-"
+POLL = 2                         # seconds between two looks for the owner's answer to a root request
 ONCE = 180_000                   # bytes a write brings at most (= broker.AI_ONCE)
 _tickets: dict[str, dict] = {}   # sha256 of the ticket -> {"run", "user", "project", "until"}
 OPS = {"root": "ai_root", "exec": "ai_exec", "read": "ai_read", "write": "ai_write", "edit": "ai_edit", "ls": "ai_ls"}
@@ -144,8 +145,8 @@ def _root(who: dict, device_id: int, payload: dict, args: dict) -> tuple[int, di
         if waited >= rootreq.WAIT or resolve_run(who) is None:
             rootreq.finish(request, "expired")
             return 200, {"ok": False, "error": MESSAGES["root_late"], "code": "root_late"}
-        time.sleep(2)
-        waited += 2
+        time.sleep(POLL)
+        waited += POLL
     if rootreq.status(request) != "allowed":
         devices.log(device_id, who["user"], "ai_root", "refused", _detail("exec", {"command": command}), origin="ai")
         return 200, {"ok": False, "error": MESSAGES["root_refused"], "code": "root_refused"}
