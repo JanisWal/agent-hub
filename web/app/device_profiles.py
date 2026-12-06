@@ -129,11 +129,10 @@ MAC = {"linux": "cat /sys/class/net/$(ip route show default 2>/dev/null | awk '{
        "windows": "getmac /fo csv /nh"}
 _MAC_IN = re.compile(r"([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}")
 SUDO_TEST = "sudo -n true"
-# Reading as root in the explorer (owner only): the device's own SFTP server, started through sudo by the broker. Where
-# it lives differs by system; none found is exit 127. Not for Windows (no sudo).
+# Reading as root in the explorer (owner only): the device's own SFTP server in read-only mode, started by the root helper
+# below with a command the hub signed. Where it lives differs by system; none found is exit 127.
 ROOT_SFTP = ("sh -c 'for p in /usr/lib/openssh/sftp-server /usr/libexec/openssh/sftp-server /usr/lib/ssh/sftp-server "
-             "/usr/libexec/sftp-server; do [ -x \"$p\" ] && exec \"$p\"; done; exit 127'")
-ROOT_FAMILIES = ("debian", "fedora", "arch", "suse", "alpine", "macos")
+             "/usr/libexec/sftp-server; do [ -x \"$p\" ] && exec \"$p\" -R; done; exit 127'")   # -R: read only
 _SUDOERS_SPECIAL = re.compile(r"([\\,:=!@()])")
 _USER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}")
 
@@ -215,8 +214,17 @@ ROOT_SIGN_AGE = 300          # seconds a signed request stays valid at most
 ROOT_HELPER_TEXT = r'''#!/usr/bin/python3
 import hmac, hashlib, json, os, sys, time
 KEY, USED, AGE = "%(key)s", "%(used)s", %(age)d
+def line():
+    # one line from the raw input, nothing more: what follows belongs to the command (an SFTP session)
+    data = b""
+    while len(data) < 70000:
+        c = os.read(0, 1)
+        if not c or c == b"\n":
+            break
+        data += c
+    return data.decode()
 try:
-    request = json.loads(sys.stdin.read(70000))
+    request = json.loads(line())
     device, number, until, command, given = request["d"], request["n"], int(request["e"]), request["c"], request["m"]
     assert all(isinstance(v, str) for v in (number, command, given)) and isinstance(device, int)
     key = open(KEY, "rb").read().strip()

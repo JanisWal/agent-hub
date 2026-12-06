@@ -679,24 +679,29 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await self.ask(op, self.ai(), origin="ai", **a))[0]["error"], "root_user", op)   # files are guarded like commands
 
     async def root_server(self, **settings):
-        """A server whose sudo starts an SFTP server over the channel, like sudo sftp-server does (bytes, no encoding)."""
-        state = {"needs_password": True, "missing": False, **settings}
-        commands = []
+        """A device whose root helper starts an SFTP server over the channel after checking the signed line, like
+        `sudo -n helper` with the real helper would. Returns (device, commands, used numbers)."""
+        state = {"missing": False, "gone": False, **settings}
+        commands, used = [], set()
+        key = "k" * 40
         os.makedirs(os.path.join(self.tmp.name, "etc"), exist_ok=True)
         with open(os.path.join(self.tmp.name, "etc", "shadow"), "w") as f:
             f.write("root:x\n")
 
-        async def sudo(process):
+        async def helper(process):
             commands.append(process.command)
-            if process.command.startswith("sudo -n ") and state["needs_password"]:
+            if state["gone"]:
                 process.stderr.write(b"sudo: a password is required\n")
                 process.exit(1)
                 return
-            if process.command.startswith("sudo -k -S -p '' "):
-                if (await process.stdin.readline()).strip() != b"pw":
-                    process.stderr.write(b"Sorry, try again.\nsudo: 1 incorrect password attempt\n")
-                    process.exit(1)
-                    return
+            request = json.loads((await process.stdin.readline()).decode())
+            good = hmac.new(key.encode(), f"{request['d']}\n{request['n']}\n{request['e']}\n{request['c']}".encode(),
+                            "sha256").hexdigest()
+            if not hmac.compare_digest(good, request["m"]) or request["c"] != B.profiles.ROOT_SFTP or request["n"] in used:
+                process.stderr.write(b"agenthub-root: not signed\n")
+                process.exit(1)
+                return
+            used.add(request["n"])
             if state["missing"]:
                 process.exit(127)
                 return
@@ -704,39 +709,50 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
                                                 process.stdin, process.stdout, 3)
             process.exit(0)
         server = await asyncssh.create_server(
-            FakeServer, "127.0.0.1", 0, server_host_keys=[self.host_key], process_factory=sudo, encoding=None,
+            FakeServer, "127.0.0.1", 0, server_host_keys=[self.host_key], process_factory=helper, encoding=None,
             authorized_client_keys=asyncssh.import_authorized_keys(self.client_key.export_public_key().decode()))
         self.addCleanup(server.close)
-        return self.device(port=server.sockets[0].getsockname()[1]), commands
+        device = self.device(port=server.sockets[0].getsockname()[1], root_key=B.seal(key))
+        return device, commands, used
 
-    async def test_the_owner_reads_as_root_with_the_sudo_password_and_it_never_reaches_a_command_line(self):
-        device, commands = await self.root_server()
-        answer = (await self.ask("ls", device, path="/etc", root=True, wrapped=await self.wrapped("pw")))[0]
+    async def test_the_owner_reads_as_root_through_the_helper_with_no_password_anywhere(self):
+        device, commands, used = await self.root_server()
+        answer = (await self.ask("ls", device, path="/etc", root=True))[0]
         self.assertTrue(answer["ok"], answer)
         self.assertEqual([e["name"] for e in answer["entries"]], ["shadow"])
-        read = (await self.ask("read", device, path="/etc/shadow", root=True, wrapped=await self.wrapped("pw")))[0]
+        read = (await self.ask("read", device, path="/etc/shadow", root=True))[0]
         self.assertEqual(read["text"], "root:x\n")
-        self.assertTrue(all(B.profiles.ROOT_SFTP in c for c in commands))                 # only the profile's command
-        self.assertFalse(any("pw" in c for c in commands))
-        self.assertTrue(commands[1].startswith("sudo -k -S"))                            # -n first, then the password
-
-    async def test_reading_as_root_without_a_password_where_sudo_allows_it(self):
-        device, commands = await self.root_server(needs_password=False)
-        self.assertTrue((await self.ask("ls", device, path="/", root=True))[0]["ok"])
-        self.assertEqual(len(commands), 1)                                               # no password was needed or sent
+        self.assertEqual(set(commands), {"sudo -n " + B.profiles.ROOT_HELPER})            # only the helper, never a password
+        self.assertEqual(len(used), 2)                                                    # every use signed on its own
+        self.assertIn(" -R", B.profiles.ROOT_SFTP)                                        # the SFTP server is read only
 
     async def test_reading_as_root_says_what_is_missing_and_never_writes(self):
-        device, _ = await self.root_server()
-        self.assertEqual((await self.ask("ls", device, path="/", root=True))[0]["error"], "sudo")      # the page asks
-        self.assertEqual((await self.ask("ls", device, path="/", root=True, wrapped=await self.wrapped("typo")))[0]["error"],
-                         "sudo_password")
+        device, _, _ = await self.root_server()
         for op in ("write", "delete", "rename", "mkdir", "put"):
             self.assertEqual((await self.ask(op, device, path="/etc/shadow", root=True, text="x", to="/y"))[0]["error"],
                              "not_allowed", op)
         self.assertEqual(open(os.path.join(self.tmp.name, "etc", "shadow")).read(), "root:x\n")
         self.assertEqual((await self.ask("ls", device, origin="ai", path="/", root=True))[0]["error"], "not_allowed")
-        missing, _ = await self.root_server(needs_password=False, missing=True)
+        self.assertEqual((await self.ask("ls", dict(device, root_key=""), path="/", root=True))[0]["error"], "root_off")
+        wrong = dict(device, root_key=B.seal("another key" * 4))
+        self.assertEqual((await self.ask("ls", wrong, path="/", root=True))[0]["error"], "failed")   # the device does not trust it
+        gone, _, _ = await self.root_server(gone=True)
+        self.assertEqual((await self.ask("ls", gone, path="/", root=True))[0]["error"], "root_off")  # helper or rule removed
+        missing, _, _ = await self.root_server(missing=True)
         self.assertEqual((await self.ask("ls", missing, path="/", root=True))[0]["error"], "unsupported")
+
+    def test_the_helper_hands_the_rest_of_its_input_to_the_command(self):
+        """An SFTP session needs the input after the signed line: the helper reads that one line and nothing more."""
+        folder = self.tmp.name
+        key = "s" * 40
+        open(os.path.join(folder, "key"), "w").write(key)
+        text = B.profiles.ROOT_HELPER_TEXT.replace(B.profiles.ROOT_KEY, os.path.join(folder, "key")).replace(
+            B.profiles.ROOT_USED, os.path.join(folder, "used", "used")).replace("#!/usr/bin/python3", "")
+        soon = int(time.time()) + 60
+        mac = hmac.new(key.encode(), f"1\nn9\n{soon}\ncat".encode(), "sha256").hexdigest()
+        line = json.dumps({"d": 1, "n": "n9", "e": soon, "c": "cat", "m": mac}).encode() + b"\n"
+        done = subprocess.run(["python3", "-c", text], input=line + b"\x00\x00sftp-bytes\n", capture_output=True)
+        self.assertEqual((done.returncode, done.stdout), (0, b"\x00\x00sftp-bytes\n"))
 
     async def helper_server(self):
         """A device with the root helper: the setup command is run as the real sudo would (password line, key line, then

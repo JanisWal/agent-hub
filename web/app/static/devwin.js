@@ -16,7 +16,7 @@
   var form = document.getElementById("dw-form");
   var current = null, panel = "shell", path = "", logSource = "journal";
   var granted = false, confirmAction = null;
-  var stateTimer = null;
+  var stateTimer = null, rootHint = "";
   var icons = document.getElementById("dw-icons").dataset;
 
   function $(id) { return document.getElementById(id); }
@@ -54,8 +54,7 @@
   function fill() {
     var d = current;
     $("dw-name").textContent = d.name;
-    $("dw-root").hidden = !d.root_read;
-    setRoot(!!d.root_on);   // the server keeps it on until the owner switches it off (or the grant ends)
+    rootHint = d.root_setup ? t("rootHint") : "";   // the owner has no root helper on this device yet
     var row = document.querySelector('.device-row[data-id="' + d.id + '"] .device-tile');
     $("dw-icon").innerHTML = row ? row.innerHTML : "";
     var facts = $("dw-facts");
@@ -116,7 +115,7 @@
     });
   }
   window.DeviceWindow = { open: open };
-  win.addEventListener("close", function () { setRoot(false); shell.close(); clearTimeout(stateTimer); current = null; granted = false; });
+  win.addEventListener("close", function () { shell.close(); clearTimeout(stateTimer); current = null; granted = false; });
 
   // --- state and the three actions ----------------------------------------------------------------------------------
   function poll() {
@@ -350,8 +349,7 @@
     });
   });
   function guarded(answer) {
-    if (answer.http === 403 && answer.error === "grant") { setRoot(false); granted = false; select(panel); return false; }
-    if (answer.http === 403 && answer.error === "not_allowed") setRoot(false);
+    if (answer.http === 403 && answer.error === "grant") { granted = false; select(panel); return false; }
     if (!answer.ok) { status(err(answer.error)); return false; }
     return true;
   }
@@ -419,47 +417,8 @@
   }
   // The tree: folders known from the listings seen so far; a closed folder loads its folders when it is opened.
   var dirs = {}, subs = {}, opened = { "/": true };
-  // Reading as root (owner only): one switch. On, listing, opening and downloading go through sudo on the device,
-  // writing stays with the device's user. It ends with the window.
-  var asRoot = false, rootButton = $("dw-root");
-  function rootArg() { return asRoot ? "&root=1" : ""; }
-  function fileUrl(full) { return url("/files/get") + "?path=" + encodeURIComponent(full) + rootArg(); }
-  function setRoot(on) {
-    asRoot = on;
-    rootButton.setAttribute("aria-pressed", on ? "true" : "false");
-  }
-  function rootSend(on, password, wrapped) {
-    var body = new FormData();
-    if (on) { body.append("on", "1"); body.append("password", password); }
-    if (wrapped) body.append("wrapped", wrapped);
-    return UI.post(url("/root"), body);
-  }
-  function rootShow(on) {
-    setRoot(on);
-    dirs = {}; subs = {};
-    editorOpen(false);
-    status(t(on ? "rootOn" : "rootOff"));
-    listFiles(path);
-  }
-  rootButton.addEventListener("click", function () {
-    if (asRoot) { rootSend(false).then(function () { rootShow(false); }); return; }
-    var password = "";
-    UI.askPassword(t("rootTitle"), t("rootAsk"), function (typed) { password = typed; return rootSend(true, typed); }).then(function (answer) {
-      if (!answer) return;
-      if (answer.ok) { rootShow(true); return; }
-      if (answer.error !== "sudo") { guarded(answer); return; }
-      // sudo wants the password of the device's user: sealed here for the broker, kept nowhere else
-      UI.askPassword(t("rootSudoTitle"), t("rootSudo").replace("{user}", current.ssh_user), function (typed) {
-        return AgentHub.seal("/devices/sealkey", typed).then(function (sealed) {
-          return sealed.ok ? rootSend(true, password, JSON.stringify(sealed.wrapped)) : sealed;
-        });
-      }, t("rootSudoLabel").replace("{user}", current.ssh_user)).then(function (second) {
-        password = "";
-        if (!second) return;
-        if (second.ok) rootShow(true); else guarded(second);
-      });
-    });
-  });
+  // The owner with the root helper on the device reads as root, decided by the server; without the helper a hint says so.
+  function fileUrl(full) { return url("/files/get") + "?path=" + encodeURIComponent(full); }
   function remember(d) {
     dirs[d.path] = d.entries.filter(function (e) { return e.kind === "dir"; }).map(function (e) { return e.name; });
     d.entries.forEach(function (e) { if (typeof e.sub === "boolean") subs[join(d.path, e.name)] = e.sub; });   // folders in it?
@@ -504,7 +463,7 @@
       if (toggle.classList.contains("open")) { delete opened[where]; tree(); return; }
       opened[where] = true;
       if (dirs[where]) { tree(); return; }
-      getJSON(url("/files") + "?path=" + encodeURIComponent(where) + rootArg()).then(function (d) {
+      getJSON(url("/files") + "?path=" + encodeURIComponent(where)).then(function (d) {
         if (!guarded(d)) return;
         remember(d);
         tree();
@@ -579,10 +538,11 @@
     return li;
   }
   function listFiles(where) {
-    getJSON(url("/files") + "?path=" + encodeURIComponent(where || ".") + rootArg()).then(function (d) {
+    getJSON(url("/files") + "?path=" + encodeURIComponent(where || ".")).then(function (d) {
       if (!guarded(d)) return;
       path = d.path;
       remember(d);
+      if (rootHint) { status(rootHint); rootHint = ""; }   // once per opened window
       var acc = "";                     // a folder opened elsewhere opens its way in the tree
       path.split("/").filter(Boolean).forEach(function (part) { acc += "/" + part; opened[parent(acc)] = true; });
       crumbs();
@@ -771,7 +731,7 @@
   });
   function editorOpen(on) { show($("dw-editor"), on); show($("dw-fhead"), !on); show($("dw-fbody"), !on); }
   function openEditor(full) {
-    fileOp("read", asRoot ? { path: full, root: "1" } : { path: full }).then(function (answer) {
+    fileOp("read", { path: full }).then(function (answer) {
       if (!answer) return;
       if (/\u0000/.test(answer.text)) { location.href = fileUrl(full); return; }
       $("dw-editor-path").textContent = full;

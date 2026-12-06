@@ -316,7 +316,7 @@ def payload(user_id: int, device_id: int, origin: str = "human") -> dict | None:
             "pinned_ip": row["pinned_ip"], "lan_ok": bool(row["home"]), "family": row["os_family"],
             "ai_password": bool(row["ai_password"]), "ts_ip": row["ts_ip"],
             "ai_shell": origin == "ai" and row["ai_shell"] >= 1, "ai_shell_wide": origin == "ai" and row["ai_shell"] == 2,
-            "ai_direct": origin == "ai" and bool(row["ai_direct"]), "root_key": row["root_key"] if origin == "ai" else ""}
+            "ai_direct": origin == "ai" and bool(row["ai_direct"]), "root_key": row["root_key"]}
 
 
 # --- the owner's Tailscale network (tailnet.py): what a device carries of it. Only the hub writes these. --------------

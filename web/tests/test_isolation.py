@@ -120,7 +120,7 @@ class IsolationTest(unittest.TestCase):
             self.assertFalse(devices.request_action(conn, self.b.id, self.project.id, "Roadster", "reboot"))
         devices.run_direct(self.b.id, range(1, 20))   # starting requests without asking: never somebody else's
         self.assertFalse(devices.set_ai(self.b.id, mine.id, ["reboot"], True, direct=True))
-        for call in (lambda: device_routes.device_info(SimpleNamespace(cookies={}), mine.id, user=self.b),
+        for call in (lambda: device_routes.device_info(mine.id, user=self.b),
                      lambda: device_routes.device_setup(mine.id, user=self.b),
                      lambda: device_routes.device_history(mine.id, user=self.b),
                      lambda: device_routes.device_hostkey(mine.id, user=self.b),
@@ -129,7 +129,7 @@ class IsolationTest(unittest.TestCase):
                      lambda: device_routes.device_ai_shell(__import__("types").SimpleNamespace(cookies={"session": "x"}, headers={}, client=__import__("types").SimpleNamespace(host="10.0.0.9")), mine.id, "0", "", user=self.b),
                      lambda: device_routes.device_comfort(mine.id, "", user=self.b),
                      lambda: device_routes.device_granted(__import__("types").SimpleNamespace(cookies={"session": "x"}), mine.id, user=self.b),
-                     lambda: device_routes.device_root(__import__("types").SimpleNamespace(cookies={"session": "x"}), mine.id, "1", "x", "", user=self.b),
+                     lambda: device_routes.device_ai_root(__import__("types").SimpleNamespace(cookies={"session": "x"}), mine.id, "remove", "x", "", user=self.b),
                      lambda: device_routes.device_setup_key(mine.id, "{}", user=self.b),
                      lambda: device_routes.device_state(mine.id, user=self.b),
                      lambda: device_routes.device_ai(mine.id, ["reboot"], "1", user=self.b),

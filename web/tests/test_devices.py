@@ -252,7 +252,7 @@ class DevicesTest(unittest.TestCase):
         self.assertTrue(created["ok"])
         bad = R.create_device(self.project.id, "", "heater.local", "", "", "other", "", user=self.user)
         self.assertEqual((bad.status_code, bad.body), (400, b'{"ok":false,"error":"name"}'))
-        info = R.device_info(FakeRequest(), created["id"], user=self.user)["device"]
+        info = R.device_info(created["id"], user=self.user)["device"]
         self.assertTrue(info["has_key"])
         self.assertNotIn("topsecret", str(info))
         self.assertNotIn(self.stored(created["id"]), str(info))
@@ -416,7 +416,7 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual(R.device_ai_shell(FakeRequest(), d.id, "1", "nope", user=self.user).status_code, 403)
         self.assertEqual(devices.get(self.user.id, d.id).ai_shell, 0)
         self.assertTrue(R.device_ai_shell(FakeRequest(), d.id, "1", "Aaaa!pass12", user=self.user)["ok"])
-        self.assertEqual(R.device_info(FakeRequest(), d.id, user=self.user)["device"]["ai_shell"], 1)
+        self.assertEqual(R.device_info(d.id, user=self.user)["device"]["ai_shell"], 1)
         self.assertTrue(R.device_ai_shell(FakeRequest(), d.id, "0", "", user=self.user)["ok"])
         self.assertEqual(R.device_ai_shell(FakeRequest(), d.id, "2", "Aaaa!pass12", user=self.user).status_code, 400)   # plain user: no "wide" yes
         self.assertEqual(R.device_ai_shell(FakeRequest(), d.id, "9", "Aaaa!pass12", user=self.user).status_code, 400)
@@ -456,40 +456,35 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual(R.device_logs(FakeRequest("other-login"), d.id, "journal", user=self.user).status_code, 403)
         self.assertEqual(R.device_file_op(FakeRequest(), d.id, "chmod", user=self.user).status_code, 404)
 
-    def test_reading_as_root_is_the_owners_one_switch_and_leaves_a_trail(self):
+    def test_the_owner_reads_as_root_through_the_helper_and_it_leaves_a_trail(self):
         d = self.ready()
         devices.set_system(self.user.id, d.id, "debian", "Debian", True)
         self.answers["ls"] = {"path": "/", "entries": []}
         self.answers["read"] = {"text": "secret"}
-        admin = users.create_user("admin@example.com", "Aaaa!pass12", "admin")
         R.device_grant(FakeRequest(), d.id, "Aaaa!pass12", user=self.user)
-        self.assertFalse(R.device_info(FakeRequest(), d.id, user=self.user)["device"]["root_read"])      # not the owner: no switch
-        self.assertEqual(R.device_root(FakeRequest(), d.id, "1", "Aaaa!pass12", "", user=self.user).status_code, 403)
+        self.assertEqual(R.device_files(FakeRequest(), d.id, "/", user=self.user)["path"], "/")
+        self.assertNotIn("root", self.calls[-1][2])                                       # not the owner: as the user
         with db.connect() as conn:
             conn.execute("UPDATE users SET role = 'owner' WHERE id = ?", (self.user.id,))
         owner = users.get_by_id(self.user.id)
-        self.assertTrue(R.device_info(FakeRequest(), d.id, user=owner)["device"]["root_read"])
-        self.assertEqual(R.device_files(FakeRequest(), d.id, "/", "1", user=owner).status_code, 403)     # not switched on
-        self.assertEqual(R.device_root(FakeRequest(), d.id, "1", "wrong", "", user=owner).status_code, 403)
-        self.assertNotIn("root", self.calls[-1][2] if self.calls else {})                 # nothing was tried
-        self.assertFalse(R.device_info(FakeRequest(), d.id, user=owner)["device"]["root_on"])
-        self.assertTrue(R.device_root(FakeRequest(), d.id, "1", "Aaaa!pass12", "", user=owner)["ok"])
-        self.assertTrue(R.device_info(FakeRequest(), d.id, user=owner)["device"]["root_on"])   # a reopened window finds it on
-        self.assertFalse(R.device_info(FakeRequest("other"), d.id, user=owner)["device"]["root_on"])
+        info = R.device_info(d.id, user=owner)["device"]
+        self.assertEqual((info["root_read"], info["root_setup"]), (False, True))          # no helper yet: a hint
+        R.device_files(FakeRequest(), d.id, "/", user=owner)
+        self.assertNotIn("root", self.calls[-1][2])
+        devices.set_root(owner.id, d.id, "age:sealed")                                   # the helper is set up
+        info = R.device_info(d.id, user=owner)["device"]
+        self.assertEqual((info["root_read"], info["root_setup"]), (True, False))
         self.calls.clear()
-        R.device_files(FakeRequest(), d.id, "/", "1", user=owner)
-        R.device_file_op(FakeRequest(), d.id, "read", "/etc/shadow", "", "", "1", user=owner)
+        R.device_files(FakeRequest(), d.id, "/", user=owner)
+        R.device_file_op(FakeRequest(), d.id, "read", "/etc/shadow", "", "", user=owner)
         self.assertEqual([(c[0], c[2].get("root")) for c in self.calls], [("ls", True), ("read", True)])
-        R.device_files(FakeRequest(), d.id, "/", "", user=owner)                          # without the mark: as before
-        R.device_file_op(FakeRequest(), d.id, "write", "/x", "", "t", "1", user=owner)    # writing never goes as root
-        R.device_file_op(FakeRequest(), d.id, "delete", "/x", "", "", "1", user=owner)
-        self.assertEqual([c[2].get("root") for c in self.calls[2:]], [None, None, None])
+        self.calls.clear()
+        R.device_file_op(FakeRequest(), d.id, "write", "/x", "", "t", user=owner)         # writing never goes as root
+        R.device_file_op(FakeRequest(), d.id, "delete", "/x", "", "", user=owner)
+        self.assertEqual([c[2].get("root") for c in self.calls], [None, None])
         trail = [(h.action, h.result) for h in devices.history(owner.id, d.id)]
-        self.assertTrue({("file_root", "on"), ("file_root", "ls"), ("file_root", "read")} <= set(trail), trail)
-        self.assertEqual(R.device_files(FakeRequest("other"), d.id, "/", "1", user=owner).status_code, 403)   # another login
-        R.device_grant(FakeRequest(), d.id, "Aaaa!pass12", user=owner)                    # a new grant starts without root
-        self.assertEqual(R.device_files(FakeRequest(), d.id, "/", "1", user=owner).status_code, 403)
-        self.assertEqual(admin.role, "admin")
+        self.assertTrue({("file_root", "ls"), ("file_root", "read")} <= set(trail), trail)
+        self.assertEqual(R.device_files(FakeRequest("other"), d.id, "/", user=owner).status_code, 403)   # another login: no grant
 
     def test_the_shell_socket_checks_the_origin(self):
         os.environ["HUB_BASE_URL"] = "https://hub.example.com"
@@ -532,7 +527,7 @@ class DevicesTest(unittest.TestCase):
         self.assertEqual(R.device_secret(d.id, "key", box, "", user=self.user).status_code, 400)
         self.assertTrue(R.device_secret(d.id, "password", "", "1", user=self.user)["ok"])
         self.assertEqual(self.stored(d.id, "pass_enc"), "")
-        self.assertNotIn("pw!", str(R.device_info(FakeRequest(), d.id, user=self.user)))
+        self.assertNotIn("pw!", str(R.device_info(d.id, user=self.user)))
 
     def test_a_dropped_picture_must_really_be_one(self):
         import base64

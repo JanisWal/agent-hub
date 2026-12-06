@@ -33,7 +33,6 @@ ONLINE_CACHE = 45
 PENDING_KEYS = 600          # a read host key may be trusted within this time
 MAX_UPLOAD = 200 * 1024 * 1024
 _grants: dict[tuple[str, int], float] = {}
-_roots: dict[tuple[str, int], dict | None] = {}   # reading as root is on for (login, device): the sealed sudo password or None
 _online: dict[int, tuple[float, bool]] = {}
 _pending: dict[int, tuple[float, str, str, str]] = {}   # device -> (time, key, fingerprint, address)
 _seen_jobs: set[tuple[int, int]] = set()
@@ -60,7 +59,6 @@ def _granted(request_cookies, device_id: int) -> bool:
     now = time.time()
     if _grants.get(key, 0) < now:
         _grants.pop(key, None)
-        _roots.pop(key, None)              # reading as root ends with the grant
         return False
     _grants[key] = now + GRANT_SECONDS
     return True
@@ -173,13 +171,11 @@ def _info(device: devices.Device, lang: str) -> dict:
 
 
 @router.get("/devices/{device_id}/info")
-def device_info(request: Request, device_id: int, user: users.User = Depends(api_user)):
+def device_info(device_id: int, user: users.User = Depends(api_user)):
     device = devices.get(user.id, device_id)
     if device is None:
         return fail(404)
-    key = (_session_key(request.cookies.get(COOKIE_NAME)), device_id)
-    on = _grants.get(key, 0) > time.time() and key in _roots   # reading as root stays on with the grant, window open or not
-    return ok(device=dict(_info(device, user.language), root_read=_may_root(user, device), root_on=on and _may_root(user, device)))
+    return ok(device=dict(_info(device, user.language), root_read=_reads_as_root(user, device), root_setup=_may_root(user, device) and not device.root))
 
 
 @router.get("/devices/{device_id}/setup")
@@ -479,7 +475,6 @@ def device_grant(request: Request, device_id: int, password: str = Form(""), use
     refused = reauth(request, user, password)
     if refused is not None:
         return refused
-    _roots.pop((_session_key(request.cookies.get(COOKIE_NAME)), device_id), None)   # a new grant starts without root
     _grants[(_session_key(request.cookies.get(COOKIE_NAME)), device_id)] = time.time() + GRANT_SECONDS
     return ok(seconds=GRANT_SECONDS)
 
@@ -495,53 +490,36 @@ def _guarded(request: Request, user: users.User, device_id: int):
 
 
 # --- reading as root in the explorer (owner only) ------------------------------------------------------------------
-# One switch: on, the explorer lists, opens and downloads with root's rights (the device's sftp-server through sudo,
-# broker.ROOT_OPS); writing, moving and deleting stay with the device's user. Only the owner, only with the grant, every
-# use in the device's history. The AI never gets it (the broker's file operations are for humans only).
+# With the root helper on the device the owner's explorer lists, opens and downloads with root's rights: the device's
+# SFTP server in read-only mode, started by the helper with a command the hub signs for one use (broker._root_sftp), no
+# password anywhere. Writing, moving and deleting stay with the device's user. Every use is in the device's history. The
+# AI never gets it (the broker's file operations are for humans only).
 def _may_root(user: users.User, device: devices.Device) -> bool:
-    return user.role == "owner" and device.os_family in device_profiles.ROOT_FAMILIES
+    return user.role == "owner" and device.os_family in device_profiles.ROOT_HELPER_FAMILIES
 
 
-def _root_args(request: Request, user: users.User, device, root) -> dict | JSONResponse:
-    """The broker's arguments for reading as root, {} when it is off, or the answer when it may not be used."""
-    if _given(root, "") != "1":
-        return {}
-    key = (_session_key(request.cookies.get(COOKIE_NAME)), device.id)
-    if not _may_root(user, device) or key not in _roots:
-        return _bad("not_allowed", 403)
-    box = _roots[key]
-    return {"root": True, **({"wrapped": box} if box else {})}
+def _reads_as_root(user: users.User, device: devices.Device) -> bool:
+    return _may_root(user, device) and device.root
 
 
-@router.post("/devices/{device_id}/root")
-def device_root(request: Request, device_id: int, on: str = Form(""), password: str = Form(""), wrapped: str = Form(""),
-                user: users.User = Depends(api_user)):
-    """Switch reading as root on (with the user's own password; tried at once on "/", with the sudo password sealed in the
-    browser if sudo wants one: the answer "sudo" asks for it) or off."""
-    guarded = _guarded(request, user, device_id)
-    if isinstance(guarded, JSONResponse):
-        return guarded
-    device, payload = guarded
-    if not _may_root(user, device):
-        return _bad("not_allowed", 403)
-    key = (_session_key(request.cookies.get(COOKIE_NAME)), device_id)
-    if _given(on, "") != "1":
-        if _roots.pop(key, False) is not False:
-            devices.log(device_id, user.id, "file_root", "off")
-        return ok()
-    refused = reauth(request, user, _given(password, ""))
-    if refused:
-        return refused
-    given = _given(wrapped, "")
-    box = _box(given) if given else None
-    if given and box is None:
-        return _bad("bad")
-    answer = _broker("ls", payload, path="/", root=True, **({"wrapped": box} if box else {}))
-    if isinstance(answer, JSONResponse):
-        return answer
-    _roots[key] = box
-    devices.log(device_id, user.id, "file_root", "on")
-    return ok()
+def _read_files(op: str, user: users.User, device: devices.Device, payload: dict, **args):
+    """One reading call of the explorer: as root where the owner has the helper there, else as the device's user. A helper
+    that is gone (the broker says root_off) is forgotten and the call goes on as the user. Returns (answer, as_root)."""
+    if not _reads_as_root(user, device):
+        return _broker(op, payload, **args), False
+    answer = _broker(op, payload, root=True, **args)
+    if isinstance(answer, JSONResponse) and _error_of(answer) == "root_off":
+        devices.set_root(user.id, device.id, "")
+        devices.log(device.id, user.id, "root_remove", "gone")
+        return _broker(op, dict(payload, root_key=""), **args), False
+    return answer, True
+
+
+def _error_of(answer: JSONResponse) -> str:
+    try:
+        return json.loads(answer.body).get("error", "")
+    except ValueError:
+        return ""
 
 
 @router.post("/devices/{device_id}/ai-root")
@@ -602,14 +580,11 @@ def device_history(device_id: int, user: users.User = Depends(api_user)):
 
 
 @router.get("/devices/{device_id}/files")
-def device_files(request: Request, device_id: int, path: str = "", root: str = "", user: users.User = Depends(api_user)):
+def device_files(request: Request, device_id: int, path: str = "", user: users.User = Depends(api_user)):
     guarded = _guarded(request, user, device_id)
     if isinstance(guarded, JSONResponse):
         return guarded
-    as_root = _root_args(request, user, guarded[0], root)
-    if isinstance(as_root, JSONResponse):
-        return as_root
-    answer = _broker("ls", guarded[1], path=path or ".", **as_root)
+    answer, as_root = _read_files("ls", user, guarded[0], guarded[1], path=path or ".")
     if as_root and not isinstance(answer, JSONResponse):
         devices.log(device_id, user.id, "file_root", "ls", answer["path"][-200:])
     return answer if isinstance(answer, JSONResponse) else ok(path=answer["path"], entries=answer["entries"])
@@ -617,21 +592,19 @@ def device_files(request: Request, device_id: int, path: str = "", root: str = "
 
 @router.post("/devices/{device_id}/files/{op}")
 def device_file_op(request: Request, device_id: int, op: str, path: str = Form(""), to: str = Form(""),
-                   text: str = Form(""), root: str = Form(""), user: users.User = Depends(api_user)):
-    """rename, delete (a file or an empty folder), mkdir, read (a text file), write (a text file). With `root` only read."""
+                   text: str = Form(""), user: users.User = Depends(api_user)):
+    """rename, delete (a file or an empty folder), mkdir, read (a text file), write (a text file). Only reading may go as root."""
     if op not in ("rename", "delete", "mkdir", "read", "write"):
         return fail(404)
     guarded = _guarded(request, user, device_id)
     if isinstance(guarded, JSONResponse):
         return guarded
-    as_root = _root_args(request, user, guarded[0], root if op == "read" else "")
-    if isinstance(as_root, JSONResponse):
-        return as_root
-    if as_root:
-        answer = _broker("read", guarded[1], path=path, **as_root)
+    if op == "read":
+        answer, as_root = _read_files("read", user, guarded[0], guarded[1], path=path)
         if isinstance(answer, JSONResponse):
             return answer
-        devices.log(device_id, user.id, "file_root", "read", path[-200:])
+        if as_root:
+            devices.log(device_id, user.id, "file_root", "read", path[-200:])
         return ok(text=answer.get("text", ""))
     args = {"path": path}
     if op == "rename":
@@ -647,17 +620,22 @@ def device_file_op(request: Request, device_id: int, op: str, path: str = Form("
 
 
 @router.get("/devices/{device_id}/files/get")
-def device_file_get(request: Request, device_id: int, path: str = "", root: str = "",
-                    user: users.User = Depends(api_user)):
+def device_file_get(request: Request, device_id: int, path: str = "", user: users.User = Depends(api_user)):
     """Download a file of the device: it passes through the hub and is not stored here."""
     guarded = _guarded(request, user, device_id)
     if isinstance(guarded, JSONResponse):
         return guarded
-    as_root = _root_args(request, user, guarded[0], root)
-    if isinstance(as_root, JSONResponse):
-        return as_root
+    as_root = _reads_as_root(user, guarded[0])
     try:
-        first, lines = broker.stream("get", guarded[1], path=path, **as_root)
+        try:
+            first, lines = broker.stream("get", guarded[1], path=path, **({"root": True} if as_root else {}))
+        except broker.BrokerError as exc:
+            if not (as_root and exc.code == "root_off"):
+                raise
+            devices.set_root(user.id, device_id, "")
+            devices.log(device_id, user.id, "root_remove", "gone")
+            as_root = False
+            first, lines = broker.stream("get", dict(guarded[1], root_key=""), path=path)
     except broker.BrokerError as exc:
         return _bad(exc.code)
     devices.log(device_id, user.id, "file_root" if as_root else "file_get", "get" if as_root else "ok",

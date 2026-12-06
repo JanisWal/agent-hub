@@ -760,6 +760,17 @@ async def op_root_setup(device: dict, args: dict) -> dict:
     return {"key": seal(key)}
 
 
+def _sign(device: dict, command: str) -> bytes:
+    """The request line the device's helper verifies: one command, signed with the device's key for one use and a short
+    time. BrokerError("root_off") while the helper is not set up."""
+    if not device.get("root_key"):
+        raise BrokerError("root_off")
+    key = unseal(str(device["root_key"])).encode()
+    number, until, ident = secrets.token_hex(8), int(time.time()) + ROOT_WAIT, int(device.get("id") or 0)
+    mac = hmac.new(key, f"{ident}\n{number}\n{until}\n{command}".encode(), "sha256").hexdigest()
+    return json.dumps({"d": ident, "n": number, "e": until, "c": command, "m": mac}).encode() + b"\n"
+
+
 async def op_ai_root(device: dict, args: dict) -> dict:
     """One command of the AI as root: signed here with the device's key and handed to the helper on the device, which
     verifies it. The AI never sees the key or any password; without the helper (root_off) nothing runs."""
@@ -767,16 +778,11 @@ async def op_ai_root(device: dict, args: dict) -> dict:
     command = args.get("command")
     if not isinstance(command, str) or not command.strip() or len(command) > 20000 or "\x00" in command:
         raise BrokerError("bad")
-    if not device.get("root_key"):
-        raise BrokerError("root_off")
-    key = unseal(str(device["root_key"])).encode()
     try:
         seconds = max(AI_EXEC_TIMEOUT[1], min(int(args.get("timeout") or AI_EXEC_TIMEOUT[0]), AI_EXEC_TIMEOUT[2]))
     except (TypeError, ValueError):
         raise BrokerError("bad") from None
-    number, until, ident = secrets.token_hex(8), int(time.time()) + ROOT_WAIT, int(device.get("id") or 0)
-    mac = hmac.new(key, f"{ident}\n{number}\n{until}\n{command}".encode(), "sha256").hexdigest()
-    request = json.dumps({"d": ident, "n": number, "e": until, "c": command, "m": mac}).encode()
+    request, ident = _sign(device, command), int(device.get("id") or 0)
     if ident in _ai_busy:
         raise BrokerError("busy")
     _ai_busy.add(ident)
@@ -1017,55 +1023,38 @@ async def _mark_sub_folders(sftp, path: str, entries: list) -> None:
 ROOT_OPS = ("ls", "read", "get")      # reading as root: never writing, moving or deleting
 
 
-def _root_secret(args: dict) -> str:
-    """The sudo password the owner typed for reading as root, sealed in the browser for this broker ("" without one)."""
-    wrapped = args.get("wrapped")
-    if wrapped is None:
-        return ""
-    if not isinstance(wrapped, dict):
-        raise BrokerError("bad")
-    secret = open_from_browser(wrapped)
-    if not secret or len(secret) > 256 or any(c in secret for c in "\x00\r\n"):
-        raise BrokerError("bad")
-    return secret
-
-
-async def _root_sftp(conn, secret: str) -> asyncssh.SFTPClient:
-    """An SFTP session as root: the device's own sftp-server, started through sudo on a plain channel. asyncssh starts its
-    client on any channel; the arguments are the ones its own start_sftp_client passes (fixed version, Dockerfile).
-    First without a password (a sudo rule may allow it); then with the given one, -k so sudo always reads it from stdin
-    and never hands it on to the SFTP server."""
-    tries = [("sudo -n ", None)] + ([("sudo -k -S -p '' ", secret + "\n")] if secret else [])
-    said, status = "", None
-    for prefix, stdin in tries:
-        writer, reader, errors = await conn.open_session(command=prefix + profiles.ROOT_SFTP, encoding=None)
-        if stdin:
-            writer.write(stdin.encode())
+async def _root_sftp(conn, device: dict) -> asyncssh.SFTPClient:
+    """A read-only SFTP session as root: the device's own SFTP server (-R), started by the root helper only because the hub
+    signed exactly that command (one use). No password is involved. asyncssh starts its client on any channel; the
+    arguments are the ones its own start_sftp_client passes (fixed version, Dockerfile)."""
+    request = _sign(device, profiles.ROOT_SFTP)
+    writer, reader, errors = await conn.open_session(command="sudo -n " + profiles.ROOT_HELPER, encoding=None)
+    writer.write(request)
+    try:
+        return await asyncio.wait_for(asyncssh.sftp.start_sftp_client(
+            conn, conn._loop, conn._utf8_decode_errors, reader, writer, "utf-8", "strict", 3), CONNECT_TIMEOUT)
+    except (asyncssh.Error, OSError, asyncio.TimeoutError, TimeoutError):
         try:
-            return await asyncio.wait_for(asyncssh.sftp.start_sftp_client(
-                conn, conn._loop, conn._utf8_decode_errors, reader, writer, "utf-8", "strict", 3), CONNECT_TIMEOUT)
+            said = (await asyncio.wait_for(errors.read(), 2)).decode("utf-8", "replace")
         except (asyncssh.Error, OSError, asyncio.TimeoutError, TimeoutError):
-            try:
-                said = (await asyncio.wait_for(errors.read(), 2)).decode("utf-8", "replace")
-            except (asyncssh.Error, OSError, asyncio.TimeoutError, TimeoutError):
-                said = ""
-            status = writer.channel.get_exit_status()
-            writer.close()
-            if status == 127:
-                raise BrokerError("unsupported")   # no SFTP server where the profile looks
-    _sudo_check(said, secret)
-    raise BrokerError("sudo")
+            said = ""
+        status = writer.channel.get_exit_status()
+        writer.close()
+        if status == 127:
+            raise BrokerError("unsupported") from None   # no SFTP server where the profile looks
+        if _sudo_refused(said) or "No such file" in said:
+            raise BrokerError("root_off") from None      # the helper or its rule is gone
+        raise BrokerError("failed") from None
 
 
 async def op_files(op: str, device: dict, args: dict, reader, writer) -> dict | None:
     root = args.get("root") is True
     if root and op not in ROOT_OPS:
         raise BrokerError("not_allowed")
-    secret = _root_secret(args) if root else ""
     conn, password = await connect(device)
     async with conn:
         try:
-            sftp = await _root_sftp(conn, secret or password) if root else await conn.start_sftp_client()
+            sftp = await _root_sftp(conn, device) if root else await conn.start_sftp_client()
             async with sftp:
                 if op == "ls":
                     path = await sftp.realpath(args.get("path") or ".")
