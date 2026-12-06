@@ -803,9 +803,9 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(any("pw" in c for c in seen))                                   # never on a command line
         key = B.unseal(setup["key"])
         self.assertEqual(open(os.path.join(self.tmp.name, "key")).read(), key)
-        ai = self.ai(root_key=setup["key"])
+        ai = dict(device, ai_shell=True, root_key=setup["key"])
         answer = (await self.ask("ai_root", ai, origin="ai", command="echo as-root-$((6*7))"))[0]
-        self.assertEqual((answer["ok"], answer["exit"], answer["output"]), (True, 0, "as-root-42\n"), seen)
+        self.assertEqual((answer["ok"], answer["exit"], answer["output"]), (True, 0, "as-root-42\n"))
         # the AI as the user can call the helper but can not sign: other keys, other commands, replays and old requests fail
         mac = lambda k, n, e, c: hmac.new(k.encode(), f"1\n{n}\n{e}\n{c}".encode(), "sha256").hexdigest()
         soon = int(time.time()) + 60
@@ -834,7 +834,7 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
                          "not_allowed")                                                                    # a human's job only
         self.assertEqual((await self.ask("root_setup", dict(device, family="windows"), wrapped=await self.wrapped("pw")))[0]["error"],
                          "unsupported")
-        self.assertEqual((await self.ask("ai_root", self.ai(), origin="ai", command="id"))[0]["error"], "root_off")   # no helper yet
+        self.assertEqual((await self.ask("ai_root", dict(device, ai_shell=True), origin="ai", command="id"))[0]["error"], "root_off")   # no helper yet
         self.assertEqual((await self.ask("ai_root", self.ai(root_key="x"), command="id"))[0]["error"], "not_allowed")  # not as a human
         self.assertEqual((await self.ask("ai_root", dict(self.ai(root_key="x"), ai_shell=False), origin="ai", command="id"))[0]["error"],
                          "not_allowed")                                                                    # the device is not open for the AI
