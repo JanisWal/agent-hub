@@ -601,6 +601,7 @@ async def op_setup_key(device: dict, args: dict) -> dict:
     password = open_from_browser(wrapped)
     if not password or len(password) > 256 or any(c in password for c in "\x00\r\n"):
         raise BrokerError("bad")
+    spare = password if args.get("comfort") is True else ""   # kept only for the comfort run below, in this call
     key = asyncssh.generate_private_key("ssh-ed25519", comment="agent-hub")
     private = key.export_private_key("openssh").decode()
     public = key.export_public_key("openssh").decode().strip()
