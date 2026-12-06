@@ -315,7 +315,7 @@ def device_secret(device_id: int, kind: str = Form("key"), wrapped: str = Form("
 
 
 @router.post("/devices/{device_id}/setup-key")
-def device_setup_key(device_id: int, wrapped: str = Form(""), user: users.User = Depends(api_user)):
+def device_setup_key(device_id: int, wrapped: str = Form(""), comfort: str = Form(""), user: users.User = Depends(api_user)):
     """Set the login up with a password that is used once: the browser sealed it for the broker, which signs in, puts a
     new key on the device and checks it. Only the sealed private key and the public line come back; the password is
     neither stored nor logged. The host key must be trusted first."""
@@ -327,7 +327,7 @@ def device_setup_key(device_id: int, wrapped: str = Form(""), user: users.User =
         return _bad("bad")
     wants_comfort = _given(comfort, "") == "1"      # the console made comfortable in the same go, while the password is there
     answer = _broker("setup_key", payload, wrapped=box,
-                     **({"comfort": True, "key": _job_key(device_id)} if wants_comfort else {}))
+                     **({"comfort": True, "key": devices.job_key(device_id)} if wants_comfort else {}))
     if isinstance(answer, JSONResponse):
         devices.log(device_id, user.id, "setup_key", json.loads(answer.body).get("error", "failed"))
         return answer
@@ -351,7 +351,7 @@ def device_comfort(device_id: int, wrapped: str = Form(""), user: users.User = D
     box = _box(given) if given else None
     if given and box is None:
         return _bad("bad")
-    answer = _broker("comfort", payload, key=_job_key(device_id), **({"wrapped": box} if box else {}))
+    answer = _broker("comfort", payload, key=devices.job_key(device_id), **({"wrapped": box} if box else {}))
     if isinstance(answer, JSONResponse):
         devices.log(device_id, user.id, "comfort", json.loads(answer.body).get("error", "failed"))
         return answer
