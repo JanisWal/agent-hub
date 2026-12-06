@@ -997,17 +997,21 @@ def _kind(attrs) -> str:
 
 async def _mark_sub_folders(sftp, path: str, entries: list) -> None:
     """Whether a folder holds folders ("sub"), so the tree shows an arrow only where there is something to open. Only the
-    first folders within a short time; the others stay without the mark and keep their arrow."""
+    first folders and within a short time (all looked at together); the others stay without the mark and keep their arrow."""
     count, seconds = SUB_FOLDERS
-    until = time.monotonic() + seconds
-    for entry in [e for e in entries if e["kind"] == "dir"][:count]:
-        if time.monotonic() > until:
-            return
+
+    async def look(entry: dict) -> None:
         try:
             inside = await sftp.readdir(path.rstrip("/") + "/" + entry["name"])
         except (asyncssh.SFTPError, OSError):
-            continue
+            return
         entry["sub"] = any(n.filename not in (".", "..") and _kind(n.attrs) == "dir" for n in inside)
+
+    folders = [e for e in entries if e["kind"] == "dir"][:count]
+    if folders:
+        _, late = await asyncio.wait([asyncio.ensure_future(look(e)) for e in folders], timeout=seconds)
+        for task in late:
+            task.cancel()
 
 
 ROOT_OPS = ("ls", "read", "get")      # reading as root: never writing, moving or deleting
