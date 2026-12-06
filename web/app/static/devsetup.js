@@ -20,13 +20,16 @@
   function fail(code) { var e = $("wiz-error"); e.textContent = code ? UI.errorText(code, wiz) : ""; e.hidden = !code; }
   function state(id, text) { $(id).textContent = text || ""; }
 
+  var shellError = "";
   var shell = DeviceShell.create({
     box: $("wiz-term"),
     urls: { xterm: wiz.dataset.xterm, fit: wiz.dataset.xtermFit, unicode: wiz.dataset.xtermUnicode, css: wiz.dataset.xtermCss },
     family: function () { return DeviceShell.family($("wiz-family").value === "windows" ? "windows" : $("wiz-family").value === "macos" ? "macos" : "", device && device.kind); },
     notices: { secure: t("secureNote"), plain: t("plainNote") }, closedNote: t("shellClosed"),
     visible: function () { return wiz.open && !$("wiz-side").hidden; },
-    failed: function (code) { fail(code); }
+    failed: function (code) { shellError = code; fail(code); },
+    // Only the shell's own error goes: one that a step showed after it stays.
+    ready: function () { if (shellError && $("wiz-error").textContent === UI.errorText(shellError, wiz)) fail(""); shellError = ""; }
   });
 
   function visible() {   // the guide steps without a command or text for this system are left out
