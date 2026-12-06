@@ -80,6 +80,11 @@ class TailnetTest(unittest.TestCase):
         self.assertNotIn("tskey-api-of-the-owner", dump)
         self.assertNotIn("tskey-auth-1", dump)
 
+    def test_the_join_command_has_no_flag_for_routes_exit_nodes_or_tailscale_ssh(self):
+        command, _, _ = self.connect()
+        for flag in ("--advertise", "--accept-routes", "--exit-node", "--ssh", "--shields-up=false"):
+            self.assertNotIn(flag, command)
+
     def test_the_address_comes_from_the_hub_and_the_host_key_is_asked_anew(self):
         devices.trust_host(self.a.id, self.device.id, "ssh-ed25519 AAAA", "SHA256:x", "192.168.1.5")
         _, _, address = self.connect()

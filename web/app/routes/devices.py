@@ -540,6 +540,47 @@ def device_root(request: Request, device_id: int, on: str = Form(""), password: 
     return ok()
 
 
+@router.post("/devices/{device_id}/ai-root")
+def device_ai_root(request: Request, device_id: int, mode: str = Form(""), password: str = Form(""), wrapped: str = Form(""),
+                   user: users.User = Depends(api_user)):
+    """Root for the AI on this device (rootreq.py), the owner's choice: "setup" puts the helper on the device (the hub
+    password, and the sudo password sealed in the browser: the broker uses it once), "auto" lets the AI's requests run
+    without his yes (the hub password: it is a serious switch), "ask" is back to his yes for each, "remove" takes the
+    helper's key from the hub (the helper on the device is then useless)."""
+    guarded = _guarded(request, user, device_id)
+    if isinstance(guarded, JSONResponse):
+        return guarded
+    device, payload = guarded
+    if not _may_root(user, device):
+        return _bad("not_allowed", 403)
+    mode = _given(mode, "")
+    if mode in ("setup", "auto"):
+        refused = reauth(request, user, _given(password, ""))
+        if refused:
+            return refused
+    if mode == "setup":
+        box = _box(_given(wrapped, ""))
+        if box is None:
+            return _bad("bad")
+        answer = _broker("root_setup", payload, wrapped=box)
+        if isinstance(answer, JSONResponse):
+            devices.log(device_id, user.id, "root_setup", json.loads(answer.body).get("error", "failed"))
+            return answer
+        if not devices.set_root(user.id, device_id, answer.get("key", "")):
+            return _bad("failed")
+        devices.log(device_id, user.id, "root_setup", "ok")
+    elif mode in ("auto", "ask"):
+        if not devices.set_root(user.id, device_id, auto=mode == "auto"):
+            return _bad("bad")
+        devices.log(device_id, user.id, "root_auto", "on" if mode == "auto" else "off")
+    elif mode == "remove":
+        devices.set_root(user.id, device_id, "")
+        devices.log(device_id, user.id, "root_remove", "ok")
+    else:
+        return _bad("bad")
+    return ok()
+
+
 @router.get("/devices/{device_id}/logs")
 def device_logs(request: Request, device_id: int, source: str = "journal", user: users.User = Depends(api_user)):
     guarded = _guarded(request, user, device_id)

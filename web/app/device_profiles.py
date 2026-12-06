@@ -210,7 +210,7 @@ def sudoers(family: str, user: str) -> str:
 ROOT_HELPER = "/usr/local/sbin/agenthub-root"
 ROOT_KEY = "/etc/agenthub-root/key"
 ROOT_USED = "/var/lib/agenthub-root/used"
-ROOT_FAMILIES = ("debian", "linux")
+ROOT_HELPER_FAMILIES = ("debian", "fedora", "arch", "suse")   # Linux with sudoers.d and python3
 ROOT_SIGN_AGE = 300          # seconds a signed request stays valid at most
 ROOT_HELPER_TEXT = r'''#!/usr/bin/python3
 import hmac, hashlib, json, os, sys, time

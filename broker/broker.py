@@ -735,7 +735,7 @@ async def op_root_setup(device: dict, args: dict) -> dict:
     this call, lets sudo write the helper, a fresh signing key and the one sudoers rule that allows the helper. The key
     goes back sealed for the hub; the device keeps it readable for root only. Debian-family devices only."""
     secret = _root_secret(args)
-    if not secret or device.get("family") not in profiles.ROOT_FAMILIES:
+    if not secret or device.get("family") not in profiles.ROOT_HELPER_FAMILIES:
         raise BrokerError("bad" if not secret else "unsupported")
     command = profiles.root_setup_command(str(device.get("user") or ""))
     if not command:
