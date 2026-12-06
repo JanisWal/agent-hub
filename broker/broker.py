@@ -60,14 +60,14 @@ MAX_INPUT = 64 * 1024                # bytes of one piece of console input (the 
 MAX_SHELLS = 4
 ERRORS = ("token", "bad", "target", "address_changed", "unreachable", "refused", "timeout", "auth", "host_key_unknown",
           "host_key_changed", "secret", "unsupported", "sudo", "busy", "not_allowed", "failed", "missing", "exists",
-          "too_many", "tailnet_auth", "key_rejected", "root_user", "root_like", "binary", "too_big", "not_found", "ambiguous", "sudo_password")
+          "too_many", "tailnet_auth", "key_rejected", "root_user", "root_like", "binary", "too_big", "not_found", "ambiguous", "sudo_password", "root_off")
 # The hub must not become a tool against other people's servers (the connection leaves from the owner's address):
 BAD_LOGINS = (5, 600)       # failed logins at one address and port in 10 minutes, then it waits, for everybody
 PROBES = (30, 3600)         # new addresses a user may read a host key from in an hour
 _TRIES: dict[str, list[float]] = {}
 CGNAT = ipaddress.ip_network("100.64.0.0/10")   # Tailscale's addresses: closed like the home network
 HUMAN_ONLY = ("shell", "ls", "get", "put", "rename", "delete", "mkdir", "read", "write", "logs", "keygen", "test",
-              "browser_key", "reseal", "setup_key", "comfort", "ts_setup", "ts_key", "ts_find", "ts_remove")
+              "browser_key", "reseal", "setup_key", "root_setup", "comfort", "ts_setup", "ts_key", "ts_find", "ts_remove")
 
 JOBS: dict[str, dict] = {}
 _shells = {"open": 0}
@@ -727,12 +727,77 @@ async def op_ai_exec(device: dict, args: dict) -> dict:
     return {"exit": code, "output": text[-AI_OUTPUT:], "truncated": total > len(text[-AI_OUTPUT:].encode("utf-8"))}
 
 
-async def _ai_run(conn, command: str, seconds: int) -> tuple[int, bytes, int]:
+ROOT_WAIT = 120             # seconds a signed root request is valid (the helper refuses an older one)
+
+
+async def op_root_setup(device: dict, args: dict) -> dict:
+    """Put the root helper on the device (device_profiles.ROOT_*): the owner's sudo password, sealed in the browser for
+    this call, lets sudo write the helper, a fresh signing key and the one sudoers rule that allows the helper. The key
+    goes back sealed for the hub; the device keeps it readable for root only. Debian-family devices only."""
+    secret = _root_secret(args)
+    if not secret or device.get("family") not in profiles.ROOT_FAMILIES:
+        raise BrokerError("bad" if not secret else "unsupported")
+    command = profiles.root_setup_command(str(device.get("user") or ""))
+    if not command:
+        raise BrokerError("bad")
+    key = secrets.token_hex(32)
+    conn, _ = await connect(dict(device))
+    async with conn:
+        stdin = secret + "\n" + key + "\n" + profiles.ROOT_HELPER_TEXT
+        try:
+            done = await asyncio.wait_for(conn.run("sudo -k -S -p '' " + command, input=stdin, check=False), 60)
+        except (asyncio.TimeoutError, TimeoutError):
+            raise BrokerError("timeout") from None
+        out = (done.stdout or "") + (done.stderr or "")
+        _sudo_check(out, secret)
+        if done.exit_status == 42:
+            raise BrokerError("unsupported")             # no python3 for the helper
+        if done.exit_status != 0:
+            raise BrokerError("failed")
+        code, out = await run(conn, "sudo -n " + profiles.ROOT_HELPER + " </dev/null", "", 20)
+        if "agenthub-root: bad request" not in out:
+            raise BrokerError("failed")                  # the rule or the helper is not as written
+    return {"key": seal(key)}
+
+
+async def op_ai_root(device: dict, args: dict) -> dict:
+    """One command of the AI as root: signed here with the device's key and handed to the helper on the device, which
+    verifies it. The AI never sees the key or any password; without the helper (root_off) nothing runs."""
+    device = _ai_device(device)
+    command = args.get("command")
+    if not isinstance(command, str) or not command.strip() or len(command) > 20000 or "\x00" in command:
+        raise BrokerError("bad")
+    if not device.get("root_key"):
+        raise BrokerError("root_off")
+    key = unseal(str(device["root_key"])).encode()
+    try:
+        seconds = max(AI_EXEC_TIMEOUT[1], min(int(args.get("timeout") or AI_EXEC_TIMEOUT[0]), AI_EXEC_TIMEOUT[2]))
+    except (TypeError, ValueError):
+        raise BrokerError("bad") from None
+    number, until, ident = secrets.token_hex(8), int(time.time()) + ROOT_WAIT, int(device.get("id") or 0)
+    mac = hmac.new(key, f"{ident}\n{number}\n{until}\n{command}".encode(), "sha256").hexdigest()
+    request = json.dumps({"d": ident, "n": number, "e": until, "c": command, "m": mac}).encode()
+    if ident in _ai_busy:
+        raise BrokerError("busy")
+    _ai_busy.add(ident)
+    try:
+        conn, _ = await connect(device)
+        async with conn:
+            await _ai_guard(conn, device)
+            code, out, total = await _ai_run(conn, "sudo -n " + profiles.ROOT_HELPER, seconds, request)
+    finally:
+        _ai_busy.discard(ident)
+    text = out.decode("utf-8", "replace")
+    return {"exit": code, "output": text[-AI_OUTPUT:], "truncated": total > len(text[-AI_OUTPUT:].encode("utf-8"))}
+
+
+async def _ai_run(conn, command: str, seconds: int, stdin: bytes | None = None) -> tuple[int, bytes, int]:
     """Run one command of the AI: (exit code, the end of its output, how many bytes it printed in all). Output is read
     as it comes and only its last AI_KEEP bytes are kept. Past `seconds` its process group is killed on the device and
     BrokerError("timeout") follows."""
     process = await conn.create_process("exec sh -c " + shlex.quote(AI_WRAP) + " hub " + shlex.quote(command),
-                                        stdin=asyncssh.DEVNULL, encoding=None)
+                                        **({"input": stdin} if stdin is not None else {"stdin": asyncssh.DEVNULL}),
+                                        encoding=None)
     kept, total, leader, first = bytearray(), [0], [0], bytearray()
 
     def keep(data: bytes) -> None:
@@ -1230,9 +1295,9 @@ async def op_ts_remove(device: dict, args: dict) -> dict:
     return {}
 
 
-AI_OPS = {"ai_exec": op_ai_exec, "ai_read": op_ai_read, "ai_write": op_ai_write, "ai_edit": op_ai_edit, "ai_ls": op_ai_ls}
+AI_OPS = {"ai_root": op_ai_root, "ai_exec": op_ai_exec, "ai_read": op_ai_read, "ai_write": op_ai_write, "ai_edit": op_ai_edit, "ai_ls": op_ai_ls}
 SIMPLE = {**AI_OPS, "ts_setup": op_ts_setup, "ts_key": op_ts_key, "ts_find": op_ts_find, "ts_remove": op_ts_remove,
-          "browser_key": op_browser_key, "reseal": op_reseal, "setup_key": op_setup_key, "comfort": op_comfort, "hostkey": op_hostkey, "resolve": op_resolve, "online": op_online, "test": op_test, "start": op_start, "job": op_job,
+          "browser_key": op_browser_key, "reseal": op_reseal, "setup_key": op_setup_key, "root_setup": op_root_setup, "comfort": op_comfort, "hostkey": op_hostkey, "resolve": op_resolve, "online": op_online, "test": op_test, "start": op_start, "job": op_job,
           "logs": op_logs, "keygen": op_keygen}
 FILES = ("ls", "get", "put", "rename", "delete", "mkdir", "read", "write")
 

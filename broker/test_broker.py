@@ -3,9 +3,13 @@ password, the system test, actions as jobs, logs, files over SFTP, the shell, an
 Runs in the broker image: python -m unittest broker.test_broker"""
 import asyncio
 import base64
+import hmac
 import json
 import os
+import shlex
+import subprocess
 import tempfile
+import time
 import unittest
 
 import asyncssh
@@ -733,6 +737,113 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.ask("ls", device, origin="ai", path="/", root=True))[0]["error"], "not_allowed")
         missing, _ = await self.root_server(needs_password=False, missing=True)
         self.assertEqual((await self.ask("ls", missing, path="/", root=True))[0]["error"], "unsupported")
+
+    async def helper_server(self):
+        """A device with the root helper: the setup command is run as the real sudo would (password line, key line, then
+        the helper's text), the helper itself is the real one with its paths moved into the test folder."""
+        folder = self.tmp.name
+        paths = {B.profiles.ROOT_KEY: os.path.join(folder, "key"), B.profiles.ROOT_USED: os.path.join(folder, "used", "used")}
+        helper = os.path.join(folder, "helper.py")
+        seen = []
+
+        def helper_text():
+            text = open(helper).read()
+            for real, here in paths.items():
+                text = text.replace(real, here)
+            return text.replace("#!/usr/bin/python3", "")
+
+        async def run_helper(process, request: bytes):
+            done = await asyncio.create_subprocess_exec("python3", "-c", helper_text(), stdin=asyncio.subprocess.PIPE,
+                                                        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+            out, err = await done.communicate(request)
+            process.stdout.write((out + err).decode())
+            process.exit(done.returncode)
+
+        async def fake(process):
+            command = process.command or ""
+            seen.append(command)
+            if command == "id -u":
+                process.stdout.write("1000\n")
+            elif command == "id -nG":
+                process.stdout.write("pi\n")
+            elif command == "sudo -n -l" or command.endswith("sudo -n -l"):
+                process.stdout.write("User pi may run the following commands on box:\n    (ALL : ALL) ALL\n"
+                                     f"    (root) NOPASSWD: {B.profiles.ROOT_HELPER}\n")
+            elif command.endswith("sudo -n /usr/bin/true"):
+                process.exit(1)
+                return
+            elif command.startswith("sudo -k -S -p '' sh -c "):
+                if (await process.stdin.readline()).strip() != "pw":
+                    process.stderr.write("Sorry, try again.\nsudo: 1 incorrect password attempt\n")
+                    process.exit(1)
+                    return
+                key = (await process.stdin.readline()).rstrip("\n")
+                open(paths[B.profiles.ROOT_KEY], "w").write(key)
+                open(helper, "w").write(await process.stdin.read())
+            elif command.startswith("sudo -n " + B.profiles.ROOT_HELPER):
+                await run_helper(process, b"")
+                return
+            elif command.startswith("exec sh -c ") and "sudo -n " + B.profiles.ROOT_HELPER in command:
+                await run_helper(process, (await process.stdin.read()).encode())
+                return
+            elif command.startswith("exec sh -c "):
+                await really(process, command)
+                return
+            process.exit(0)
+        server = await asyncssh.create_server(
+            FakeServer, "127.0.0.1", 0, server_host_keys=[self.host_key], process_factory=fake,
+            authorized_client_keys=asyncssh.import_authorized_keys(self.client_key.export_public_key().decode()))
+        self.addCleanup(server.close)
+        return self.device(port=server.sockets[0].getsockname()[1]), seen
+
+    async def test_the_root_helper_is_set_up_with_the_password_and_runs_only_what_the_hub_signed(self):
+        device, seen = await self.helper_server()
+        setup = (await self.ask("root_setup", device, wrapped=await self.wrapped("pw")))[0]
+        self.assertTrue(setup["ok"], setup)
+        self.assertFalse(any("pw" in c for c in seen))                                   # never on a command line
+        key = B.unseal(setup["key"])
+        self.assertEqual(open(os.path.join(self.tmp.name, "key")).read(), key)
+        ai = self.ai(root_key=setup["key"])
+        answer = (await self.ask("ai_root", ai, origin="ai", command="echo as-root-$((6*7))"))[0]
+        self.assertEqual((answer["ok"], answer["exit"], answer["output"]), (True, 0, "as-root-42\n"))
+        # the AI as the user can call the helper but can not sign: other keys, other commands, replays and old requests fail
+        mac = lambda k, n, e, c: hmac.new(k.encode(), f"1\n{n}\n{e}\n{c}".encode(), "sha256").hexdigest()
+        soon = int(time.time()) + 60
+        helper = os.path.join(self.tmp.name, "helper.py")
+        text = open(helper).read().replace(B.profiles.ROOT_KEY, os.path.join(self.tmp.name, "key")).replace(
+            B.profiles.ROOT_USED, os.path.join(self.tmp.name, "used", "used")).replace("#!/usr/bin/python3", "")
+
+        def call(request: dict):
+            done = subprocess.run(["python3", "-c", text], input=json.dumps(request), capture_output=True, text=True)
+            return done.returncode, (done.stdout + done.stderr).strip()
+        wrong = {"d": 1, "n": "n1", "e": soon, "c": "echo pwned", "m": mac("not-the-key", "n1", soon, "echo pwned")}
+        self.assertEqual(call(wrong), (1, "agenthub-root: not signed"))
+        right = {"d": 1, "n": "n2", "e": soon, "c": "echo fine", "m": mac(key, "n2", soon, "echo fine")}
+        self.assertEqual(call(right), (0, "fine"))
+        self.assertEqual(call(right), (1, "agenthub-root: used already"))                # once only
+        other_command = dict(right, n="n3", m=mac(key, "n3", soon, "echo fine"), c="echo other")
+        self.assertEqual(call(other_command), (1, "agenthub-root: not signed"))           # the signature covers the command
+        old = {"d": 1, "n": "n4", "e": soon - 1000, "c": "echo x", "m": mac(key, "n4", soon - 1000, "echo x")}
+        self.assertEqual(call(old), (1, "agenthub-root: not signed"))                    # expired
+
+    async def test_root_setup_and_root_commands_have_their_conditions(self):
+        device, _ = await self.helper_server()
+        self.assertEqual((await self.ask("root_setup", device))[0]["error"], "bad")                       # no password
+        self.assertEqual((await self.ask("root_setup", device, wrapped=await self.wrapped("typo")))[0]["error"], "sudo_password")
+        self.assertEqual((await self.ask("root_setup", device, origin="ai", wrapped=await self.wrapped("pw")))[0]["error"],
+                         "not_allowed")                                                                    # a human's job only
+        self.assertEqual((await self.ask("root_setup", dict(device, family="windows"), wrapped=await self.wrapped("pw")))[0]["error"],
+                         "unsupported")
+        self.assertEqual((await self.ask("ai_root", self.ai(), origin="ai", command="id"))[0]["error"], "root_off")   # no helper yet
+        self.assertEqual((await self.ask("ai_root", self.ai(root_key="x"), command="id"))[0]["error"], "not_allowed")  # not as a human
+        self.assertEqual((await self.ask("ai_root", dict(self.ai(root_key="x"), ai_shell=False), origin="ai", command="id"))[0]["error"],
+                         "not_allowed")                                                                    # the device is not open for the AI
+
+    def test_a_sudo_rule_for_the_helper_alone_is_no_risk_for_the_ai_s_shell(self):
+        listing = ("User pi may run the following commands on box:\n    (ALL : ALL) ALL\n"
+                   f"    (root) NOPASSWD: {B.profiles.ROOT_HELPER}\n")
+        self.assertEqual(B.profiles.sudo_rights("debian", listing), "none")
+        self.assertEqual(B.profiles.sudo_rights("debian", listing + "    (root) NOPASSWD: /usr/bin/tee\n"), "wide")
 
     async def test_keygen_seals_the_private_part(self):
         answer = (await self.ask("keygen"))[0]
