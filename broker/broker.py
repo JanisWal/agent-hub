@@ -1023,14 +1023,27 @@ async def _mark_sub_folders(sftp, path: str, entries: list) -> None:
 ROOT_OPS = ("ls", "read", "get")      # reading as root: never writing, moving or deleting
 
 
+def _root_secret(args: dict) -> str:
+    """The sudo password the owner typed for the helper's setup, sealed in the browser for this broker ("" without one)."""
+    wrapped = args.get("wrapped")
+    if wrapped is None:
+        return ""
+    if not isinstance(wrapped, dict):
+        raise BrokerError("bad")
+    secret = open_from_browser(wrapped)
+    if not secret or len(secret) > 256 or any(c in secret for c in "\x00\r\n"):
+        raise BrokerError("bad")
+    return secret
+
+
 async def _root_sftp(conn, device: dict) -> asyncssh.SFTPClient:
     """A read-only SFTP session as root: the device's own SFTP server (-R), started by the root helper only because the hub
     signed exactly that command (one use). No password is involved. asyncssh starts its client on any channel; the
     arguments are the ones its own start_sftp_client passes (fixed version, Dockerfile)."""
     request = _sign(device, profiles.ROOT_SFTP)
     writer, reader, errors = await conn.open_session(command="sudo -n " + profiles.ROOT_HELPER, encoding=None)
-    writer.write(request)
     try:
+        writer.write(request)
         return await asyncio.wait_for(asyncssh.sftp.start_sftp_client(
             conn, conn._loop, conn._utf8_decode_errors, reader, writer, "utf-8", "strict", 3), CONNECT_TIMEOUT)
     except (asyncssh.Error, OSError, asyncio.TimeoutError, TimeoutError):
