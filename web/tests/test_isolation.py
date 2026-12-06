@@ -56,6 +56,19 @@ class IsolationTest(unittest.TestCase):
         self.assertIsNone(trace.report(self.b.id, self.project.id))
         self.assertEqual(chat_routes.run_report(self.project.id, self.b).status_code, 404)
 
+    def test_b_sees_and_decides_nothing_of_the_root_requests_of_a(self):
+        from app import rootreq
+        d = devices.create(self.a.id, self.project.id, "Server", "server.local")
+        with db.connect() as conn:
+            request = rootreq.add(conn, d.id, None, "id", auto=False)
+        self.assertEqual(rootreq.for_project(self.b.id, self.project.id), [])
+        self.assertEqual(rootreq.open_count(self.b.id, self.project.id), 0)
+        self.assertFalse(rootreq.decide(self.b.id, request, True))
+        self.assertFalse(devices.set_root(self.b.id, d.id, "age:eA=="))
+        self.assertEqual(rootreq.status(request), "open")
+        self.assertEqual(todo_routes.decide_root_request(request, "1", user=self.b).status_code, 404)
+        self.assertEqual(rootreq.status(request), "open")
+
     def test_b_cannot_touch_the_tailscale_side_of_a_device_of_a(self):
         mine = devices.create(self.a.id, self.project.id, "Server", "server.local")
         self.assertTrue(devices.ts_begin(self.a.id, mine.id, "hub-0123456789abcdef", "k1"))
