@@ -11,6 +11,7 @@ without a password), "sudo -S -p '' " with a stored password (the password goes 
 without a command for an action shows that button greyed out; an unknown system gets no buttons at all (never guess).
 """
 import re
+import shlex
 
 FAMILIES = ("debian", "fedora", "arch", "suse", "alpine", "macos", "windows")
 ACTIONS = ("reboot", "poweroff", "updates_check", "updates_install")
@@ -202,6 +203,60 @@ def sudoers(family: str, user: str) -> str:
     return f"{user} ALL=(root) NOPASSWD: {commands}"
 
 
+# Root for the AI through the hub's request system (rootreq.py): the AI has no sudo rule of its own. One helper on the
+# device, owned by root, is the only thing the user may run with sudo, and it runs a command as root only when the hub
+# signed it (HMAC over the device, a one-time number, an expiry and the command, with a key only root can read). The AI,
+# which works as the user, can call the helper but can not sign. Standard library of python3 only.
+ROOT_HELPER = "/usr/local/sbin/agenthub-root"
+ROOT_KEY = "/etc/agenthub-root/key"
+ROOT_USED = "/var/lib/agenthub-root/used"
+ROOT_FAMILIES = ("debian", "linux")
+ROOT_SIGN_AGE = 300          # seconds a signed request stays valid at most
+ROOT_HELPER_TEXT = r'''#!/usr/bin/python3
+import hmac, hashlib, json, os, sys, time
+KEY, USED, AGE = "%(key)s", "%(used)s", %(age)d
+try:
+    request = json.loads(sys.stdin.read(70000))
+    device, number, until, command, given = request["d"], request["n"], int(request["e"]), request["c"], request["m"]
+    assert all(isinstance(v, str) for v in (number, command, given)) and isinstance(device, int)
+    key = open(KEY, "rb").read().strip()
+except Exception:
+    sys.exit("agenthub-root: bad request")
+now = int(time.time())
+message = ("%%d\n%%s\n%%d\n%%s" %% (device, number, until, command)).encode()
+good = hmac.new(key, message, hashlib.sha256).hexdigest()
+if not hmac.compare_digest(good, given) or until < now or until - now > AGE + 60 or not number.isalnum():
+    sys.exit("agenthub-root: not signed")
+os.makedirs(os.path.dirname(USED), mode=0o700, exist_ok=True)
+seen = []
+try:
+    seen = [line.split() for line in open(USED).read().splitlines() if line.strip()]
+except OSError:
+    pass
+seen = [line for line in seen if len(line) == 2 and int(line[1]) >= now]
+if any(line[0] == number for line in seen):
+    sys.exit("agenthub-root: used already")
+seen.append([number, str(until)])
+fd = os.open(USED, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+os.write(fd, "".join("%%s %%s\n" %% (a, b) for a, b in seen).encode())
+os.close(fd)
+os.setsid()
+os.execv("/bin/sh", ["sh", "-c", command])
+''' % {"key": ROOT_KEY, "used": ROOT_USED, "age": ROOT_SIGN_AGE}
+# The whole setup as one command under sudo: its input is the key (one line) and then the helper's text.
+ROOT_SETUP = (
+    "umask 077; command -v python3 >/dev/null || exit 42; mkdir -p /etc/agenthub-root /var/lib/agenthub-root || exit 1; "
+    "IFS= read -r k && printf %%s \"$k\" > " + ROOT_KEY + " || exit 1; "
+    "t=$(mktemp) && cat > \"$t\" && chmod 755 \"$t\" && mv \"$t\" " + ROOT_HELPER + " || exit 1; "
+    "s=$(mktemp) && printf '%%s ALL=(root) NOPASSWD: " + ROOT_HELPER + "\\n' %(user)s > \"$s\" && chmod 440 \"$s\" "
+    "&& visudo -cf \"$s\" >/dev/null && mv \"$s\" /etc/sudoers.d/agenthub-root || { rm -f \"$s\"; exit 1; }")
+
+
+def root_setup_command(user: str) -> str:
+    """The command that installs the helper, key and sudoers rule for `user` (sh, run under sudo; "" for a bad name)."""
+    return "sh -c " + shlex.quote(ROOT_SETUP % {"user": shlex.quote(user)}) if _USER.fullmatch(user or "") else ""
+
+
 def sudo_rights(family: str, listing: str) -> str:
     """What `sudo -n -l` says the user may do without a password: "buttons" when every rule without a password is one of
     the buttons' commands (the line of `sudoers`), else "wide". Rules that need a password do not count (the AI never has
@@ -217,10 +272,12 @@ def sudo_rights(family: str, listing: str) -> str:
         if "NOPASSWD" not in entry:
             continue
         rule = re.fullmatch(r"\(root\) NOPASSWD: (.+)", entry)
+        if rule is not None and rule.group(1).strip() == ROOT_HELPER:
+            continue                 # the signed-request helper: the AI can not use it without the hub's signature
         if rule is None or not {c.replace("\\", "").strip() for c in rule.group(1).split(", ")} <= allowed:
             return "wide"
         found = True
-    return "buttons" if found else "wide"
+    return "buttons" if found else ("none" if ROOT_HELPER in listing else "wide")
 
 
 # The comfortable console (04.12.2026): on a Debian-family device the hub installs zsh and a few helpers and keeps its own

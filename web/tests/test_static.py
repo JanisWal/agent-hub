@@ -92,7 +92,7 @@ class PasteTest(unittest.TestCase):
         stays below what the relay takes, and its UTF-8 below what the broker writes at once."""
         app = Path(__file__).resolve().parent.parent / "app"
         piece = int(re.search(r"var PIECE = (\d+);", (app / "static" / "devshell.js").read_text()).group(1))
-        limit = int(re.search(r"len\(frame\) < (\d+)", (app / "routes" / "devices.py").read_text()).group(1))
+        limit = int(re.search(r"MAX_FRAME = (\d+)", (app / "routes" / "devices.py").read_text()).group(1))
         self.assertLess((piece * 6 + 64 + 28) * 4 // 3 + 4, limit)
         self.assertLess(piece * 3, 65536)
 
