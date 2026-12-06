@@ -117,10 +117,10 @@ class ProjectPageTest(unittest.TestCase):
         self.assertIn(" hidden>", manager.split("\n")[0])                      # the board is shown first
         columns = manager.split('<div class="mcol">')[1:]
         self.assertEqual(len(columns), 3)
-        order = [[t for t in ("Status", "Geräte", "Regelmäßige Prüfungen", "Dateien", "Manager-Chat", "Wartet auf dich")
+        order = [[t for t in ("Status", "Geräte", "Regelmäßige Prüfungen", "Dateien", "Manager-Chat")
                   if f"<h2>{t}</h2>" in column] for column in columns]
         self.assertEqual(order, [["Status", "Geräte"], ["Regelmäßige Prüfungen", "Dateien"],
-                                 ["Manager-Chat", "Wartet auf dich"]])        # left | middle | right, top to bottom
+                                 ["Manager-Chat"]])        # left | middle | right, top to bottom
         for column in columns:                                                # within a column, in this order
             titles = [column.index(f"<h2>{t}</h2>") for t in ("Status", "Regelmäßige Prüfungen", "Manager-Chat")
                       if f"<h2>{t}</h2>" in column]
@@ -253,8 +253,7 @@ class ProjectPageTest(unittest.TestCase):
         page = self.html()
         middle = page[page.index('id="checks"'):page.index('id="files"')]
         self.assertIn('data-split="checks-files" role="separator"', middle)
-        right = page[page.index('id="chat"'):page.index("m-waiting")]
-        self.assertIn('data-split="chat-waiting"', right)
+        self.assertNotIn('data-split="chat-waiting"', page)                   # the waiting tile lives in "For you" now
         self.assertIn("splitter.js", page)
         css = css_of("project.css")
         self.assertIn(".m-split:hover::after", css)
@@ -453,11 +452,13 @@ class RoleViewsTest(unittest.TestCase):
         self.assertIn("roles.js", page)
         self.assertIn("Your jobs", self.html("en"))
 
-    def test_decisions_wait_in_the_manager_tile_not_in_for_you(self):
+    def test_decisions_wait_in_for_you_not_in_the_manager_view(self):
         page = self.html()
         self.assertIn("Nichts wartet auf dich.", page)
         self.run_task([("failed", "Could not"), ("failed", "Still could not")])      # twice: the user decides
         page = self.html()
+        manager = page[page.index('id="manager-view"'):page.index('id="view-me"')]
+        self.assertNotIn("A bug", manager)
         waiting = page[page.index('id="waiting"'):page.index("</section>", page.index('id="waiting"'))]
         self.assertIn("A bug", waiting)
         self.assertIn("Entscheidung", waiting)
@@ -467,8 +468,6 @@ class RoleViewsTest(unittest.TestCase):
             self.assertIn(f'data-decide="{choice}"', waiting)
         self.assertIn('class="w-input"', waiting)                              # a hint of your own
         self.assertIn("„A bug“ wartet auf deine Entscheidung", page)            # and the line above the board says it
-        me = page[page.index('id="view-me"'):]
-        self.assertNotIn("A bug", me)
 
     def test_for_you_lists_own_jobs_with_notes_and_counts_open_ones_at_the_station(self):
         from app import todos
