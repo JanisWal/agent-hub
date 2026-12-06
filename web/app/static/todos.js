@@ -16,7 +16,7 @@
   var pendingId = null;
 
   function refresh() {
-    return AgentHub.swap(["me-list", "me-count", "me-badge"]).catch(function () { AgentHub.reload(); });
+    return AgentHub.swap(["me-list", "me-count", "me-badge", "waiting", "root-list", "root-count"]).catch(function () { AgentHub.reload(); });
   }
   function post(url, body) {
     return fetch(url, { method: "POST", body: body, credentials: "same-origin" }).then(refresh, refresh);

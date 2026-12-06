@@ -547,10 +547,9 @@ def device_ai_root(request: Request, device_id: int, mode: str = Form(""), passw
     password, and the sudo password sealed in the browser: the broker uses it once), "auto" lets the AI's requests run
     without his yes (the hub password: it is a serious switch), "ask" is back to his yes for each, "remove" takes the
     helper's key from the hub (the helper on the device is then useless)."""
-    guarded = _guarded(request, user, device_id)
-    if isinstance(guarded, JSONResponse):
-        return guarded
-    device, payload = guarded
+    device, payload = _device(user, device_id)
+    if device is None:
+        return fail(404)
     if not _may_root(user, device):
         return _bad("not_allowed", 403)
     mode = _given(mode, "")

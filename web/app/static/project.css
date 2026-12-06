@@ -1000,3 +1000,15 @@ button.p-ai.resting { color: var(--muted); text-decoration: line-through; text-d
 .r-focus textarea { min-height: 110px; margin-top: 0; font-family: var(--font-mono); font-size: 0.84rem; }
 .r-focus.dropping { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent); }
 @media (pointer: coarse) { .r-focus textarea { font-size: 16px; } }   /* no zoom on a phone */
+
+/* "Root" in "For you" (rolepage.root_tile, static/rootreq.js) */
+.m-root .root-list, .m-root .root-devs { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.m-root .root-devs { margin-top: 12px; padding-top: 12px; border-top: var(--bw) solid var(--glass-border); }
+.root-req { display: grid; gap: 6px; }
+.root-req.closed { opacity: 0.7; }
+.root-dev { font-weight: 600; font-size: 0.85rem; }
+.root-req small { color: var(--muted); }
+.root-cmd { margin: 0; padding: 8px 10px; max-height: 9rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 0.8rem/1.4 ui-monospace, "JetBrains Mono", monospace; border-radius: var(--radius-button); border: var(--bw) solid var(--glass-border); }
+.root-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.root-dev-row { display: flex; align-items: center; gap: 10px; }
+.root-dev-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
