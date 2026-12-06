@@ -805,7 +805,7 @@ class BrokerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(open(os.path.join(self.tmp.name, "key")).read(), key)
         ai = self.ai(root_key=setup["key"])
         answer = (await self.ask("ai_root", ai, origin="ai", command="echo as-root-$((6*7))"))[0]
-        self.assertEqual((answer["ok"], answer["exit"], answer["output"]), (True, 0, "as-root-42\n"))
+        self.assertEqual((answer["ok"], answer["exit"], answer["output"]), (True, 0, "as-root-42\n"), seen)
         # the AI as the user can call the helper but can not sign: other keys, other commands, replays and old requests fail
         mac = lambda k, n, e, c: hmac.new(k.encode(), f"1\n{n}\n{e}\n{c}".encode(), "sha256").hexdigest()
         soon = int(time.time()) + 60
